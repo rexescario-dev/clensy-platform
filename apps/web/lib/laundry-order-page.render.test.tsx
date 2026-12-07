@@ -850,6 +850,17 @@ describe('order page invoice and payment (#166)', () => {
     return [...html.matchAll(/<button\b[^>]*>(.*?)<\/button>/g)].map((match) => match[1]!);
   }
 
+  // Every payment Refund button's accessible name (its aria-label, else its
+  // text), by visible label or name (#232, spec §3). It reads the opening
+  // tag's attributes, which `buttonLabels` cannot see.
+  function refundButtonNames(html: string): string[] {
+    return [...html.matchAll(/<button\b([^>]*)>(.*?)<\/button>/g)].flatMap(([, attributes, text]) => {
+      const label = /\baria-label="([^"]*)"/.exec(attributes!)?.[1];
+      const isRefund = text === 'Refund' || text === 'Refund payment' || (label ?? '').startsWith('Refund ');
+      return isRefund ? [label ?? text!] : [];
+    });
+  }
+
   function paymentRow(overrides: { id: string; recordedByStaffId: string }) {
     return {
       invoiceId: 'i1',
@@ -933,7 +944,11 @@ describe('order page invoice and payment (#166)', () => {
     expect(invoice).toMatch(/<h4[^>]*>Payments<\/h4>/);
     expect(buttonLabels(invoice)).toContain('Record payment');
     // FINANCE may refund each payment.
-    expect(buttonLabels(invoice).filter((label) => label === 'Refund payment')).toHaveLength(2);
+    expect(refundButtonNames(invoice)).toHaveLength(2);
+    expect(refundButtonNames(invoice)).toEqual([
+      'Refund ₱100.00 Cash payment of Nov 1, 2026, 9:00 AM',
+      'Refund ₱100.00 Cash payment of Nov 1, 2026, 9:00 AM',
+    ]);
     expect(invoice).toContain('>You<');
     expect(invoice).toContain('>Staff member<');
 
@@ -941,7 +956,7 @@ describe('order page invoice and payment (#166)', () => {
     const readOnly = section(await renderPage(), 'invoice');
     expect(readOnly).toMatch(/<h4[^>]*>Payments<\/h4>/);
     expect(buttonLabels(readOnly)).not.toContain('Record payment');
-    expect(buttonLabels(readOnly)).not.toContain('Refund payment');
+    expect(refundButtonNames(readOnly)).toEqual([]);
   });
 
   it('case 6: AWAITING_PAYMENT offers Mark paid only', async () => {

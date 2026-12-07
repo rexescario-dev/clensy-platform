@@ -301,6 +301,8 @@ export const laundry = {
     overpaidBy: 'Overpaid by {amount}',
     recordedByStaff: 'Staff member',
     recordedByYou: 'You',
+    refundAction: 'Refund',
+    refundActionLabel: 'Refund {amount} {method} payment of {paidAt}',
     refundOf: 'Refund of {payment}',
     status: {
       COMPLETED: 'Completed',

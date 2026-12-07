@@ -96,6 +96,7 @@ const R1 = payment({
   type: 'REFUND',
 });
 const P2 = payment({ id: 'p2', amountMinorUnits: 5000, paidAt: '2026-11-01T03:00:00.000Z', refundableMinorUnits: 5000 });
+const G1 = payment({ id: 'g1', amountMinorUnits: 12500, method: 'GCASH', paidAt: '2026-11-01T06:15:00.000Z', refundableMinorUnits: 12500 });
 
 let container: HTMLDivElement;
 let root: Root;
@@ -131,6 +132,16 @@ function deferred(list: Deferred[]) {
 
 function buttons(text: string): HTMLButtonElement[] {
   return [...document.body.querySelectorAll('button')].filter((button) => button.textContent?.trim() === text);
+}
+
+// Every payment Refund button, by its visible label or its accessible name
+// (#232, spec §3). Meaningful only while no dialog is open: the dialog's
+// submit button is also "Refund payment".
+function refundButtons(): HTMLButtonElement[] {
+  return [...document.body.querySelectorAll('button')].filter((button) => {
+    const text = button.textContent?.trim();
+    return text === 'Refund' || text === 'Refund payment' || (button.getAttribute('aria-label') ?? '').startsWith('Refund ');
+  });
 }
 
 function click(element: HTMLElement) {
@@ -239,7 +250,7 @@ describe('InvoicePaymentsPanel amounts and history', () => {
     expect(container.textContent).toContain('Refunded');
     const due = container.querySelector('[data-testid="payments-amount-due"]');
     expect(due?.textContent).toContain('₱500.00');
-    expect(buttons('Refund payment')).toHaveLength(0);
+    expect(refundButtons()).toHaveLength(0);
   });
 
   it('empty history shows "No payments yet."', () => {
@@ -266,14 +277,14 @@ describe('InvoicePaymentsPanel role gating', () => {
   ] as const)('%s: record %s, refund %s', (role, record, refund) => {
     render(role);
     expect(buttons('Record payment').length > 0).toBe(record);
-    expect(buttons('Refund payment').length > 0).toBe(refund);
+    expect(refundButtons().length > 0).toBe(refund);
   });
 
   it('VOID hides Record and Refund', () => {
     setInvoice('VOID', { due: 25000, paid: 25000, total: 50000 }, [P1]);
     render('TENANT_OWNER');
     expect(buttons('Record payment')).toHaveLength(0);
-    expect(buttons('Refund payment')).toHaveLength(0);
+    expect(refundButtons()).toHaveLength(0);
   });
 
   it('runs the admins query only for TENANT_OWNER', () => {
@@ -426,9 +437,48 @@ describe('InvoicePaymentsPanel record dialog', () => {
   });
 });
 
+describe('InvoicePaymentsPanel Refund button names (#232)', () => {
+  const P1_NAME = 'Refund ₱300.00 Cash payment of Nov 1, 2026, 9:00 AM';
+  const G1_NAME = 'Refund ₱125.00 GCash payment of Nov 1, 2026, 2:15 PM';
+
+  beforeEach(() => {
+    setInvoice('PARTIALLY_PAID', { due: 7500, paid: 42500, total: 50000 }, [P1, G1]);
+  });
+
+  it('names each Refund button after its own payment, with literal English', () => {
+    render('FINANCE');
+    expect(refundButtons().map((button) => button.getAttribute('aria-label'))).toEqual([P1_NAME, G1_NAME]);
+  });
+
+  it('shows "Refund" and starts the name with it', () => {
+    render('FINANCE');
+    for (const button of refundButtons()) {
+      expect(button.textContent?.trim()).toBe('Refund');
+      expect(button.getAttribute('aria-label')?.startsWith('Refund ')).toBe(true);
+    }
+  });
+
+  it("a row's button is named with that row's displayed values: the payment amount, not the refundable remainder", () => {
+    render('FINANCE');
+    const row = rows()[0]!;
+    for (const part of ['₱300.00', 'Cash', 'Nov 1, 2026, 9:00 AM']) expect(row.textContent).toContain(part);
+    const name = row.querySelector('button')!.getAttribute('aria-label');
+    expect(name).toBe(P1_NAME);
+    expect(name).not.toContain('₱200.00');
+  });
+
+  it('the button found by its name refunds that payment', () => {
+    render('FINANCE');
+    click(refundButtons().find((button) => button.getAttribute('aria-label') === G1_NAME)!);
+    choose('CASH');
+    submit();
+    expect(panel.refunds[0]!.options.variables.input).toMatchObject({ paymentId: 'g1', amountMinorUnits: 12500 });
+  });
+});
+
 describe('InvoicePaymentsPanel refund dialog', () => {
   function openRefund() {
-    click(buttons('Refund payment')[0]!);
+    click(refundButtons()[0]!);
   }
 
   it('shows the permanent-action notice and pre-fills the refundable amount', () => {
@@ -460,7 +510,7 @@ describe('InvoicePaymentsPanel refund dialog', () => {
 describe('InvoicePaymentsPanel refund method', () => {
   it('an untouched method shows the inline error and makes no call', () => {
     render('FINANCE');
-    click(buttons('Refund payment')[0]!);
+    click(refundButtons()[0]!);
     expect(field<HTMLSelectElement>('select[name="payment-method"]').value).toBe('');
     submit();
     expect(dialog().textContent).toContain('Choose how the money moved.');
@@ -473,7 +523,7 @@ describe('InvoicePaymentsPanel refund method', () => {
       payment({ id: 'g1', amountMinorUnits: 50000, method: 'GCASH', refundableMinorUnits: 50000 }),
     ]);
     render('FINANCE');
-    click(buttons('Refund payment')[0]!);
+    click(refundButtons()[0]!);
     expect(field<HTMLSelectElement>('select[name="payment-method"]').value).toBe('');
     choose('CASH');
     submit();
