@@ -519,6 +519,8 @@ M8 is still **N/A** on `5041a45`. The merge from `main` adds no #232 application
 
 ### Slice Completion Report (post-merge, `5041a45`)
 
+*Superseded by the Slice Completion Report after the second update below (R7-1). Kept as written at `9914540`. Afterwards, `9914540` was pushed, PR #244's head became `9914540`, and all four required checks passed on it.*
+
 | Field | Result |
 | --- | --- |
 | Slice | #232 Refund button accessible names |
@@ -557,6 +559,132 @@ These are local checks on `5041a45`, not CI.
 2. the required checks on the new head;
 3. the merge preflight;
 4. a merge requested by the owner.
+
+### Second update (2026-12-08): merge from `main` `8b80904`, fresh M7, M8 reassessment
+
+#### Merge from `main`
+
+**Why the merge was needed:**
+- `9914540` was pushed with the owner's approval, and PR #244's head became `9914540`.
+- CI passed on that head ([run 47889805382](https://github.com/rexescario-dev/clensy-platform/actions/runs/47889805382)): Lint, Test, API e2e and Release gate.
+- A readiness preflight reported `CLEAN`.
+- At the merge run, `main` had moved to `8b80904`: PR #245 for #233, the billing drawer payment terms. PR #244 was `DIRTY`/`CONFLICTING`. Following the merge preflight, the agent stopped and reported. The owner then approved the update.
+
+**The merge commit:**
+- Merge commit `N` = `cc5ecbcdd29c1586603737913fd7711ca631ca7b`, made with `git merge --no-ff origin/main`. There was no rebase and no force-push.
+- First parent: `9914540`.
+- Second parent: `B` = `8b80904e9add1b0289af3be15edab3d3b74eb162`.
+
+**The conflict and its resolution:**
+- Both slices added a Web console row at the same place in `docs/superpowers/README.md`. Both rows were kept: #233's "Billing drawer payment terms labels", then #232's.
+- Both sides had raised the plan count from 81 to 82, so the line merged cleanly at 82. That was wrong, and it was set by hand to **83**, which matches the 83 files in `plans/` at `N`.
+- The committed resolution contains no conflict markers.
+
+**What the PR changes at `N`:** against `main` (`git diff B N`), the PR still changes only the nine #232 files. Apart from the README resolution, the diff is identical to `git diff 0ecfcab 9914540`.
+
+#### Carry-over assessment (`CLAUDE.md` "Merge preflight" step 4)
+
+- `A` = `5041a45be9a5e89f4cf2e73928b9341e34ca7829`, the head the latest M7 approved.
+- `M` = `git merge-base A B` = `0ecfcabaa06b037f6202146d945c13d5b12c96a8`.
+- `B` = `8b80904…`.
+- `N` = `cc5ecbc…`.
+
+**Patch IDs:**
+- `git diff M A` → `445660bab8afa921d68a84de54412f63e2437782`.
+- `git diff B N` → `497b9cc41834b636f990432e1959478b15fa4b22`.
+
+**What the update brought in** (`git diff --no-renames --name-only M B`):
+- `apps/web/app/app/billing/page.tsx`
+- `apps/web/lib/billing-page.render.test.tsx`
+- `docs/superpowers/README.md`
+- `docs/superpowers/plans/2026-12-08-billing-drawer-payment-terms-labels-plan.md`
+- `docs/superpowers/specs/2026-12-08-billing-drawer-payment-terms-labels-design.md`
+
+**The slice's files** (`git diff --no-renames --name-only M A`): the nine #232 files.
+- `apps/web/README.md`
+- `apps/web/components/billing/invoice-payments-panel.tsx`
+- `apps/web/lib/invoice-payments-panel.render.test.tsx`
+- `apps/web/lib/laundry-invoice-payment.render.test.tsx`
+- `apps/web/lib/laundry-order-page.render.test.tsx`
+- `docs/superpowers/README.md`
+- this plan
+- the spec
+- `packages/web/src/i18n/messages/en/laundry.ts`
+
+| Condition | Outcome |
+| --- | --- |
+| 1. No conflicts | **Failed.** One conflict, in `docs/superpowers/README.md`. |
+| 2. Identical slice diff | **Failed.** The patch IDs differ: `445660ba…` vs `497b9cc4…`. |
+| 3. No file overlap | **Failed.** Both `M..B` and `M..A` contain `docs/superpowers/README.md`. |
+| 4. No dependency or shared-configuration change | **Passed.** `M..B` contains none of the listed files. |
+
+**Outcome:** approval does not carry over, so M7 was repeated as a fresh review on `N`.
+
+#### M7 (fresh review on `cc5ecbc`): Approved for merge (2026-12-08)
+
+- **Verdict:** **Approved for merge** on `N` = `cc5ecbc`.
+- **Reviewer:** a fresh, independent agent context on Opus. It worked read-only and did not implement the change or resolve either conflict. This record is written by the implementer and cites that review.
+- **Verified by the reviewer:**
+  - The carry-over facts above, independently.
+  - `git diff B N` differs from `git diff 0ecfcab 9914540` only in the README resolution. Nothing from `main` is reverted or duplicated.
+  - The README has both rows and a count of 83, matching 83 plan files.
+  - The component is byte-identical to `9914540` at `invoice-payments-panel.tsx:166-199`.
+- **Interaction with #233: none.**
+  - #233 changes one line, `billing/page.tsx:181`, to `` t(`paymentTerms.${…}`) ``, and adds one billing-page test.
+  - `paymentTerms` is a separate top-level namespace (`laundry.ts:248`), so the new `payments.refundAction*` keys don't collide with it.
+  - `billing-page.render.test.tsx` neither mocks `InvoicePaymentsPanel` nor asserts on Refund button names.
+- **Verification the reviewer re-ran at `N`:**
+  - four test files, 176/176: billing-page 7, invoice-payments-panel 35, laundry-invoice-payment 20, laundry-order-page 114. The three #232 files still total 169;
+  - `pnpm --filter web exec tsc --noEmit`: exit 0;
+  - `pnpm --filter web lint`: exit 0.
+- **Not performed in this review:**
+  - CI on `cc5ecbc`;
+  - the repo-wide test and lint (they ran locally; see below);
+  - the PR state on GitHub;
+  - a browser or screen-reader check of the billing-drawer mount;
+  - locales other than `en`.
+- **Prior findings:** M7-1 to M7-5 and their dispositions remain valid. N7-1 and N7-2 are addressed in `9914540`.
+- **Blocking findings:** none.
+- **New finding and disposition:**
+
+  | ID | Severity | Finding | Disposition |
+  | --- | --- | --- | --- |
+  | R7-1 | Non-blocking (record accuracy) | The post-merge Slice Completion Report went stale once `9914540` was pushed. It says the remote head is `4965670`, that CI has not run, and that the push and checks are outstanding. Also, the `5041a45` M8 wording "main's changes touch nothing under `apps/web`" must not be reused, because #233 changes `apps/web/app/app/billing/page.tsx`. | **Corrected here.** That report is marked superseded with a dated note, and the report below describes the current state. The M8 reassessment below uses accurate wording. |
+
+#### M8 reassessment: N/A (2026-12-08)
+
+M8 is still **N/A** on `cc5ecbc`. The update brings in #233's one-line change to `apps/web/app/app/billing/page.tsx` and its test, but these don't touch or interact with #232's code: there is no shared file, no shared message key and no mock of the panel. The merge adds no #232 code change and no refactoring opportunity, and the original M8 rationale still applies.
+
+### Slice Completion Report (second update, `cc5ecbc`)
+
+| Field | Result |
+| --- | --- |
+| Slice | #232 Refund button accessible names |
+| Tracking | https://github.com/rexescario-dev/clensy-platform/issues/232 |
+| M4 | Plan **Accepted** |
+| M5 | Review **Accepted** |
+| M6 | **Complete** |
+| M7 | **Approved**: on `b5fd180`, then fresh on `5041a45`, then fresh on `cc5ecbc` |
+| M8 | **N/A**, reassessed on `cc5ecbc` |
+| M9 | **Complete**; N7-1 and R7-1 corrected |
+| M10 | Not applicable |
+| Branch | `fix/232-refund-button-accessible-names`. The local head is `cc5ecbc` plus this record's commit. |
+| PR | [#244](https://github.com/rexescario-dev/clensy-platform/pull/244), open. When this was written its remote head was `9914540`, and this record and `cc5ecbc` were not yet pushed (push authorized). |
+| Status | **Pending** the push, the four required checks on the new head, the merge preflight, and the owner-authorized merge |
+
+**Validation**
+
+| Check | Result |
+| --- | --- |
+| Local tests, on `cc5ecbc` | **Passed.** `pnpm run test`: 10/10 tasks (web 2690, `@clensy/web` 431, `@clensy/ui` 124, `@clensy/validation` 79, `@clensy/client` 15, api 1426). The fresh reviewer ran 176/176 on four files. |
+| Local typecheck, on `cc5ecbc` | **Passed** (`pnpm --filter web exec tsc --noEmit`, exit 0) |
+| Local lint, on `cc5ecbc` | **Passed** (`pnpm run lint`: 6/6 tasks) |
+| GitHub CI | `9914540`: Lint, Test, API e2e and Release gate all passed (run 47889805382). The new head has not run yet. |
+
+**Follow-ups (not blockers):**
+- Real screen-reader behaviour is untested.
+- The billing-drawer mount has not been checked in a browser.
+- The #209 re-run (spec §11) is still deferred.
 
 ## Appendix A. M5 review records
 
