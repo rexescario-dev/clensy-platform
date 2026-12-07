@@ -141,3 +141,98 @@ This slice creates no database, container, image, volume or temporary file outsi
 ## Gate outcomes
 
 *(M6–M10 records are appended here as they arrive.)*
+
+### M6 — Implementation: Complete (2026-12-08)
+
+Executed on `fix/233-billing-payment-terms` in `.worktrees/233-billing-payment-terms`, under the owner's M6 authorization (local commits only). Plan revision 2, Accepted. Spec revision 2, Accepted. Commands ran through `corepack pnpm` 10.30.3, with a corepack shim on PATH for turbo (Risks).
+
+| Step | Result |
+| --- | --- |
+| T0 S1 `pnpm install --frozen-lockfile` | Exit 0. `pnpm-lock.yaml` unchanged. |
+| T0 S2 baseline | 1 file, 6 passed. |
+| T0 S3 plan commit | `0a3a818` (originally `a1b092f`; see Commit-message correction below): the plan only. |
+| T1 S1 test added | `labels the drawer payment terms row in words (#233)`, inserted as written. |
+| T1 S2 fail first | 1 failed, 6 passed (7). The new test failed on `expected 'PAY_NOW' to be 'Pay now'`. |
+| T1 S2a probe (outside the commit) | With the `toBe('Pay now')` line commented out, the same test failed on `expected 'INV-2026-000001×CustomerAna ReyesLaun…' not to contain 'PAY_NOW'`. 1 failed, 6 passed. The line was restored from a copy. `git diff` showed only the Step 1 addition. No stash was used. |
+| T1 S3 fix | The Payment terms `<dd>` now renders `` {t(`paymentTerms.${invoice.paymentTerms}`)} ``. Nothing else changed. |
+| T1 S4 pass | 7 passed (7). |
+| T1 S5 numstat | `1	1	apps/web/app/app/billing/page.tsx`. |
+| T1 S6 commit | `0dd101c` (originally `745a7b3`): `page.tsx` and `billing-page.render.test.tsx` only. |
+| T2 S1 `tsc --noEmit` (web) | Exit 0. |
+| T2 S2 lint | `pnpm run lint` exit 0. It was a turbo cache hit for identical inputs, so it was re-run uncached (`turbo run lint --force`): 6/6 tasks, 0 cached, exit 0. |
+| T2 S3 test | `pnpm run test` exit 0. It was a cache hit, so it was re-run uncached (`turbo run test --force`): 10/10 tasks, 0 cached, exit 0. web 2685, api 1426, `@clensy/web` 431, `@clensy/ui` 124, `@clensy/validation` 79, `@clensy/client` 15, all passed. |
+| T2 S4 `git diff --stat 0ecfcab..HEAD` | 4 files: `page.tsx` (2 ±), the test file (+8), the spec and the plan. |
+
+Evidence (git-ignored, with a `sha256sum` manifest `SHA256SUMS`): `.worktrees/233-billing-payment-terms/.superpowers/sdd/2026-12-08-billing-drawer-payment-terms-labels-plan/`. It is archived at closeout to `/home/rex/Project/ContextForge/repositories/clensy-platform/evidence/233/` (Closeout inventory).
+
+Deviations: none from the task steps. Both planned commit messages keep the plan's subject lines and add a body. The spec commit (`9db122d`) also has a body.
+
+**Commit-message correction (M7 round 1 return).** All three branch commits had been created with a `Co-Authored-By: Claude …` trailer, which the owner's standing git instructions forbid. Before any push, the messages were reworded to drop that line, with `git rebase 0ecfcab --exec 'git commit --amend …'` and no stash. Each commit's tree is identical before and after. Subjects and bodies are otherwise unchanged. Mapping, old → new:
+
+| Commit | Old | New |
+| --- | --- | --- |
+| Spec | `676d8d4` | `9db122d` |
+| Plan | `a1b092f` | `0a3a818` |
+| Implementation | `745a7b3` | `0dd101c` |
+
+The Accepted plan text still cites `676d8d4` (Branch row and M5 history). Read it as `9db122d`, which has the same tree. The spec's content SHA-256 `353621f3…974d0` is unaffected.
+
+### M7 — Code Review: Approved for merge (2026-12-08)
+
+The review is independent, as CLAUDE.md requires for application code. The reviewer was a fresh agent, on the most capable model, that did not implement the change. It was given the Accepted spec, the Accepted plan and the branch diff. This record is written by the implementer and cites that review. Reports: `m7-round1-review.md` and `m7-round2-review.md` in the slice evidence folder.
+
+- **Round 1 — Returned for Revision**, on `0ecfcab..745a7b3`. The code, tests and spec conformance passed. The reviewer re-ran fail-first in a throwaway worktree with `page.tsx` reverted, re-ran the negative probe, `tsc` and `eslint`, and checked the manifest. **Blocking finding 1** (owner conventions): all three commits carried a `Co-Authored-By: Claude` trailer, which the owner's git instructions forbid. It was resolved in M6 by rewording the messages only (see Commit-message correction above).
+- **Round 2 — Approved for merge**, on `0ecfcab..0dd101c`. The reviewer verified identical trees for each old/new pair, no trailers, and messages otherwise unchanged. It re-ran the target test (7/7). Blocking findings: none. Non-blocking: keep the SHA mapping table; the M6 logs were produced on the old commits with identical trees; a wording note, applied above.
+
+**Approved head:** `0dd101ca0bab66882e5ce405d1cde78bb84c96d7`. Push, PR and merge need separate owner approval. Merge preflight follows CLAUDE.md.
+
+
+### M8 — Refactoring: N/A (2026-12-08)
+
+M7: Approved for merge (`0dd101c`). The owner authorized M8–M10 on 2026-12-08.
+
+- **Scope considered:** the one-line `<dd>` change in `apps/web/app/app/billing/page.tsx` and the new test in `apps/web/lib/billing-page.render.test.tsx`.
+- **Decision: N/A.** There is no worthwhile maintainability improvement. The production change is a single expression that follows the drawer's existing status-badge pattern. Spec invariant 5 forbids a helper or mapping. M7 observation 2 (the file's `definition()` helper could shorten the new test) is optional, and the current form is what spec §6 asks for. Changing it would be churn without benefit.
+
+### M9 — Documentation: Complete (2026-12-08)
+
+M7: Approved for merge (`0dd101c`). M8: N/A.
+
+Scope: `docs/superpowers/README.md` (the design-records index) and this plan's Gate outcomes.
+
+| Change | Kind | Caused by |
+| --- | --- | --- |
+| Added the spec to the index's "Web console" table, Status Accepted | Content | Spec Accepted (M3, `9db122d`) |
+| Plan count "81 so far" → "82 so far" | Content | This plan (`0a3a818`) |
+| M6–M10 records in this section | Content | M6–M10 outcomes |
+
+The following were checked and need no change:
+- `apps/web/README.md`: it does not describe the billing drawer's rows.
+- `docs/features/laundry.md`: it mentions the drawer only as the payments panel's mount point.
+- `docs/history/shipped-slices.md`: notes there are for slices that changed the API's behavior, and web slices are recorded in their plans.
+- No changelog exists.
+
+Editorial verification:
+- Internal links: every relative `.md` link in the index, the spec and this plan resolves (a scripted check of each target path).
+- Heading hierarchy: the new sections are `###` under `## Gate outcomes`, like the precedent plans.
+- Status consistency: the spec and the plan are both Accepted, and the index row says Accepted.
+- Terminology: "Payment terms value" and "Terms label" are used as spec §3 defines them.
+- No contradictory or outdated references were found.
+
+### M10 — Workflow Validation: N/A (2026-12-08)
+
+The slice changes no workflow asset: nothing under `docs/workflows/`, no `workflow.yaml`, no `.claude/**`. Under process spec §2.12, M10 applies only when a slice changes workflow assets.
+
+### Gate status
+
+| Gate | Result |
+| --- | --- |
+| M2/M3 | Spec Accepted (revision 2; owner, 2026-12-08) |
+| M4/M5 | Plan Accepted (revision 2; owner, 2026-12-08) |
+| M6 | Complete |
+| M7 | Approved for merge (independent; round 2, `0dd101c`) |
+| M8 | N/A |
+| M9 | Complete |
+| M10 | N/A |
+
+Ready for closeout once the owner approves push and PR, and after the CLAUDE.md merge preflight.
