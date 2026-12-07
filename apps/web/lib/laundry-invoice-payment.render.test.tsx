@@ -12,6 +12,7 @@ import type { LaundryMutationLock } from './use-laundry-mutation-lock';
 const card = vi.hoisted(() => ({
   invoice: undefined as
     { amountDueMinorUnits?: number; amountPaidMinorUnits?: number; id: string; paymentStatus: string; totalMinorUnits: number } | undefined,
+  payments: [] as unknown[],
 }));
 
 vi.mock('@apollo/client', async (importOriginal) => ({
@@ -31,7 +32,7 @@ vi.mock('@clensy/client', () => ({
               id: invoice.id,
               amountDueMinorUnits: invoice.amountDueMinorUnits ?? invoice.totalMinorUnits,
               amountPaidMinorUnits: invoice.amountPaidMinorUnits ?? 0,
-              payments: { nodes: [], pageInfo: { hasNextPage: false } },
+              payments: { nodes: card.payments, pageInfo: { hasNextPage: false } },
               paymentStatus: invoice.paymentStatus,
               totalMinorUnits: invoice.totalMinorUnits,
             },
@@ -57,6 +58,22 @@ const INVOICE = {
   totalMinorUnits: 45000,
 } as const;
 
+// A refundable payment row, so a Refund button can render when gating allows it (#232, spec §8.4).
+const REFUNDABLE_PAYMENT = {
+  id: 'p1',
+  invoiceId: 'i1',
+  recordedByStaffId: 'staff-1',
+  refundedPaymentId: null,
+  amountMinorUnits: 10000,
+  createdAt: '2026-11-01T00:00:00.000Z',
+  method: 'CASH',
+  paidAt: '2026-11-01T01:00:00.000Z',
+  reference: null,
+  refundableMinorUnits: 10000,
+  status: 'COMPLETED',
+  type: 'PAYMENT',
+} as const;
+
 const EXPLANATION =
   'The order must be marked paid before processing starts. That is separate from the invoice payment status.';
 
@@ -75,10 +92,12 @@ function invoiceCard(
     generating?: boolean;
     invoice?: typeof INVOICE;
     lock?: LaundryMutationLock;
+    payments?: unknown[];
     role?: Role;
   } = {},
 ): string {
   card.invoice = overrides.invoice;
+  card.payments = overrides.payments ?? [];
   return renderToStaticMarkup(
     <ToastProvider>
       <LaundryInvoiceCard
@@ -131,6 +150,17 @@ function ids(html: string): string[] {
 
 function buttons(html: string): string[] {
   return [...html.matchAll(/<button\b[^>]*>(.*?)<\/button>/g)].map((match) => match[0]);
+}
+
+// Every payment Refund button's accessible name (its aria-label, else its
+// text), by visible label or name (#232, spec §3). It reads the opening
+// tag's attributes as well as the button's text.
+function refundButtonNames(html: string): string[] {
+  return [...html.matchAll(/<button\b([^>]*)>(.*?)<\/button>/g)].flatMap(([, attributes, text]) => {
+    const label = /\baria-label="([^"]*)"/.exec(attributes!)?.[1];
+    const isRefund = text === 'Refund' || text === 'Refund payment' || (label ?? '').startsWith('Refund ');
+    return isRefund ? [label ?? text!] : [];
+  });
 }
 
 describe('LaundryInvoiceCard', () => {
@@ -221,7 +251,7 @@ describe('LaundryInvoiceCard', () => {
   });
 
   it('case 5: existing invoice shows number, terms and the billing link; the payments panel shows the total and badge', () => {
-    const html = invoiceCard('invoice', { invoice: INVOICE, role: 'ANALYST' });
+    const html = invoiceCard('invoice', { invoice: INVOICE, role: 'ANALYST', payments: [REFUNDABLE_PAYMENT] });
     const heading = html.search(/<h4[^>]*>Payments<\/h4>/);
     expect(heading).toBeGreaterThan(-1);
     const facts = html.slice(0, heading);
@@ -240,7 +270,12 @@ describe('LaundryInvoiceCard', () => {
     expect(html.split('>Unpaid<')).toHaveLength(2);
     // ANALYST may read payments but neither record nor refund.
     expect(html).not.toContain('Record payment');
-    expect(html).not.toContain('Refund payment');
+    expect(refundButtonNames(html)).toEqual([]);
+  });
+
+  it('FINANCE may refund the same refundable payment (positive control for case 5, #232)', () => {
+    const html = invoiceCard('invoice', { invoice: INVOICE, role: 'FINANCE', payments: [REFUNDABLE_PAYMENT] });
+    expect(refundButtonNames(html)).toHaveLength(1);
   });
 
   it('disables Record payment while another mutation holds the page lock', () => {
