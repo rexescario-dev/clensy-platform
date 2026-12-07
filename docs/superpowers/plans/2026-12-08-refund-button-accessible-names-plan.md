@@ -270,7 +270,7 @@ These tests pin behaviour that is already correct, so they are **characterizatio
   - reviewed range: `main` merge-base `758565809c3bc7344fd2ecc31349bffb6503bcf8` to HEAD `b5fd180`;
   - commits: `2bc205b` (spec and plan), `1a6ad3d` (Task 1, characterization tests), `b5fd180` (Task 2, implementation and tests).
 
-  No PR exists yet.
+  No PR existed yet. *(Annotation, N7-1: PR #244 was opened later at `4965670`; see "Post-merge update" below.)*
 - **Accepted specification:** `docs/superpowers/specs/2026-12-08-refund-button-accessible-names-design.md` (revision 3; the reviewer verified its SHA-256 `8cfb85ce…2684173`).
 - **Accepted implementation plan:** this document (revision 3).
 - **Review basis: an independent review.** Per `CLAUDE.md`, a fresh agent context on the most capable model (Opus) reviewed the change. It did not implement it. It was given the Accepted spec, the Accepted plan and the branch diff, and it worked read-only. This record is written by the implementer and cites that review.
@@ -348,7 +348,7 @@ These tests pin behaviour that is already correct, so they are **characterizatio
 
 **Content updates:**
 - `apps/web/README.md`: one sentence in the History bullet. It says that each refundable row's Refund button shows "Refund" and that its accessible name identifies the payment by the row's displayed amount, method and paid-at. It gives an example and links #232 and the spec. Caused by Task 2 and spec §4.1–§4.3.
-- `docs/superpowers/README.md`: a Web console row for the Refund button accessible names spec (Accepted), and the plan count raised from 79 to 80. Caused by the spec's M3 Accept and this plan.
+- `docs/superpowers/README.md`: a Web console row for the Refund button accessible names spec (Accepted), and the plan count raised from 79 to 80. Caused by the spec's M3 Accept and this plan. *(Annotation, N7-1: after the merge from `main`, which had raised the count to 81, the count is 82; see "Post-merge update" below.)*
 - This section. Caused by the M8–M10 gate outcomes.
 
 **Editorial changes:** none.
@@ -356,11 +356,11 @@ These tests pin behaviour that is already correct, so they are **characterizatio
 **Not updated, with reasons:**
 - `docs/history/shipped-slices.md`: it records API-behaviour slices, and web-console slices are recorded in `apps/web/README.md` (its own header).
 - `docs/features/laundry.md`: its Web bullet describes the panel at the level of dialogs and history, with no per-control naming, and it links `apps/web/README.md`.
-- The spec's Tracking cell: no PR exists yet.
+- The spec's Tracking cell: no PR existed yet. *(Annotation, N7-1: PR #244 is now open.)*
 
 **Verification:**
 - **Links:** a scripted scan of the relative links in `apps/web/README.md`, `docs/superpowers/README.md`, this plan and the spec found 81 links and 0 broken.
-- **Status:** consistent. The spec and this plan are Accepted, M7 is Approved for merge, and no PR is open.
+- **Status:** consistent. The spec and this plan are Accepted, M7 is Approved for merge, and no PR was open at the time. *(Annotation, N7-1: PR #244 is now open; see "Post-merge update" below.)*
 - **Terminology:** follows spec §3 ("accessible name", "visible label").
 - **Contradictions:** none found. The README's dialog bullet ("Refund is offered per row …") is still accurate.
 
@@ -369,6 +369,8 @@ These tests pin behaviour that is already correct, so they are **characterizatio
 The slice changes no workflow assets. The branch diff against `main` for `docs/workflows/` and `workflow.yaml` is empty, and under process spec §2.12, M10 applies only when a slice changes workflow assets.
 
 ### Slice Completion Report (M8–M10)
+
+*Superseded by the post-merge Slice Completion Report below (N7-1). Kept as written at `4965670`.*
 
 | Field | Result |
 | --- | --- |
@@ -403,6 +405,158 @@ The slice changes no workflow assets. The branch diff against `main` for `docs/w
 GitHub CI has not run, because the branch is not pushed.
 
 **Next Gate:** none of M1–M10 remain. Closeout (§2.12) follows: push, PR, CI and a human-authorized merge.
+
+### Post-merge update (2026-12-08): merge from `main`, fresh M7, M8 reassessment
+
+The records above were written for `b5fd180` (M7) and `4965670` (M8–M10). They are kept as written. Where a statement went stale it carries an annotation.
+
+#### Merge from `main`
+
+**Why the merge was needed:** PR #244 was opened at `4965670`. GitHub reported it `DIRTY`/`CONFLICTING` against `main` `0ecfcab`.
+
+**The merge commit:**
+- Merge commit `N` = `5041a45be9a5e89f4cf2e73928b9341e34ca7829`, made with `git merge --no-ff origin/main`. There was no rebase, no reset, no amend and no force-push.
+- First parent: `4965670`, the previous PR head.
+- Second parent: `B` = `0ecfcabaa06b037f6202146d945c13d5b12c96a8`, the fetched `origin/main`.
+
+**The conflict and its resolution:**
+- The only conflict was the plan-count line in `docs/superpowers/README.md`. The branch had 80 and `main` had 81.
+- It was resolved to **82**, which matches the 82 files in `docs/superpowers/plans/` at `N`.
+- Both spec-index rows were kept: `main`'s "GraphQL error stack traces" row and this slice's "Refund button accessible names" row.
+- The committed resolution contains no conflict markers.
+
+**What the PR changes at `N`:**
+- The four earlier #232 commits are unchanged and are ancestors of `N`: `2bc205b`, `1a6ad3d`, `b5fd180` and `4965670`.
+- Against `origin/main` (`git diff B N`), the PR changes only the nine #232 files:
+  - the five Scope files;
+  - the spec;
+  - this plan;
+  - `apps/web/README.md`;
+  - `docs/superpowers/README.md`.
+
+#### Carry-over assessment (`CLAUDE.md` "Merge preflight" step 4; N7-2)
+
+- `A` = `b5fd18004c7960898582902f098b9fcd9a7b3c95`, the head the first M7 approved.
+- `M` = `758565809c3bc7344fd2ecc31349bffb6503bcf8`, which is `git merge-base A origin/main`.
+- `B` = `0ecfcab…`.
+- `N` = `5041a45…`.
+
+**Patch IDs** (`git patch-id --stable`):
+- `git diff M A` → `31307d64c3f94bc8acc5cf80288007809ab658e4`.
+- `git diff B N` → `445660bab8afa921d68a84de54412f63e2437782`.
+
+**What the update brought in** (`git diff --no-renames --name-only M B`):
+- `.env.example`
+- `CLAUDE.md`
+- `apps/api/src/platform/config/graphql-stacktrace.ts`
+- `apps/api/src/platform/config/tests/graphql-stacktrace.spec.ts`
+- `apps/api/src/platform/graphql/graphql.module.ts`
+- `apps/api/src/platform/graphql/tests/error-stacktrace.spec.ts`
+- `docs/getting-started/local-development.md`
+- `docs/history/shipped-slices.md`
+- `docs/superpowers/README.md`
+- `docs/superpowers/plans/2026-11-03-laundry-invoice-payment-browser-check-plan.md`
+- `docs/superpowers/plans/2026-11-26-graphql-error-stacktrace-plan.md`
+- `docs/superpowers/specs/2026-11-26-graphql-error-stacktrace-design.md`
+
+**The slice's files** (`git diff --no-renames --name-only M A`):
+- `apps/web/components/billing/invoice-payments-panel.tsx`
+- `apps/web/lib/invoice-payments-panel.render.test.tsx`
+- `apps/web/lib/laundry-invoice-payment.render.test.tsx`
+- `apps/web/lib/laundry-order-page.render.test.tsx`
+- `docs/superpowers/plans/2026-12-08-refund-button-accessible-names-plan.md`
+- `docs/superpowers/specs/2026-12-08-refund-button-accessible-names-design.md`
+- `packages/web/src/i18n/messages/en/laundry.ts`
+
+| Condition | Outcome |
+| --- | --- |
+| 1. No conflicts | **Failed.** The merge had one conflict, in `docs/superpowers/README.md`. |
+| 2. Identical slice diff | **Failed.** The patch IDs differ: `31307d64…` vs `445660ba…`. |
+| 3. No file overlap | **Passed.** `M..B` shares no file with `M..A`, the slice at the approved implementation head `b5fd180`. The later docs commit `4965670` also touches `docs/superpowers/README.md`, but that does not change this result: the rule compares against `A`. |
+| 4. No dependency or shared-configuration change | **Failed.** `M..B` contains `.env.example`. The change is a two-line comment about `APP_DEBUG` stack traces, but the rule does not exempt comment-only changes. |
+
+**Outcome:** approval does not carry over, so M7 was repeated as a fresh review on `N`.
+
+#### M7 (fresh review on `5041a45`): Approved for merge (2026-12-08)
+
+- **Verdict:** **Approved for merge** on `N` = `5041a45`.
+- **Reviewer:** a fresh, independent agent context on Opus. It worked read-only (the worktree's `git status --porcelain` was empty afterwards) and did not implement the change or resolve the conflict. This record is written by the implementer and cites that review.
+- **Scope:**
+  - the new branch head;
+  - the PR diff against the updated `main` (`git diff B N`);
+  - the conflict resolution;
+  - spec and test-design conformance;
+  - how the update interacts with the slice;
+  - the consistency of the spec and plan;
+  - the prior findings.
+- **Verified by the reviewer:**
+  - The carry-over facts above, independently.
+  - `git diff M 4965670` and `git diff B N` differ only in the plan-count line and in index and offset metadata. No change from `main` is reverted or duplicated.
+  - `main`'s changes touch nothing under `apps/web` or `packages/`. The GraphQL change is API-only and changes neither `schema.gql` nor codegen.
+  - The spec is unaffected, and the code the M7 findings cite is byte-identical at `N`.
+- **Verification the reviewer re-ran at `N`:**
+  - the three affected test files: 169/169;
+  - `pnpm --filter web exec tsc --noEmit`: exit 0;
+  - `pnpm --filter web lint`: exit 0.
+- **Not performed in this review:**
+  - GitHub CI;
+  - new mutation runs (the M1–M5 runs above, plus reading the code, are the basis);
+  - a browser, accessibility-tree or screen-reader check;
+  - running on Node 20 (CI's runtime);
+  - the repo-wide test and lint (they ran locally; see the Slice Completion Report below).
+- **Prior findings:** M7-1 to M7-5 and their accepted dispositions remain valid. One correction to the record above: the visible label is at `invoice-payments-panel.tsx:199`, not `:198`.
+- **Blocking findings:** none.
+- **New findings and dispositions:**
+
+  | ID | Severity | Finding | Disposition |
+  | --- | --- | --- | --- |
+  | N7-1 | Non-blocking (record accuracy) | After the merge, this plan's gate records and Slice Completion Report were stale. They said no PR existed, gave a plan count of 79→80, and said "PR not yet opened". | **Corrected in this documentation update.** The stale lines carry dated annotations, the original report is marked superseded, and a post-merge Slice Completion Report describes `5041a45`, the count resolution (82) and the open PR #244. |
+  | N7-2 | Process (`CLAUDE.md` step 4, final paragraph) | The repository rules require the carry-over evidence to be recorded. | **Recorded above:** `A`, `M`, `B`, `N`, both patch IDs, both file lists and the outcome of each condition. This plan is the canonical record. The PR description can be updated during the separately authorized push and PR update. |
+
+#### M8 reassessment: N/A (2026-12-08)
+
+M8 is still **N/A** on `5041a45`. The merge from `main` adds no #232 application-code change and no refactoring opportunity: `main`'s changes touch nothing under `apps/web` or `packages/`. The rationale in the M8 record above still applies.
+
+### Slice Completion Report (post-merge, `5041a45`)
+
+| Field | Result |
+| --- | --- |
+| Slice | #232 Refund button accessible names |
+| Tracking | https://github.com/rexescario-dev/clensy-platform/issues/232 |
+| M4 | Plan **Accepted** |
+| M5 | Review **Accepted** |
+| M6 | **Complete** |
+| M7 | **Approved**: first on `b5fd180`, then fresh on `5041a45` |
+| M8 | **N/A**, reassessed on `5041a45` |
+| M9 | **Complete**; N7-1 corrected in this update |
+| Branch | `fix/232-refund-button-accessible-names`. The local head is `5041a45` plus this record's commit. |
+| PR | [#244](https://github.com/rexescario-dev/clensy-platform/pull/244), open. Its remote head is still `4965670`; the local merge `5041a45` and this record are not pushed. |
+| Status | **Blocked** pending the owner-approved update push, the required CI checks (Lint, Test, API e2e, Release gate) on the new head, and a fresh merge preflight |
+
+**Validation**
+
+These are local checks on `5041a45`, not CI.
+
+| Check | Result |
+| --- | --- |
+| Tests | **Passed.** `pnpm run test`: 10/10 tasks (web 2689, `@clensy/web` 431, `@clensy/ui` 124, `@clensy/validation` 79, `@clensy/client` 15, api 1426; up from 1382 because `main` added #236's tests). The fresh M7 reviewer re-ran the three affected files: 169/169. |
+| Typecheck | **Passed** (`pnpm --filter web exec tsc --noEmit`, exit 0; the reviewer re-ran it too) |
+| Lint | **Passed** (`pnpm run lint`: 6/6 tasks; the reviewer re-ran `pnpm --filter web lint`) |
+| Build | N/A (CI doesn't build) |
+| Package validation | N/A |
+
+**GitHub CI has not run** on any head of this branch. None of the results above are CI results.
+
+**Follow-ups (not blockers):**
+- Real screen-reader behaviour (₱ pronunciation, verbosity) is untested.
+- The billing-drawer mount has not been checked in a browser.
+- The #209 re-run (spec §11) is still deferred.
+
+**Next Gate:** none of M1–M10 remain open. Closeout (§2.12) is blocked on:
+1. the owner's approval of the update push;
+2. the required checks on the new head;
+3. the merge preflight;
+4. a merge requested by the owner.
 
 ## Appendix A. M5 review records
 
