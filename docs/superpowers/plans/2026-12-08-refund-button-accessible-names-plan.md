@@ -260,6 +260,150 @@ These tests pin behaviour that is already correct, so they are **characterizatio
 - **Case 5 amount assertions:** in `laundry-invoice-payment`, case 5 might interact with the added row. Task 1 Step 5 says to stop rather than weaken those checks.
 - **Shared stash:** the stash stack is shared with other worktrees. Don't stash during the Task 1 Step 6 mutation run; revert the break by hand or with `git checkout -- <file>` on the source file only.
 
+## Gate outcomes
+
+### M7 — Approved for merge (2026-12-08)
+
+- **Verdict:** **Approved for merge**, the M7 prompt's own term, which corresponds to Accepted in the workflow.
+- **Subject:**
+  - branch `fix/232-refund-button-accessible-names`, worktree `.worktrees/232-refund-button-names`;
+  - reviewed range: `main` merge-base `758565809c3bc7344fd2ecc31349bffb6503bcf8` to HEAD `b5fd180`;
+  - commits: `2bc205b` (spec and plan), `1a6ad3d` (Task 1, characterization tests), `b5fd180` (Task 2, implementation and tests).
+
+  No PR exists yet.
+- **Accepted specification:** `docs/superpowers/specs/2026-12-08-refund-button-accessible-names-design.md` (revision 3; the reviewer verified its SHA-256 `8cfb85ce…2684173`).
+- **Accepted implementation plan:** this document (revision 3).
+- **Review basis: an independent review.** Per `CLAUDE.md`, a fresh agent context on the most capable model (Opus) reviewed the change. It did not implement it. It was given the Accepted spec, the Accepted plan and the branch diff, and it worked read-only. This record is written by the implementer and cites that review.
+- **Plan tasks reviewed:**
+  - Task 0 (`2bc205b`) ✓
+  - Task 1 (`1a6ad3d`) ✓
+  - Task 2 (`b5fd180`) ✓
+  - Task 3 (verification, no commit) ✓
+
+  Task 3 Step 5 (the browser check) was optional and not run.
+- **Spec conformance:**
+  - the visible label is `Refund` (`invoice-payments-panel.tsx:198`);
+  - the `aria-label` comes from `payments.refundActionLabel`, filled with `amountText`, `methodText` and `paidAtText` (`:193-196`);
+  - the three values are computed once per row (`:168-170`) and are the values the Paid at, Method and Amount cells render (`:173`, `:182`, `:183`);
+  - the message keys are in alphabetical order before `refundOf` (`laundry.ts:304-306`);
+  - the dialog keys are unchanged and still used;
+  - `canRefundPayment` (`apps/web/lib/invoice-payments.ts`), the dialog and the host files are unchanged;
+  - the diff against `main` is the five Scope files plus the spec and plan.
+- **Test-design conformance:**
+  - All three matchers read both the visible text and the `aria-label`: `invoice-payments-panel.render.test.tsx:140-145`, `laundry-order-page.render.test.tsx:856-862`, `laundry-invoice-payment.render.test.tsx:158-164`.
+  - Every negative check has a positive control that uses the same matcher.
+  - The invoice-card ANALYST check (case 5, `:273`) is no longer vacuous. The mock now serves a refundable payment (`:35`, `:254`). On `main`, that file passed 19/19 even with gating broken.
+- **Verification the reviewer re-ran.** In the worktree:
+  - the three affected test files: 169/169;
+  - `pnpm --filter web exec tsc --noEmit`: exit 0;
+  - `pnpm --filter web lint`: exit 0.
+
+  It also made five mutation runs, in a throwaway `git archive` copy that it deleted afterwards:
+
+  | Run | Change | Result |
+  | --- | --- | --- |
+  | M1 | Gating broken | 6 failed / 163 passed, on the six refund assertions; positive controls passed |
+  | M2 | Gating broken, and the visible label changed so only the `aria-label` branch can match | The same six failed, plus the label test |
+  | M3 | As M2, with the `aria-label` branch removed from the matchers | The negatives passed (vacuous), and 10 positive or name tests failed |
+  | M4 | HEAD tests against `main`'s implementation | 6 failed / 163 passed, matching the M6 RED |
+  | M5 | `1a6ad3d` tests against `main` | 165/165; with gating broken, the same six failed |
+
+  M2 and M3 confirm the spec §3 `aria-label` keep-condition at runtime, which closes M5 P2-2.
+- **Verification not re-run by the reviewer:**
+  - the repo-wide `pnpm run test` and `pnpm run lint`. M6 ran them: `pnpm run test` 10/10 tasks (web 2689, `@clensy/web` 431, `@clensy/ui` 124, `@clensy/validation` 79, `@clensy/client` 15, api 1382), and `pnpm run lint` 6/6 tasks;
+  - **GitHub CI**, which was not checked: the branch is not pushed, and the GitHub MCP connection failed.
+- **Blocking findings:** none.
+- **Findings and dispositions:**
+
+  | ID | Severity | Finding | Disposition |
+  | --- | --- | --- | --- |
+  | M7-1 | Non-blocking (Minor) | `invoice-payments-panel.tsx:193-196` chains `.replace('{x}', value)` with string replacements. A value containing `$&`/`$1`/`$$`, or another placeholder, would be expanded. | **Accepted as a minor limitation.** No current input triggers it: the values are formatter output and fixed method labels, and `APP_I18N_OVERRIDES` is `{}`. It matches the existing single-placeholder convention. If a shared interpolation helper is introduced, it uses function replacers. |
+  | M7-2 | Non-blocking (Minor) | These are the repo's first assertions on literal `Intl` date/time output (`invoice-payments-panel.render.test.tsx:441-442`, `:463`; `laundry-order-page.render.test.tsx:948-951`; `laundry-invoice-payment.render.test.tsx:279`). A Node/ICU/CLDR change, such as U+202F before AM/PM, would break them. | **Accepted as a future Node/ICU test-maintenance risk.** The literal assertions stay (spec §8). They match today on Node 24.23.0/ICU 78.3, and CI pins Node 20. A failure after a runtime bump is test maintenance, not a regression. |
+  | M7-3 | Info | `toHaveLength(n)` before `toEqual([...n items])` is redundant (`laundry-order-page.render.test.tsx:947-948`; `laundry-invoice-payment.render.test.tsx:278-279`). | **Accepted as a harmless redundant assertion.** No change. |
+  | M7-4 | Info | The label test's loop (`invoice-payments-panel.render.test.tsx:453-458`) would pass vacuously with zero buttons. | **Accepted.** The separate two-button assertion in the same fixture (`:450`, `toEqual([P1_NAME, G1_NAME])`) provides the coverage. No change. |
+  | M7-5 | Info (accessibility) | Screen readers hear the amount, method and date in the cells and again in the button name. The `aria-label` hides only the text "Refund". Label-in-name holds for English. | **Accepted as inherent in the owner-approved accessible-name design** (Option A). No design change. |
+
+- **Browser accessibility-tree check:** not performed. It is non-blocking: spec §8 marks it recommended, not required (plan Task 3 Step 5). The reviewer judged it not a material gap. `aria-label` on a native `<button>`, with no `aria-labelledby` or role override, determines the accessible name, and the jsdom tests check that attribute on the rendered buttons.
+- **Follow-ups (not blockers):**
+  - real screen-reader behaviour (₱ pronunciation, verbosity) is untested;
+  - the billing-drawer mount has not been checked in a browser;
+  - the deferred #209 re-run (spec §11) is still to do.
+- **Gate:** merge per human/project norms. M8 and M9 follow when the owner authorizes them.
+
+### M8 — N/A (2026-12-08)
+
+- **Scope considered:** `apps/web/components/billing/invoice-payments-panel.tsx`, `packages/web/src/i18n/messages/en/laundry.ts` and the three test files in this plan's Scope.
+- **Why there's nothing to refactor:**
+  - The production change is three per-row constants, one `aria-label` and one label key, with nothing duplicated.
+  - The two HTML matchers (`refundButtonNames` in `laundry-order-page.render.test.tsx` and `laundry-invoice-payment.render.test.tsx`) are identical, but the plan deliberately gives each file its own, and they are 7 lines each. Extracting them would create `apps/web`'s first shared test-helper module for little benefit.
+- **M7-1 is not an M8 target.** It is an accepted limitation, and this is the repo's only multi-placeholder message. A shared interpolation helper would be new code, not a refactor of existing code.
+- **Verification:** N/A (no code change).
+
+### M9 — Complete (2026-12-08)
+
+**Documentation scope:**
+- `apps/web/README.md`: the "Invoice payments panel" History bullet.
+- `docs/superpowers/README.md`: the Web console spec table and the plan count.
+- This section.
+
+**Content updates:**
+- `apps/web/README.md`: one sentence in the History bullet. It says that each refundable row's Refund button shows "Refund" and that its accessible name identifies the payment by the row's displayed amount, method and paid-at. It gives an example and links #232 and the spec. Caused by Task 2 and spec §4.1–§4.3.
+- `docs/superpowers/README.md`: a Web console row for the Refund button accessible names spec (Accepted), and the plan count raised from 79 to 80. Caused by the spec's M3 Accept and this plan.
+- This section. Caused by the M8–M10 gate outcomes.
+
+**Editorial changes:** none.
+
+**Not updated, with reasons:**
+- `docs/history/shipped-slices.md`: it records API-behaviour slices, and web-console slices are recorded in `apps/web/README.md` (its own header).
+- `docs/features/laundry.md`: its Web bullet describes the panel at the level of dialogs and history, with no per-control naming, and it links `apps/web/README.md`.
+- The spec's Tracking cell: no PR exists yet.
+
+**Verification:**
+- **Links:** a scripted scan of the relative links in `apps/web/README.md`, `docs/superpowers/README.md`, this plan and the spec found 81 links and 0 broken.
+- **Status:** consistent. The spec and this plan are Accepted, M7 is Approved for merge, and no PR is open.
+- **Terminology:** follows spec §3 ("accessible name", "visible label").
+- **Contradictions:** none found. The README's dialog bullet ("Refund is offered per row …") is still accurate.
+
+### M10 — Not applicable (2026-12-08)
+
+The slice changes no workflow assets. The branch diff against `main` for `docs/workflows/` and `workflow.yaml` is empty, and under process spec §2.12, M10 applies only when a slice changes workflow assets.
+
+### Slice Completion Report (M8–M10)
+
+| Field | Result |
+| --- | --- |
+| Slice | #232 Refund button accessible names |
+| Tracking | https://github.com/rexescario-dev/clensy-platform/issues/232 |
+| M4 | Plan **Accepted** |
+| M5 | Review **Accepted** |
+| M6 | **Complete** |
+| M7 | **Approved** |
+| M8 | **N/A** |
+| M9 | **Complete** |
+| Branch | `fix/232-refund-button-accessible-names` |
+| PR | Not yet opened |
+| Status | **Ready for merge** once the PR is opened and CI passes |
+
+**Shipped**
+- Payment-history Refund buttons show "Refund" and are named after their payment's displayed amount, method and paid-at (spec §4).
+- Copy comes from two `@clensy/web` messages. Gating and the dialog are unchanged.
+- The refund-authorization tests in all three affected files can fail, each with a positive control.
+- The web README and the design-records index describe the change.
+
+**Validation**
+
+| Check | Result |
+| --- | --- |
+| Tests | **Passed** (M6: `pnpm run test` 10/10 tasks; M7 reviewer: the three affected files, 169/169) |
+| Typecheck | **Passed** (`pnpm --filter web exec tsc --noEmit`) |
+| Lint | **Passed** (`pnpm run lint` 6/6 tasks) |
+| Build | N/A (CI doesn't build) |
+| Package validation | N/A |
+
+GitHub CI has not run, because the branch is not pushed.
+
+**Next Gate:** none of M1–M10 remain. Closeout (§2.12) follows: push, PR, CI and a human-authorized merge.
+
 ## Appendix A. M5 review records
 
 These are condensed records of the two independent reviewer reports, with the evidence as reported. Both reviewers were fresh agents that did not author the plan or the spec, and both worked read-only on the repository.
