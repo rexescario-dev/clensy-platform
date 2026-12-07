@@ -239,6 +239,14 @@ describe('/app/billing invoice drawer', () => {
     expect(drawer().textContent).not.toContain('PARTIALLY_PAID');
   });
 
+  it('labels the drawer payment terms row in words (#233)', () => {
+    openDrawer(PARTIAL);
+    const terms = [...drawer().querySelectorAll('dt')].find((term) => term.textContent === 'Payment terms');
+    expect(terms, 'terms row').toBeDefined();
+    expect(terms!.nextElementSibling?.textContent).toBe('Pay now');
+    expect(drawer().textContent).not.toContain('PAY_NOW');
+  });
+
   it('renders the payments panel below the amount block', () => {
     openDrawer(PARTIAL);
     const panel = drawer().querySelector<HTMLElement>('section[aria-label="Payments"]');
