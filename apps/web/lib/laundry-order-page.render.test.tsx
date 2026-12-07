@@ -945,6 +945,10 @@ describe('order page invoice and payment (#166)', () => {
     expect(buttonLabels(invoice)).toContain('Record payment');
     // FINANCE may refund each payment.
     expect(refundButtonNames(invoice)).toHaveLength(2);
+    expect(refundButtonNames(invoice)).toEqual([
+      'Refund ₱100.00 Cash payment of Nov 1, 2026, 9:00 AM',
+      'Refund ₱100.00 Cash payment of Nov 1, 2026, 9:00 AM',
+    ]);
     expect(invoice).toContain('>You<');
     expect(invoice).toContain('>Staff member<');
 

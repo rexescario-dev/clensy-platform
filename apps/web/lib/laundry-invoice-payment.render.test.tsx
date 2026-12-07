@@ -276,6 +276,7 @@ describe('LaundryInvoiceCard', () => {
   it('FINANCE may refund the same refundable payment (positive control for case 5, #232)', () => {
     const html = invoiceCard('invoice', { invoice: INVOICE, role: 'FINANCE', payments: [REFUNDABLE_PAYMENT] });
     expect(refundButtonNames(html)).toHaveLength(1);
+    expect(refundButtonNames(html)).toEqual(['Refund ₱100.00 Cash payment of Nov 1, 2026, 9:00 AM']);
   });
 
   it('disables Record payment while another mutation holds the page lock', () => {

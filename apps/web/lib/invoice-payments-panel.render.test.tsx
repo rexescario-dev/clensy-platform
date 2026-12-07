@@ -96,6 +96,7 @@ const R1 = payment({
   type: 'REFUND',
 });
 const P2 = payment({ id: 'p2', amountMinorUnits: 5000, paidAt: '2026-11-01T03:00:00.000Z', refundableMinorUnits: 5000 });
+const G1 = payment({ id: 'g1', amountMinorUnits: 12500, method: 'GCASH', paidAt: '2026-11-01T06:15:00.000Z', refundableMinorUnits: 12500 });
 
 let container: HTMLDivElement;
 let root: Root;
@@ -433,6 +434,45 @@ describe('InvoicePaymentsPanel record dialog', () => {
     choose('CASH');
     submit();
     expect(panel.records[1]!.options.variables.input.idempotencyKey).not.toBe(first);
+  });
+});
+
+describe('InvoicePaymentsPanel Refund button names (#232)', () => {
+  const P1_NAME = 'Refund ₱300.00 Cash payment of Nov 1, 2026, 9:00 AM';
+  const G1_NAME = 'Refund ₱125.00 GCash payment of Nov 1, 2026, 2:15 PM';
+
+  beforeEach(() => {
+    setInvoice('PARTIALLY_PAID', { due: 7500, paid: 42500, total: 50000 }, [P1, G1]);
+  });
+
+  it('names each Refund button after its own payment, with literal English', () => {
+    render('FINANCE');
+    expect(refundButtons().map((button) => button.getAttribute('aria-label'))).toEqual([P1_NAME, G1_NAME]);
+  });
+
+  it('shows "Refund" and starts the name with it', () => {
+    render('FINANCE');
+    for (const button of refundButtons()) {
+      expect(button.textContent?.trim()).toBe('Refund');
+      expect(button.getAttribute('aria-label')?.startsWith('Refund ')).toBe(true);
+    }
+  });
+
+  it("a row's button is named with that row's displayed values: the payment amount, not the refundable remainder", () => {
+    render('FINANCE');
+    const row = rows()[0]!;
+    for (const part of ['₱300.00', 'Cash', 'Nov 1, 2026, 9:00 AM']) expect(row.textContent).toContain(part);
+    const name = row.querySelector('button')!.getAttribute('aria-label');
+    expect(name).toBe(P1_NAME);
+    expect(name).not.toContain('₱200.00');
+  });
+
+  it('the button found by its name refunds that payment', () => {
+    render('FINANCE');
+    click(refundButtons().find((button) => button.getAttribute('aria-label') === G1_NAME)!);
+    choose('CASH');
+    submit();
+    expect(panel.refunds[0]!.options.variables.input).toMatchObject({ paymentId: 'g1', amountMinorUnits: 12500 });
   });
 });
 
