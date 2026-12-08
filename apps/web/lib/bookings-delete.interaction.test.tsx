@@ -41,7 +41,10 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => bookings.searchParams,
 }));
 
-vi.mock('@clensy/web', () => ({ BookingDataTable: () => null }));
+vi.mock('@clensy/web', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@clensy/web')>()),
+  BookingDataTable: () => null,
+}));
 
 vi.mock('@clensy/client', () => {
   const idle = () => [vi.fn(), { loading: false }];

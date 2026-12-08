@@ -26,7 +26,7 @@ import {
   PageHeader,
   useToast,
 } from '@clensy/ui';
-import { BookingDataTable, type Booking } from '@clensy/web';
+import { BOOKING_STATUS_LABEL_KEYS, BookingDataTable, type Booking, useClensyTranslations } from '@clensy/web';
 import { type ChangeEvent, type FormEvent, Suspense, useRef, useState } from 'react';
 import { resolveBookingNavigationPagination } from '../../../lib/booking-navigation-pagination';
 import { formatMinorUnits } from '../../../lib/format-price';
@@ -367,6 +367,7 @@ function BookingDetailDrawer({
   const [removeBooking, { loading: removing }] = useRemoveBookingMutation();
   const [createJob, { loading: creatingJob }] = useCreateJobFromBookingMutation();
   const { success } = useToast();
+  const t = useClensyTranslations('bookings');
 
   const [editScheduledAt, setEditScheduledAt] = useState<string | undefined>(undefined);
   const [editStatus, setEditStatus] = useState<BookingStatus | undefined>(undefined);
@@ -519,7 +520,7 @@ function BookingDetailDrawer({
 
             <div className="flex flex-col gap-1">
               <label htmlFor="edit-status" className="text-sm font-medium text-slate-700">
-                Status
+                {t('columns.status')}
               </label>
               <select
                 id="edit-status"
@@ -530,7 +531,7 @@ function BookingDetailDrawer({
               >
                 {BOOKING_STATUSES.map((status) => (
                   <option key={status} value={status}>
-                    {status}
+                    {t(BOOKING_STATUS_LABEL_KEYS[status])}
                   </option>
                 ))}
               </select>

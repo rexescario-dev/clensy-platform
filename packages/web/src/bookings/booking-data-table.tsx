@@ -3,6 +3,7 @@
 import type { ChangeEvent } from 'react';
 import { Badge, DataTable, type DataTableColumn, type DataTablePaginationProps } from '@clensy/ui';
 import { useClensyTranslations } from '../i18n/use-clensy-translations';
+import { BOOKING_STATUS_LABEL_KEYS } from './booking-status-labels';
 
 export type BookingStatus = 'CANCELLED' | 'COMPLETED' | 'CONFIRMED' | 'PENDING';
 
@@ -139,21 +140,17 @@ export function BookingDataTable({
 
 type BadgeVariant = 'default' | 'destructive' | 'outline' | 'secondary';
 
-interface BookingStatusConfig {
-  variant: BadgeVariant;
-  labelKey: string;
-}
-
-// One centralized status → { Badge variant, translation key } lookup — not
-// two independently-maintained maps. row.status crosses a GraphQL API
-// boundary this component does not control, so a status value outside the
-// four known members (e.g. the backend ships a fifth status before this
-// table is updated) must degrade safely rather than render undefined/throw.
-const BOOKING_STATUS_CONFIG: Record<BookingStatus, BookingStatusConfig> = {
-  CANCELLED: { variant: 'destructive', labelKey: 'status.cancelled' },
-  COMPLETED: { variant: 'secondary', labelKey: 'status.completed' },
-  CONFIRMED: { variant: 'default', labelKey: 'status.confirmed' },
-  PENDING: { variant: 'outline', labelKey: 'status.pending' },
+// Status → Badge variant. The label key comes from the shared
+// BOOKING_STATUS_LABEL_KEYS (#248), the one status → key map. row.status
+// crosses a GraphQL API boundary this component does not control, so a
+// status value outside the four known members (e.g. the backend ships a
+// fifth status before this table is updated) must degrade safely rather
+// than render undefined/throw.
+const BOOKING_STATUS_VARIANT: Record<BookingStatus, BadgeVariant> = {
+  CANCELLED: 'destructive',
+  COMPLETED: 'secondary',
+  CONFIRMED: 'default',
+  PENDING: 'outline',
 };
 
 // #65 finding 1 (final review): changing the sort key from the mobile
@@ -229,10 +226,11 @@ function BookingMobileSortControl({
 }
 
 function bookingStatusBadge(status: BookingStatus, t: (key: string) => string): { variant: BadgeVariant; label: string } {
-  const config = BOOKING_STATUS_CONFIG[status];
-  if (!config) return { variant: 'outline', label: status };
-  const label = t(config.labelKey);
-  return { variant: config.variant, label: label === config.labelKey ? status : label }; // t() returns the key itself on a miss
+  const variant = BOOKING_STATUS_VARIANT[status];
+  if (!variant) return { variant: 'outline', label: status };
+  const labelKey = BOOKING_STATUS_LABEL_KEYS[status];
+  const label = t(labelKey);
+  return { variant, label: label === labelKey ? status : label }; // t() returns the key itself on a miss
 }
 
 // Copied verbatim from apps/web/app/app/bookings/page.tsx (2026-09-19) — not
