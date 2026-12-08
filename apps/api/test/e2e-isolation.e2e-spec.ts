@@ -48,6 +48,8 @@ interface ChildRun {
   status: number | null;
   stderr: string;
   stdout: string;
+  /** #259 (N-6 of #227): true when runChild's timeout ended the run. */
+  timedOut: boolean;
 }
 
 async function runProvisionCli(
@@ -85,6 +87,7 @@ async function runProvisionCli(
     status: child.status,
     stderr: child.stderr,
     stdout: child.stdout,
+    timedOut: child.timedOut,
   };
 }
 
@@ -247,6 +250,7 @@ describe('e2e isolation', () => {
         const fileNames = migrationNamesFromFiles();
 
         const first = await runProvisionCli({ DB_NAME: name });
+        expect(first.timedOut).toBe(false);
         expect(first.stderr).toBe('');
         expect(first.status).toBe(0);
         expect(first.result).toMatchObject({
@@ -284,6 +288,7 @@ describe('e2e isolation', () => {
         expect(afterFirst.names).toHaveLength(fileNames.length);
 
         const second = await runProvisionCli({ DB_NAME: name });
+        expect(second.timedOut).toBe(false);
         expect(second.status).toBe(0);
         expect(second.result).toMatchObject({
           applied: 0,
@@ -311,6 +316,7 @@ describe('e2e isolation', () => {
         const run = await runProvisionCli({ DB_NAME: name }, [
           '--skip-migrations',
         ]);
+        expect(run.timedOut).toBe(false);
         expect(run.status).not.toBe(0);
         expect(run.stderr).toMatch(/pending/);
         expect(run.stderr).toContain(name);
@@ -339,6 +345,7 @@ describe('e2e isolation', () => {
           DB_NAME: scratch.generate(),
           DB_PORT: String(listener.port),
         });
+        expect(run.timedOut).toBe(false);
         expect(run.status).toBe(1);
         expect(run.stderr).toMatch(/connect/);
         expect(run.stderr).toContain('127.0.0.1');
