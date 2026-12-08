@@ -58,8 +58,9 @@ Specifications and implementation plans, produced by the project's [engineering 
 | [Session routing](specs/2026-10-07-session-routing-design.md) | Accepted, with amendment |
 | [Document titles](specs/2026-10-08-app-document-titles-design.md) | Accepted |
 | [Billing drawer payment terms labels](specs/2026-12-08-billing-drawer-payment-terms-labels-design.md): the `/app/billing` drawer shows payment terms through the `paymentTerms.*` messages (#233) | Accepted |
+| [Booking edit form status labels](specs/2026-12-08-booking-edit-status-labels-design.md): the `/app/bookings` edit form shows its Status label and options through the `bookings` messages, using the shared `BOOKING_STATUS_LABEL_KEYS` map (#248) | Accepted |
 | [Refund button accessible names](specs/2026-12-08-refund-button-accessible-names-design.md): payment-history Refund buttons named after their payment | Accepted |
 
 ## Plans
 
-One plan per delivery slice, 83 so far, in [`plans/`](plans/). The file name gives the date and topic; the plan's header names its GitHub issue and spec. Slices that changed the API's behavior also have a short note in [shipped slices](../history/shipped-slices.md).
+One plan per delivery slice, 84 so far, in [`plans/`](plans/). The file name gives the date and topic; the plan's header names its GitHub issue and spec. Slices that changed the API's behavior also have a short note in [shipped slices](../history/shipped-slices.md).

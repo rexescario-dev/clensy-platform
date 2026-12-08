@@ -579,3 +579,55 @@ The review is independent, as CLAUDE.md requires for application code. The revie
 - **Round 1 — Approved for merge**, on `b10c728..5d1bbcb`. Every plan task covered; spec §4.1–§4.4 and §6 conform; each commit contains only its planned files; no `Co-Authored-By` trailer. The reviewer verified the evidence manifest and re-ran, in a throwaway worktree since removed: the new and touched tests (28/28, 13/13); fail-first with `page.tsx` from `b10c728` (the three predicted failures); Break A and Break B (each assigned characterization test failed because of its break); an extra probe showing the override case's option assertion is not vacuous; the shared-map swap probe (table, export and edit-form tests all fail, so both screens read the one map); the `Record` guard probe (TS2578); `web` `tsc`; uncached lint (6/6) and test (10/10, the same counts as M6). It independently confirmed that CI type-checks `@clensy/web` through turbo `test` → `^build`. Blocking findings: none. Non-blocking: commit the M6 and M7 records before a PR; the override case's option assertion is shown non-vacuous by probe. Optional: a type-only import cycle between `booking-status-labels.ts` and `booking-data-table.tsx` (erased at runtime); the hardcoded `STATUSES` (plan O1, declined).
 
 **Approved head:** `5d1bbcba93e3c0da40611bae1c083fffcc12375a`. Push, PR and merge need separate owner approval. Merge preflight follows CLAUDE.md.
+
+### M8 — Refactoring: N/A (2026-12-08)
+
+M7: Approved for merge (`5d1bbcb`). The owner authorized M8 and M9 on 2026-12-08.
+
+- **Scope considered:** the new `booking-status-labels.ts` module and its test, the `BookingDataTable` key lookup, the four `page.tsx` edits, the new page test and the delete test's mock, together with M7's two optional observations.
+- **Decision: N/A.** There is no worthwhile maintainability improvement within the Accepted spec and plan.
+- **M7 optional 1, the type-only import loop.** `booking-status-labels.ts` imports `type BookingStatus` from `booking-data-table.tsx`, which imports the map's value from `booking-status-labels.ts`. The first import is `import type`, so it is erased at compile time: there is no runtime cycle and no module-initialization-order risk, and `tsc`, ESLint and every test pass. Removing the loop would mean moving `BookingStatus`, a public type of `@clensy/web` exported from `booking-data-table.tsx` since the table spec, into another module. That changes no behavior, but it touches a public type's home outside this slice's authorized edits (spec §2, plan Scope). The gain is cosmetic.
+- **M7 optional 2, the hardcoded `STATUSES` (plan O1).** The owner declined O1 at M5. It does not weaken coverage: the mapped type requires an entry for every `BookingStatus`, so a fifth status fails to compile in the map until a key is added, and the test's `toEqual` pins the exact map. Deriving the list from the map's keys would test the map against itself in the second test.
+
+### M9 — Documentation: Complete (2026-12-08)
+
+M7: Approved for merge (`5d1bbcb`). M8: N/A. These changes were prepared first and committed on the owner's separate authorization.
+
+Scope: `docs/superpowers/README.md` (the design-records index), `packages/web/README.md` (the `BookingDataTable` section) and this plan's Gate outcomes.
+
+| Change | Kind | Caused by |
+| --- | --- | --- |
+| Added the spec to the index's "Web console" table, Status Accepted, in file-name order among the 2026-12-08 specs | Content | Spec Accepted (M3, `b1ed5a0`; acceptance recorded in `24050f4`) |
+| Plan count "83 so far" → "84 so far" (83 plan files at `b10c728`, 84 at `03e1274`) | Content | This plan (`eb9f7b4`) |
+| `packages/web/README.md`: one paragraph on `BOOKING_STATUS_LABEL_KEYS`, beside the existing translation paragraph, as the README does for the package's other shared exports (`LAUNDRY_STATUS_TONE`, `STAFF_ROLE_OPTIONS`) | Content | New public export (Task 1, `e4bf564`; spec §4.1) |
+| M8–M10 records in this section | Content | M8–M10 outcomes |
+
+The following were checked and need no change:
+- `apps/web/README.md` and `docs/features/`: neither describes the bookings drawer's edit form.
+- `docs/history/shipped-slices.md`: notes there are for slices that changed the API's behavior, and web slices are recorded in their plans.
+- No changelog exists.
+
+Editorial verification:
+- Internal links: every relative `.md` link in the index, `packages/web/README.md`, the spec and this plan resolves (a scripted check of each target path: 72 links, 0 broken).
+- Heading hierarchy: the new sections are `###` under `## Gate outcomes`, like the precedent plans.
+- Status consistency: the spec and the plan are both Accepted, and the index row says Accepted. No changed text says the slice is merged or deployed.
+- Terminology: "edit form" and the status label key are used as spec §3 defines them; `BOOKING_STATUS_LABEL_KEYS` is named as in spec §4.1.
+- No contradictory or outdated references were found.
+
+### M10 — Workflow Validation: N/A (2026-12-08)
+
+The slice changes no workflow asset: nothing under `docs/workflows/`, no `workflow.yaml`, no `.claude/**`. Under process spec §2.12, M10 applies only when a slice changes workflow assets.
+
+### Gate status
+
+| Gate | Result |
+| --- | --- |
+| M2/M3 | Spec Accepted (revision 2; owner, 2026-12-08) |
+| M4/M5 | Plan Accepted (revision 3; owner, 2026-12-08) |
+| M6 | Complete |
+| M7 | Approved for merge (independent; round 1, `5d1bbcb`) |
+| M8 | N/A |
+| M9 | Complete |
+| M10 | N/A |
+
+Closeout needs, each on the owner's approval: push and PR, and then the CLAUDE.md merge preflight. Nothing here is merged or deployed.
