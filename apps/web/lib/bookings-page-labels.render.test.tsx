@@ -171,16 +171,36 @@ const EN = {
   createSubmitting: 'Creating…',
   createTitle: 'New booking',
   customer: 'Customer',
+  deleteConfirm: 'Delete',
+  deleteDescription: 'This will permanently delete the booking for Ana Reyes (Deep clean). This cannot be undone.',
+  deleteError: 'Unable to delete booking.',
+  deleteTitle: 'Delete this booking?',
+  deleteTrigger: 'Delete booking',
+  deleting: 'Deleting…',
+  drawerTitle: 'Ana Reyes — Deep clean',
+  fallbackTitle: 'Booking',
+  jobCreate: 'Create job',
+  jobCreating: 'Creating…',
+  jobError: 'Unable to create job.',
+  jobView: 'View job',
+  loadError: 'Unable to load booking.',
+  notFound: 'Booking not found.',
   pageTitle: 'Bookings',
   phCustomer: 'Select a customer',
   phProperty: 'Select a property',
   phPropertyNeedsCustomer: 'Select a customer first',
   phService: 'Select a service',
+  price: 'Price',
   property: 'Property',
+  save: 'Save changes',
+  saving: 'Saving…',
   scheduledAt: 'Scheduled at',
   service: 'Service',
+  team: 'Team',
   teamOptional: 'Team (optional)',
   unassigned: 'Unassigned',
+  updated: 'Booking updated.',
+  updateError: 'Unable to update booking.',
 };
 type Labels = typeof EN;
 const OV: Labels = {
@@ -190,16 +210,36 @@ const OV: Labels = {
   createSubmitting: '⟪create.submitting⟫',
   createTitle: '⟪create.title⟫',
   customer: '⟪columns.customer⟫',
+  deleteConfirm: '⟪delete.confirm⟫',
+  deleteDescription: '⟪delete⟫ Deep clean for Ana Reyes (Deep clean)',
+  deleteError: '⟪delete.error⟫',
+  deleteTitle: '⟪delete.title⟫',
+  deleteTrigger: '⟪delete.trigger⟫',
+  deleting: '⟪delete.deleting⟫',
+  drawerTitle: 'Deep clean | Ana Reyes | Deep clean',
+  fallbackTitle: '⟪detail.fallbackTitle⟫',
+  jobCreate: '⟪detail.job.create⟫',
+  jobCreating: '⟪detail.job.creating⟫',
+  jobError: '⟪detail.job.error⟫',
+  jobView: '⟪detail.job.view⟫',
+  loadError: '⟪detail.loadError⟫',
+  notFound: '⟪detail.notFound⟫',
   pageTitle: '⟪page.title⟫',
   phCustomer: '⟪create.placeholders.customer⟫',
   phProperty: '⟪create.placeholders.property⟫',
   phPropertyNeedsCustomer: '⟪create.placeholders.propertyNeedsCustomer⟫',
   phService: '⟪create.placeholders.service⟫',
+  price: '⟪columns.price⟫',
   property: '⟪columns.property⟫',
+  save: '⟪detail.save⟫',
+  saving: '⟪detail.saving⟫',
   scheduledAt: '⟪scheduledAt⟫',
   service: '⟪columns.service⟫',
+  team: '⟪columns.team⟫',
   teamOptional: '⟪create.teamOptional⟫',
   unassigned: '⟪unassigned⟫',
+  updated: '⟪detail.updated⟫',
+  updateError: '⟪detail.updateError⟫',
 };
 
 let container: HTMLDivElement | undefined;
@@ -222,6 +262,14 @@ function textOf(selector: string, scope: ParentNode = document): string {
   const element = scope.querySelector(selector);
   if (!element) throw new Error(`${selector}: no match`);
   return element.textContent ?? '';
+}
+
+function texts(selector: string, scope: ParentNode = document): string[] {
+  return [...scope.querySelectorAll(selector)].map((element) => element.textContent ?? '');
+}
+
+function h2s(): string[] {
+  return texts('h2');
 }
 
 function button(text: string, scope: ParentNode = document): HTMLButtonElement {
@@ -365,7 +413,143 @@ const createRows: Row[] = [
   },
 ];
 
-const ROWS: Row[] = [...createRows];
+function editForm(): HTMLFormElement {
+  const form = element('#edit-status').closest('form');
+  if (!form) throw new Error('edit form: no match');
+  return form;
+}
+
+// Opens the delete confirmation and returns it.
+function openDelete(x: Labels): HTMLElement {
+  click(button(x.deleteTrigger));
+  return dialog(x.deleteTitle);
+}
+
+const drawerRows: Row[] = [
+  {
+    drawer: true,
+    name: 'D1: drawer loading',
+    run: (x) => {
+      expect(h2s()).toEqual([x.fallbackTitle]);
+    },
+    setup: () => {
+      page.query = 'loading';
+    },
+  },
+  {
+    drawer: true,
+    name: 'D2: drawer load error',
+    run: (x) => {
+      expect(h2s()).toEqual([x.fallbackTitle]);
+      expect(body()).toContain(x.loadError);
+    },
+    setup: () => {
+      page.query = 'error';
+    },
+  },
+  {
+    drawer: true,
+    name: 'D3: drawer not found',
+    run: (x) => {
+      expect(h2s()).toEqual([x.fallbackTitle]);
+      expect(body()).toContain(x.notFound);
+    },
+    setup: () => {
+      page.query = 'missing';
+    },
+  },
+  {
+    drawer: true,
+    name: 'D4: drawer loaded, no job',
+    run: (x) => {
+      expect(h2s()).toEqual([x.drawerTitle]);
+      expect(texts('dt')).toEqual([x.customer, x.property, x.service, x.price]);
+      expect(button(x.jobCreate)).toBeTruthy();
+      expect(textOf('label[for="edit-scheduledAt"]')).toBe(x.scheduledAt);
+      expect(textOf('label[for="edit-team"]')).toBe(x.team);
+      expect(textOf('#edit-team option[value=""]')).toBe(x.unassigned);
+      expect(textOf('button[type="submit"]', editForm())).toBe(x.save);
+      expect(button(x.deleteTrigger)).toBeTruthy();
+    },
+  },
+  {
+    drawer: true,
+    name: 'D5: drawer loaded, existing job',
+    run: (x) => {
+      expect(button(x.jobView)).toBeTruthy();
+    },
+    setup: () => {
+      page.jobs = [{ id: 'j1' }];
+    },
+  },
+  {
+    drawer: true,
+    name: 'D6: job creating, saving and deleting in flight',
+    run: (x) => {
+      expect(button(x.jobCreating)).toBeTruthy();
+      expect(textOf('button[type="submit"]', editForm())).toBe(x.saving);
+      expect(button(x.deleting)).toBeTruthy();
+    },
+    setup: () => {
+      page.loading = { create: false, createJob: true, remove: true, update: true };
+    },
+  },
+  {
+    drawer: true,
+    name: 'D7: delete confirmation open',
+    run: (x) => {
+      const d = openDelete(x);
+      expect(h2s()).toContain(x.deleteTitle);
+      expect(d.textContent).toContain(x.deleteDescription);
+      expect(button(x.deleteConfirm, d)).toBeTruthy();
+    },
+  },
+  {
+    drawer: true,
+    name: 'D8: update fails',
+    run: async (x) => {
+      await submit(editForm());
+      expect(body()).toContain(x.updateError);
+    },
+    setup: () => {
+      page.outcome.update = 'reject';
+    },
+  },
+  {
+    drawer: true,
+    name: 'D9: update succeeds',
+    run: async (x) => {
+      await submit(editForm());
+      expect(texts('[role="status"]')).toContain(x.updated);
+    },
+  },
+  {
+    drawer: true,
+    name: 'D10: job creation fails',
+    run: async (x) => {
+      const trigger = button(x.jobCreate);
+      await act(async () => trigger.click());
+      expect(body()).toContain(x.jobError);
+    },
+    setup: () => {
+      page.outcome.createJob = 'reject';
+    },
+  },
+  {
+    drawer: true,
+    name: 'D11: delete fails',
+    run: async (x) => {
+      const confirm = button(x.deleteConfirm, openDelete(x));
+      await act(async () => confirm.click());
+      expect(body()).toContain(x.deleteError);
+    },
+    setup: () => {
+      page.outcome.remove = 'reject';
+    },
+  },
+];
+
+const ROWS: Row[] = [...createRows, ...drawerRows];
 
 describe('Bookings page text, default English (characterization) (#252)', () => {
   it.each(ROWS.map((row) => [row.name, row] as const))('%s', async (_name, row) => {
@@ -400,5 +584,33 @@ describe('Bookings page submitted values (characterization) (#252)', () => {
         },
       },
     ]);
+  });
+});
+
+describe('Bookings drawer submitted values (characterization) (#252)', () => {
+  it('sends the same updateBooking input', async () => {
+    render({ drawer: true });
+    await submit(editForm());
+    expect(page.calls.update).toEqual([
+      {
+        variables: {
+          updateBookingInput: {
+            id: BOOKING_ID,
+            teamId: null,
+            scheduledAt: new Date('2026-11-05T09:00:00.000Z'),
+            status: 'CONFIRMED',
+          },
+        },
+      },
+    ]);
+  });
+});
+
+describe('Bookings drawer literal names (characterization; regression guard) (#252)', () => {
+  it('shows a name with $-patterns and placeholder text exactly', () => {
+    page.customerName = 'A $& Co {service}';
+    render({ drawer: true });
+    expect(h2s()[0]).toBe('A $& Co {service} — Deep clean');
+    expect(openDelete(EN).textContent).toContain('the booking for A $& Co {service} (Deep clean).');
   });
 });
