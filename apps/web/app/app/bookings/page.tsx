@@ -84,6 +84,7 @@ function BookingsPageContent() {
   });
   const [createBooking, { loading: creating }] = useCreateBookingMutation();
   const { activeId, open: openDetail, close: closeDetail } = useDetailDrawer();
+  const t = useClensyTranslations('bookings');
 
   const { data: customersData } = useCustomersQuery({
     fetchPolicy: 'network-only',
@@ -149,7 +150,7 @@ function BookingsPageContent() {
       resetForm();
       await refetch();
     } catch {
-      setFormError('Unable to create booking.');
+      setFormError(t('create.error'));
     }
   }
 
@@ -178,10 +179,10 @@ function BookingsPageContent() {
   return (
     <div className="flex flex-col gap-8">
       <PageHeader
-        title="Bookings"
+        title={t('page.title')}
         actions={
           <Button type="button" onClick={openCreateForm}>
-            + New Booking
+            {t('create.open')}
           </Button>
         }
       />
@@ -227,14 +228,14 @@ function BookingsPageContent() {
       <FormDialog
         open={formOpen}
         onClose={() => setFormOpen(false)}
-        title="New booking"
+        title={t('create.title')}
         onSubmit={handleCreateSubmit}
-        submitLabel={creating ? 'Creating…' : 'Create booking'}
+        submitLabel={creating ? t('create.submitting') : t('create.submit')}
         submitting={creating}
       >
         <div className="flex flex-col gap-1">
           <label htmlFor="booking-customer" className="text-sm font-medium text-slate-700">
-            Customer
+            {t('columns.customer')}
           </label>
           <select
             id="booking-customer"
@@ -244,7 +245,7 @@ function BookingsPageContent() {
             onChange={handleCustomerChange}
             className="rounded-md border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-400"
           >
-            <option value="">Select a customer</option>
+            <option value="">{t('create.placeholders.customer')}</option>
             {customers.map((customer) => (
               <option key={customer.id} value={customer.id}>
                 {customer.fullName}
@@ -255,7 +256,7 @@ function BookingsPageContent() {
 
         <div className="flex flex-col gap-1">
           <label htmlFor="booking-property" className="text-sm font-medium text-slate-700">
-            Property
+            {t('columns.property')}
           </label>
           <select
             id="booking-property"
@@ -267,7 +268,7 @@ function BookingsPageContent() {
             className="rounded-md border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-400 disabled:bg-slate-100"
           >
             <option value="">
-              {customerId === '' ? 'Select a customer first' : 'Select a property'}
+              {customerId === '' ? t('create.placeholders.propertyNeedsCustomer') : t('create.placeholders.property')}
             </option>
             {properties.map((property) => (
               <option key={property.id} value={property.id}>
@@ -279,7 +280,7 @@ function BookingsPageContent() {
 
         <div className="flex flex-col gap-1">
           <label htmlFor="booking-service" className="text-sm font-medium text-slate-700">
-            Service
+            {t('columns.service')}
           </label>
           <select
             id="booking-service"
@@ -289,7 +290,7 @@ function BookingsPageContent() {
             onChange={(event) => setServiceId(event.currentTarget.value)}
             className="rounded-md border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-400"
           >
-            <option value="">Select a service</option>
+            <option value="">{t('create.placeholders.service')}</option>
             {activeServices.map((service) => (
               <option key={service.id} value={service.id}>
                 {service.name}
@@ -300,7 +301,7 @@ function BookingsPageContent() {
 
         <div className="flex flex-col gap-1">
           <label htmlFor="booking-team" className="text-sm font-medium text-slate-700">
-            Team (optional)
+            {t('create.teamOptional')}
           </label>
           <select
             id="booking-team"
@@ -309,7 +310,7 @@ function BookingsPageContent() {
             onChange={(event) => setTeamId(event.currentTarget.value)}
             className="rounded-md border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-400"
           >
-            <option value="">Unassigned</option>
+            <option value="">{t('unassigned')}</option>
             {teams.map((team) => (
               <option key={team.id} value={team.id}>
                 {team.name}
@@ -319,7 +320,7 @@ function BookingsPageContent() {
         </div>
 
         <FormField
-          label="Scheduled at"
+          label={t('scheduledAt')}
           name="booking-scheduledAt"
           type="datetime-local"
           required
