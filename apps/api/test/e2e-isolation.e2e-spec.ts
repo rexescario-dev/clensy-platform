@@ -133,8 +133,11 @@ describe('e2e isolation', () => {
     // dotenv/config both read `.env` from process.cwd(), so the block runs
     // with its working directory moved there; the sentinel proves the file
     // was read, and DB_NAME=clensy in it must still lose to the target.
-    let envDir: string;
-    let previousCwd: string;
+    // Unset until beforeAll reaches them (#259, re-review 5 of #227): if
+    // setup throws first, afterAll undoes only what was done, so the setup
+    // error is the one reported.
+    let envDir: string | undefined;
+    let previousCwd: string | undefined;
 
     beforeAll(() => {
       envDir = mkdtempSync(join(tmpdir(), 'e2e-ordering-'));
@@ -147,8 +150,12 @@ describe('e2e isolation', () => {
     });
 
     afterAll(() => {
-      process.chdir(previousCwd);
-      rmSync(envDir, { force: true, recursive: true });
+      if (previousCwd !== undefined) {
+        process.chdir(previousCwd);
+      }
+      if (envDir !== undefined) {
+        rmSync(envDir, { force: true, recursive: true });
+      }
     });
 
     it('ConfigService, data-source.ts and a helper DataSource all see the published target', async () => {
