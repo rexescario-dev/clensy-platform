@@ -2068,3 +2068,79 @@ This section adds resolution evidence for two observations tracked above. The or
 | Open, non-blocking | N-1 (the fix-c ESRCH path bypasses the diagnostic), N-5 (no `child.on('error')`), N-6 (`runProvisionCli` does not surface `timedOut`), N-8 (the fail-closed test's 55 s plus 5 s grace equals its 60 s Jest timeout), N-12 (the spawned Jest in the new test has no `'error'` listener) |
 
 **Dispositions above:** focused-review **c** and **g** are now resolved by these commits, merged in PR #230. Every other deferred observation stays as recorded: re-review 2, 5 and 6, and focused-review a, b, d, e and h.
+
+## Post-closeout follow-ups: issue #259 (re-review 2 and 5, N-1, N-5, N-6, N-8) (2026-12-08)
+
+This section records the resolution of six non-blocking observations tracked above, under issue [#259](https://github.com/rexescario-dev/clensy-platform/issues/259). The original observations, their dispositions and the records above are unchanged.
+
+**Workflow path.** Every changed file is a test, a test helper or this plan record. No production code, configuration, migration or dependency changed, and no requirement in the Accepted specification or task in this plan was added, removed or changed. So, under CLAUDE.md "Follow-up work on a shipped slice", M2–M5 were not re-run. The owner approved the six-item design before M6.
+
+The work is on branch `fix/259-test-followups`, cut from `main` at `41813a8`.
+
+| Commit | Resolves |
+| --- | --- |
+| `bb386d0` | Re-review 2 |
+| `12ae4b1` | Re-review 5 |
+| `b4f9527` | N-1 |
+| `b0a5c61` | N-5 |
+| `368210c` | N-6 |
+| `378e943` | N-8 |
+| `4a9c92a` | First #259 review, R-2 and R-3 |
+| `b6fb217` | First #259 review, R-4 |
+| `86bf0fe` | First #259 review, R-6 |
+| `63009af` | First #259 review, R-7 |
+
+### Evidence
+
+Every break and mutation was made outside the commits and reverted. Evidence is archived in the ContextForge evidence archive for #259, `repositories/clensy-platform/evidence/259/`: batch `20261208-m6-break-runs` (`t*` files) and the later review-findings runs (`r*` files). Each run file's header records the working-tree diff in effect.
+
+| Observation | Before the fix | After the fix |
+| --- | --- | --- |
+| Re-review 2: the no-parent-spread check did not read `run-with-timeout.ts` | Break: `env: { ...process.env, ...options.env }` in `run-with-timeout.ts`. The existing check still passed (the gap); the new check failed (`t1-break`). | Both pass (`t1-pass`). |
+| Re-review 5: `afterAll` could hide a `beforeAll` error | Breaks: `beforeAll` throws before `mkdtempSync`, and after it. Both reported the original error plus `TypeError: The "directory" argument must be of type string. Received undefined` (`t2-failfirst-a`, `t2-failfirst-b`). | Only the original error, and no `e2e-ordering-*` directory left (`t2-break-a`, `t2-break-b`, `t2-pass`). |
+| N-1: an ESRCH from the SIGINT skipped the diagnostic | Break: kill a process group that does not exist. Failed with a bare `kill ESRCH` (`t3-failfirst`). | `Error: kill ESRCH; helper stdout: ""; stderr: ""` (`t3-break`, `t3-pass`). |
+| N-5: no `'error'` listener on `runChild`'s spawn | New test with a command that does not exist: uncaught `spawn … ENOENT`, and the run settled only at its 20 s timeout (`status: -2`, `timedOut: true`) (`t4-failfirst`). | Settles in under 1 s with `status: null` and the message in `stderr` (`t4-pass`). |
+| N-6: `runProvisionCli` dropped `timedOut` | Break: a 200 ms provision-cli timeout. Failures read `Expected: 0 Received: null` or an empty `stderr`, with no hint of the timeout (`t5-failfirst`). | Each failure is at `expect(….timedOut).toBe(false)`, `Received: true` (`t5-break`, `t5-pass`). No scratch database was left. |
+| N-8: no headroom in the fail-closed test | 55 s + 5 s grace = 60 s, the Jest timeout. The new assertion fails with the old value: `Expected: <= 55000, Received: 60000` (`t6-failfirst`). | 50 s + 5 s = 55 s ≤ 60 s − 5 s (`t6-pass`). |
+
+The first #259 review's non-blocking findings:
+
+| Finding | Change | Evidence |
+| --- | --- | --- |
+| R-2: the `'error'` listener handles any `'error'` event, not only a spawn failure | Comment corrected. | Comment only. |
+| R-3: the new test's "settles once" wait could not fail | The wait is removed. A comment explains that `status: null` shows the error settled the run before the `'close'` that follows it. | Mutation with the listener removed: fails. Mutation letting `'close'` settle first: fails with `status: -2` (`r3-mutation`, `r3-mutation-close-first`, `r3-pass`). |
+| R-4: a reported readiness failure left the grandchild running | The grandchild is read first and the diagnostic is thrown inside the `try`, so the `finally` block ends it. | Before: both N-1 break runs needed a manual kill of the `sleep 300` group (`t3-failfirst`, `t3-break`). After, with the same break: the diagnostic is unchanged and nothing is left running (`r4-break`, `r4-pass`). |
+| R-5: Prettier re-indented the fail-closed test | None; whitespace only. | — |
+| R-6: the fail-closed test did not assert `timedOut` | It now asserts `timedOut` before the status. | Break: a 200 ms child timeout. Before: `Received string: ""` at the output assertion (`r6-failfirst`). After: `Expected: false, Received: true` at `timedOut` (`r6-break`). |
+| R-7: the env check depended on Prettier's trailing comma | `toMatch(/env: options\.env\b/)`. | A harmless reformat with no trailing comma failed the old check (`r7-failfirst`) and passes the new one (`r7-reformat`). The spread break still fails it (`r7-break`). |
+| R-8: the full-e2e evidence recorded only the diff stat | The final runs are of a clean tree at a named commit. | `r9-static`, `r9-e2e-full`. |
+
+### Verification (local; Node 20.20.0, the CI version; database `fix259_test`)
+
+| Run | Result |
+| --- | --- |
+| Baseline at `41813a8`: `e2e-isolation`, `run-with-timeout`, `run-child` | 30/30 |
+| Each commit: `tsc --noEmit` and eslint of the changed files | exit 0 at all ten commits (`r9-per-commit`) |
+| At `63009af`, clean tree: Prettier check, eslint without `--fix`, `tsc --noEmit` | exit 0 (`r9-static`) |
+| At `63009af`: `pnpm test` | 1426/1426 (`r9-static`) |
+| At `63009af`: `pnpm test:e2e` (after `build:graphiql`, as CI) | 65/65 suites, 733/733 tests, release gate included (`r9-e2e-full`) |
+| Leftovers | No `clensy_migration_%` database and no stray process. The break runs' leftovers (one `e2e-ordering-*` directory, two `sleep 300` groups) were removed and logged. |
+
+### Reviews
+
+- **First #259 review: Approved for merge,** by a fresh independent agent (Claude Fable 5.2). 0 blocking findings, 8 non-blocking (R-1 to R-8). It covers the diff of `bb386d0`–`378e943` (patch ID `a78970e0fe857e232cb7803b07ea660362bd397f`). Record: `evidence/259/20261208-m7-review/m7-review-259.md`, SHA-256 `3a109da84d868f5be56ca08b87ac48f1dbd055b35ed55fd9cc475aa200c7bb73`.
+- **M8: N/A** under the follow-up path. Record: `evidence/259/20261208-m8-record/m8-record-259.md`.
+- **Second #259 review** (of the full branch, including R-2 to R-7 and this record): pending.
+
+### Gates
+
+| Gate | Result |
+| --- | --- |
+| M2–M5 | Not re-run (CLAUDE.md "Follow-up work on a shipped slice") |
+| M6 | Complete |
+| M7 | First review Approved; second review pending |
+| M8 | N/A |
+| M9 | Complete (this record) |
+| M10 | N/A (no workflow asset changed) |
+
+**Status of the review observations after #259:** re-review 2 and 5, and N-1, N-5, N-6 and N-8 are resolved. Every other observation stays as recorded above: re-review 6; focused-review a, b, d, e and h; N-2; and N-12.
