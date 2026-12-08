@@ -26,9 +26,10 @@ import {
   PageHeader,
   useToast,
 } from '@clensy/ui';
-import { BookingDataTable, type Booking } from '@clensy/web';
+import { BOOKING_STATUS_LABEL_KEYS, BookingDataTable, type Booking, useClensyTranslations } from '@clensy/web';
 import { type ChangeEvent, type FormEvent, Suspense, useRef, useState } from 'react';
 import { resolveBookingNavigationPagination } from '../../../lib/booking-navigation-pagination';
+import { fillBookingPlaceholders } from '../../../lib/booking-placeholders';
 import { formatMinorUnits } from '../../../lib/format-price';
 import { useDetailDrawer } from '../../../lib/use-detail-drawer';
 import {
@@ -84,6 +85,7 @@ function BookingsPageContent() {
   });
   const [createBooking, { loading: creating }] = useCreateBookingMutation();
   const { activeId, open: openDetail, close: closeDetail } = useDetailDrawer();
+  const t = useClensyTranslations('bookings');
 
   const { data: customersData } = useCustomersQuery({
     fetchPolicy: 'network-only',
@@ -149,7 +151,7 @@ function BookingsPageContent() {
       resetForm();
       await refetch();
     } catch {
-      setFormError('Unable to create booking.');
+      setFormError(t('create.error'));
     }
   }
 
@@ -178,10 +180,10 @@ function BookingsPageContent() {
   return (
     <div className="flex flex-col gap-8">
       <PageHeader
-        title="Bookings"
+        title={t('page.title')}
         actions={
           <Button type="button" onClick={openCreateForm}>
-            + New Booking
+            {t('create.open')}
           </Button>
         }
       />
@@ -227,14 +229,14 @@ function BookingsPageContent() {
       <FormDialog
         open={formOpen}
         onClose={() => setFormOpen(false)}
-        title="New booking"
+        title={t('create.title')}
         onSubmit={handleCreateSubmit}
-        submitLabel={creating ? 'Creating…' : 'Create booking'}
+        submitLabel={creating ? t('create.submitting') : t('create.submit')}
         submitting={creating}
       >
         <div className="flex flex-col gap-1">
           <label htmlFor="booking-customer" className="text-sm font-medium text-slate-700">
-            Customer
+            {t('columns.customer')}
           </label>
           <select
             id="booking-customer"
@@ -244,7 +246,7 @@ function BookingsPageContent() {
             onChange={handleCustomerChange}
             className="rounded-md border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-400"
           >
-            <option value="">Select a customer</option>
+            <option value="">{t('create.placeholders.customer')}</option>
             {customers.map((customer) => (
               <option key={customer.id} value={customer.id}>
                 {customer.fullName}
@@ -255,7 +257,7 @@ function BookingsPageContent() {
 
         <div className="flex flex-col gap-1">
           <label htmlFor="booking-property" className="text-sm font-medium text-slate-700">
-            Property
+            {t('columns.property')}
           </label>
           <select
             id="booking-property"
@@ -267,7 +269,7 @@ function BookingsPageContent() {
             className="rounded-md border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-400 disabled:bg-slate-100"
           >
             <option value="">
-              {customerId === '' ? 'Select a customer first' : 'Select a property'}
+              {customerId === '' ? t('create.placeholders.propertyNeedsCustomer') : t('create.placeholders.property')}
             </option>
             {properties.map((property) => (
               <option key={property.id} value={property.id}>
@@ -279,7 +281,7 @@ function BookingsPageContent() {
 
         <div className="flex flex-col gap-1">
           <label htmlFor="booking-service" className="text-sm font-medium text-slate-700">
-            Service
+            {t('columns.service')}
           </label>
           <select
             id="booking-service"
@@ -289,7 +291,7 @@ function BookingsPageContent() {
             onChange={(event) => setServiceId(event.currentTarget.value)}
             className="rounded-md border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-400"
           >
-            <option value="">Select a service</option>
+            <option value="">{t('create.placeholders.service')}</option>
             {activeServices.map((service) => (
               <option key={service.id} value={service.id}>
                 {service.name}
@@ -300,7 +302,7 @@ function BookingsPageContent() {
 
         <div className="flex flex-col gap-1">
           <label htmlFor="booking-team" className="text-sm font-medium text-slate-700">
-            Team (optional)
+            {t('create.teamOptional')}
           </label>
           <select
             id="booking-team"
@@ -309,7 +311,7 @@ function BookingsPageContent() {
             onChange={(event) => setTeamId(event.currentTarget.value)}
             className="rounded-md border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-400"
           >
-            <option value="">Unassigned</option>
+            <option value="">{t('unassigned')}</option>
             {teams.map((team) => (
               <option key={team.id} value={team.id}>
                 {team.name}
@@ -319,7 +321,7 @@ function BookingsPageContent() {
         </div>
 
         <FormField
-          label="Scheduled at"
+          label={t('scheduledAt')}
           name="booking-scheduledAt"
           type="datetime-local"
           required
@@ -367,6 +369,7 @@ function BookingDetailDrawer({
   const [removeBooking, { loading: removing }] = useRemoveBookingMutation();
   const [createJob, { loading: creatingJob }] = useCreateJobFromBookingMutation();
   const { success } = useToast();
+  const t = useClensyTranslations('bookings');
 
   const [editScheduledAt, setEditScheduledAt] = useState<string | undefined>(undefined);
   const [editStatus, setEditStatus] = useState<BookingStatus | undefined>(undefined);
@@ -413,9 +416,9 @@ function BookingDetailDrawer({
       });
       await refetch();
       onSaved();
-      success('Booking updated.');
+      success(t('detail.updated'));
     } catch {
-      setEditError('Unable to update booking.');
+      setEditError(t('detail.updateError'));
     }
   }
 
@@ -431,7 +434,7 @@ function BookingDetailDrawer({
     } catch {
       // ConfirmDialog has no error-display slot; the dialog still closes
       // here (matching admin/page.tsx's precedent), failure surfaces below.
-      setDeleteError('Unable to delete booking.');
+      setDeleteError(t('delete.error'));
     } finally {
       deletingRef.current = false;
       setDeleting(false);
@@ -452,7 +455,7 @@ function BookingDetailDrawer({
         router.push(`/app/jobs?detail=${newId}`);
       }
     } catch {
-      setJobError('Unable to create job.');
+      setJobError(t('detail.job.error'));
     }
   }
 
@@ -460,26 +463,28 @@ function BookingDetailDrawer({
   // dialog but before Apollo clears `loading` (owner decision, #205).
   const deleteInProgress = deleting || removing;
 
-  const title = booking ? `${booking.customer.fullName} — ${booking.service.name}` : 'Booking';
+  const title = booking
+    ? fillBookingPlaceholders(t('detail.title'), { customer: booking.customer.fullName, service: booking.service.name })
+    : t('detail.fallbackTitle');
 
   return (
     <DetailDrawer open onClose={onClose} title={title}>
       {loading ? (
         <LoadingState />
       ) : error ? (
-        <ErrorState message="Unable to load booking." />
+        <ErrorState message={t('detail.loadError')} />
       ) : !booking ? (
-        <p className="text-sm text-slate-700">Booking not found.</p>
+        <p className="text-sm text-slate-700">{t('detail.notFound')}</p>
       ) : (
         <div className="flex flex-col gap-6">
           <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-            <dt className="text-slate-500">Customer</dt>
+            <dt className="text-slate-500">{t('columns.customer')}</dt>
             <dd className="text-slate-900">{booking.customer.fullName}</dd>
-            <dt className="text-slate-500">Property</dt>
+            <dt className="text-slate-500">{t('columns.property')}</dt>
             <dd className="text-slate-900">{booking.property.addressLine1}</dd>
-            <dt className="text-slate-500">Service</dt>
+            <dt className="text-slate-500">{t('columns.service')}</dt>
             <dd className="text-slate-900">{booking.service.name}</dd>
-            <dt className="text-slate-500">Price</dt>
+            <dt className="text-slate-500">{t('columns.price')}</dt>
             <dd className="text-slate-900">
               {formatMinorUnits(booking.pricingSnapshot.priceMinorUnits)}
             </dd>
@@ -492,7 +497,7 @@ function BookingDetailDrawer({
                 variant="secondary"
                 onClick={() => router.push(`/app/jobs?detail=${existingJob.id}`)}
               >
-                View job
+                {t('detail.job.view')}
               </Button>
             ) : (
               <Button
@@ -501,7 +506,7 @@ function BookingDetailDrawer({
                 disabled={creatingJob}
                 onClick={() => void handleCreateJob()}
               >
-                {creatingJob ? 'Creating…' : 'Create job'}
+                {creatingJob ? t('detail.job.creating') : t('detail.job.create')}
               </Button>
             )}
             {jobError ? <p className="mt-2 text-sm text-red-600">{jobError}</p> : null}
@@ -509,7 +514,7 @@ function BookingDetailDrawer({
 
           <form onSubmit={(event) => void handleEditSubmit(event)} className="flex flex-col gap-4">
             <FormField
-              label="Scheduled at"
+              label={t('scheduledAt')}
               name="edit-scheduledAt"
               type="datetime-local"
               required
@@ -519,7 +524,7 @@ function BookingDetailDrawer({
 
             <div className="flex flex-col gap-1">
               <label htmlFor="edit-status" className="text-sm font-medium text-slate-700">
-                Status
+                {t('columns.status')}
               </label>
               <select
                 id="edit-status"
@@ -530,7 +535,7 @@ function BookingDetailDrawer({
               >
                 {BOOKING_STATUSES.map((status) => (
                   <option key={status} value={status}>
-                    {status}
+                    {t(BOOKING_STATUS_LABEL_KEYS[status])}
                   </option>
                 ))}
               </select>
@@ -538,7 +543,7 @@ function BookingDetailDrawer({
 
             <div className="flex flex-col gap-1">
               <label htmlFor="edit-team" className="text-sm font-medium text-slate-700">
-                Team
+                {t('columns.team')}
               </label>
               <select
                 id="edit-team"
@@ -547,7 +552,7 @@ function BookingDetailDrawer({
                 onChange={(event) => setEditTeamId(event.currentTarget.value)}
                 className="rounded-md border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-400"
               >
-                <option value="">Unassigned</option>
+                <option value="">{t('unassigned')}</option>
                 {teams.map((team) => (
                   <option key={team.id} value={team.id}>
                     {team.name}
@@ -558,7 +563,7 @@ function BookingDetailDrawer({
 
             {editError ? <p className="text-sm text-red-600">{editError}</p> : null}
             <Button type="submit" disabled={updating}>
-              {updating ? 'Saving…' : 'Save changes'}
+              {updating ? t('detail.saving') : t('detail.save')}
             </Button>
           </form>
 
@@ -572,7 +577,7 @@ function BookingDetailDrawer({
                 setConfirmDeleteOpen(true);
               }}
             >
-              {deleteInProgress ? 'Deleting…' : 'Delete booking'}
+              {deleteInProgress ? t('delete.deleting') : t('delete.trigger')}
             </Button>
             {deleteError ? <p className="mt-2 text-sm text-red-600">{deleteError}</p> : null}
           </div>
@@ -581,9 +586,12 @@ function BookingDetailDrawer({
             open={confirmDeleteOpen}
             onClose={() => setConfirmDeleteOpen(false)}
             onConfirm={handleConfirmDelete}
-            title="Delete this booking?"
-            description={`This will permanently delete the booking for ${booking.customer.fullName} (${booking.service.name}). This cannot be undone.`}
-            confirmLabel="Delete"
+            title={t('delete.title')}
+            description={fillBookingPlaceholders(t('delete.description'), {
+              customer: booking.customer.fullName,
+              service: booking.service.name,
+            })}
+            confirmLabel={t('delete.confirm')}
             confirming={deleteInProgress}
           />
         </div>

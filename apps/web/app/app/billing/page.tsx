@@ -178,7 +178,7 @@ function InvoiceDetailDrawer({
             </Link>
           </dd>
           <dt className="text-slate-500">Payment terms</dt>
-          <dd className="text-slate-900">{invoice.paymentTerms}</dd>
+          <dd className="text-slate-900">{t(`paymentTerms.${invoice.paymentTerms}`)}</dd>
           <dt className="text-slate-500">Issued</dt>
           <dd className="text-slate-900">{formatDate(invoice.issueDate)}</dd>
           <dt className="text-slate-500">Due</dt>

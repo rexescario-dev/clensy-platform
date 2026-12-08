@@ -22,6 +22,7 @@ Specifications and implementation plans, produced by the project's [engineering 
 | [Required CI checks on `main`](specs/2026-10-06-required-ci-checks-design.md) | Accepted |
 | [React Hooks lint rules](specs/2026-10-18-react-hooks-lint-rules-design.md): `rules-of-hooks` and `exhaustive-deps` at `error` in the React workspaces | Accepted |
 | [E2E database isolation & development owner seeder](specs/2026-11-06-e2e-database-isolation-dev-owner-design.md): the `clensy_test` e2e database, the e2e `DataSource` guard, `pnpm db:seed:dev-owner` | Accepted, with revisions 5–5c |
+| [GraphQL error stack traces](specs/2026-11-26-graphql-error-stacktrace-design.md): `extensions.stacktrace` only with `APP_DEBUG=true`, never in production | Accepted |
 
 ### Business modules
 
@@ -56,7 +57,11 @@ Specifications and implementation plans, produced by the project's [engineering 
 | [Role-aware typed URLs](specs/2026-10-04-role-aware-typed-urls-design.md) | Accepted, with amendments |
 | [Session routing](specs/2026-10-07-session-routing-design.md) | Accepted, with amendment |
 | [Document titles](specs/2026-10-08-app-document-titles-design.md) | Accepted |
+| [Billing drawer payment terms labels](specs/2026-12-08-billing-drawer-payment-terms-labels-design.md): the `/app/billing` drawer shows payment terms through the `paymentTerms.*` messages (#233) | Accepted |
+| [Booking edit form status labels](specs/2026-12-08-booking-edit-status-labels-design.md): the `/app/bookings` edit form shows its Status label and options through the `bookings` messages, using the shared `BOOKING_STATUS_LABEL_KEYS` map (#248) | Accepted |
+| [Booking drawer and dialog labels](specs/2026-12-08-booking-drawer-dialog-labels-design.md): the `/app/bookings` header, detail drawer, delete confirmation and create dialog show their text through the `bookings` messages (#252) | Accepted |
+| [Refund button accessible names](specs/2026-12-08-refund-button-accessible-names-design.md): payment-history Refund buttons named after their payment | Accepted |
 
 ## Plans
 
-One plan per delivery slice, 79 so far, in [`plans/`](plans/). The file name gives the date and topic; the plan's header names its GitHub issue and spec. Slices that changed the API's behavior also have a short note in [shipped slices](../history/shipped-slices.md).
+One plan per delivery slice, 85 so far, in [`plans/`](plans/). The file name gives the date and topic; the plan's header names its GitHub issue and spec. Slices that changed the API's behavior also have a short note in [shipped slices](../history/shipped-slices.md).

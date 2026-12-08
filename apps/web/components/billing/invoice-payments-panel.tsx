@@ -163,9 +163,14 @@ export function InvoicePaymentsPanel({ invoiceId, lock, onChanged, role, viewerI
           <TableBody>
             {history.payments.map((row) => {
               const original = row.refundedPaymentId ? byId.get(row.refundedPaymentId) : undefined;
+              // The row's displayed values, shared by its cells and the Refund
+              // button's accessible name (#232, spec §4.3).
+              const amountText = formatMinorUnits(row.type === 'REFUND' ? -row.amountMinorUnits : row.amountMinorUnits);
+              const methodText = t(`payments.method.${row.method}`);
+              const paidAtText = formatManilaDateTime(row.paidAt as string);
               return (
                 <TableRow key={row.id}>
-                  <TableCell>{formatManilaDateTime(row.paidAt as string)}</TableCell>
+                  <TableCell>{paidAtText}</TableCell>
                   <TableCell>
                     {t(`payments.type.${row.type}`)}
                     {original ? (
@@ -174,10 +179,8 @@ export function InvoicePaymentsPanel({ invoiceId, lock, onChanged, role, viewerI
                       </span>
                     ) : null}
                   </TableCell>
-                  <TableCell>{t(`payments.method.${row.method}`)}</TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {formatMinorUnits(row.type === 'REFUND' ? -row.amountMinorUnits : row.amountMinorUnits)}
-                  </TableCell>
+                  <TableCell>{methodText}</TableCell>
+                  <TableCell className="text-right tabular-nums">{amountText}</TableCell>
                   <TableCell>{row.reference ?? ''}</TableCell>
                   <TableCell>{recordedBy(row)}</TableCell>
                   <TableCell className="text-right">
@@ -187,9 +190,13 @@ export function InvoicePaymentsPanel({ invoiceId, lock, onChanged, role, viewerI
                         size="sm"
                         variant="secondary"
                         disabled={busy}
+                        aria-label={t('payments.refundActionLabel')
+                          .replace('{amount}', amountText)
+                          .replace('{method}', methodText)
+                          .replace('{paidAt}', paidAtText)}
                         onClick={() => open({ kind: 'refund', payment: row })}
                       >
-                        {t('payments.dialog.refundTitle')}
+                        {t('payments.refundAction')}
                       </Button>
                     ) : null}
                   </TableCell>
