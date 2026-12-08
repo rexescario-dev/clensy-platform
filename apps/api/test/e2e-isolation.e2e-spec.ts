@@ -459,7 +459,7 @@ describe('e2e isolation', () => {
     it('runWithTimeout spawns with the env it is given and no parent spread', () => {
       const source = support('run-with-timeout.ts');
       expect(source).not.toContain('process.env');
-      expect(source).toContain('env: options.env,');
+      expect(source).toMatch(/env: options\.env\b/);
     });
 
     it('globalSetup calls provisionTestDatabase with one argument', () => {
