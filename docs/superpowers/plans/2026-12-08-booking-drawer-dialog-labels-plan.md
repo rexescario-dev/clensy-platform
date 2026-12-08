@@ -369,3 +369,31 @@ No database, container, image or volume is created.
 **Characterization evidence:** Task 1's characterization test (its break); the 16 default-English tests (Break F); the two submitted-values tests (Breaks B and D); the literal-names test (Break E). Every assigned test failed because of its break. No break was committed.
 
 Status: **Ready for M7.**
+
+### M7 — Code review (2026-12-08)
+
+**Decision: Approved, no blocking findings**, on HEAD `76e620c`. The reviewer was a fresh, independent agent on the most capable model. It did not implement the change and had no part in the M3 or M5 reviews (CLAUDE.md "M7 code review: who reviews"; this slice changes application code). Inputs: the Accepted spec, this Accepted plan, and `git diff f694e3b..76e620c`.
+
+**Reviewer's own runs** (throwaway detached worktree at `76e620c`, since removed):
+- Install exit 0.
+- `web` `tsc --noEmit` exit 0; `@clensy/web` `build` exit 0.
+- `turbo run lint --force` 6/6.
+- `turbo run test --force` 10/10: validation 79, client 15, ui 124, `@clensy/web` 435, web 2735.
+- With `page.tsx` reverted to `f694e3b`: 16 failed (exactly the override rows H, C1–C4, D1–D11), 19 passed.
+- Its own mutation, with three single call sites miswired (the job "Creating…" key, the edit-form "Unassigned" literal and the confirm label literal): 4 failed (the D4, D6, D7 and D11 overrides), each at its own row.
+- Both Task 4 Step 6 greps gave no output.
+
+**Assessment:**
+- All 7 reused keys and all 30 new keys are wired at their call sites, with values identical to spec §4.2.
+- §4.3 holds.
+- The `page.tsx` diff is text-only. Inputs, handlers and the #205 guard are unchanged.
+- The three M6 deviations are acceptable.
+
+**Non-blocking observations:**
+- `bookings.ts:1` is a long comment line.
+- EN and OV share one assertion function per row, so a check missing from a row is missing from both columns. None is missing today.
+- In the override rows, a later key in a row is checked only after earlier lookups succeed.
+
+The review record is in the slice evidence folder as `m7-review.md`.
+
+Status: **M7 Approved.** No push, PR or merge is authorized. The CLAUDE.md "Merge preflight" applies when the owner asks.
