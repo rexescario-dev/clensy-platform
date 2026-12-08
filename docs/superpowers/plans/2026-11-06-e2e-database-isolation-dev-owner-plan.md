@@ -2092,12 +2092,12 @@ The work is on branch `fix/259-test-followups`, cut from `main` at `41813a8`.
 
 ### Evidence
 
-Every break and mutation was made outside the commits and reverted. Evidence is archived in the ContextForge evidence archive for #259, `repositories/clensy-platform/evidence/259/`: batch `20261208-m6-break-runs` (`t*` files) and the later review-findings runs (`r*` files). Each run file's header records the working-tree diff in effect.
+Every break and mutation was made outside the commits and reverted. Evidence is archived in the ContextForge evidence archive for #259, `repositories/clensy-platform/evidence/259/` (cited below as `evidence/259/`): batch `20261208-m6-break-runs` (`t*` files) and batch `20261208-m6-review-fixes` (`r*` files). Each run file's header records the working-tree diff in effect.
 
 | Observation | Before the fix | After the fix |
 | --- | --- | --- |
 | Re-review 2: the no-parent-spread check did not read `run-with-timeout.ts` | Break: `env: { ...process.env, ...options.env }` in `run-with-timeout.ts`. The existing check still passed (the gap); the new check failed (`t1-break`). | Both pass (`t1-pass`). |
-| Re-review 5: `afterAll` could hide a `beforeAll` error | Breaks: `beforeAll` throws before `mkdtempSync`, and after it. Both reported the original error plus `TypeError: The "directory" argument must be of type string. Received undefined` (`t2-failfirst-a`, `t2-failfirst-b`). | Only the original error, and no `e2e-ordering-*` directory left (`t2-break-a`, `t2-break-b`, `t2-pass`). |
+| Re-review 5: `afterAll` could hide a `beforeAll` error | Breaks: `beforeAll` throws before `mkdtempSync`, and after it. Both reported the original error plus `TypeError: The "directory" argument must be of type string. Received undefined` (`t2-failfirst-a`, `t2-failfirst-b`). | Only the original error (`t2-break-a`, `t2-break-b`), and no `e2e-ordering-*` directory left (`t2-break-b`). Passes with the break reverted (`t2-pass`). |
 | N-1: an ESRCH from the SIGINT skipped the diagnostic | Break: kill a process group that does not exist. Failed with a bare `kill ESRCH` (`t3-failfirst`). | `Error: kill ESRCH; helper stdout: ""; stderr: ""` (`t3-break`, `t3-pass`). |
 | N-5: no `'error'` listener on `runChild`'s spawn | New test with a command that does not exist: uncaught `spawn … ENOENT`, and the run settled only at its 20 s timeout (`status: -2`, `timedOut: true`) (`t4-failfirst`). | Settles in under 1 s with `status: null` and the message in `stderr` (`t4-pass`). |
 | N-6: `runProvisionCli` dropped `timedOut` | Break: a 200 ms provision-cli timeout. Failures read `Expected: 0 Received: null` or an empty `stderr`, with no hint of the timeout (`t5-failfirst`). | Each failure is at `expect(….timedOut).toBe(false)`, `Received: true` (`t5-break`, `t5-pass`). No scratch database was left. |
@@ -2130,7 +2130,8 @@ The first #259 review's non-blocking findings:
 
 - **First #259 review: Approved for merge,** by a fresh independent agent (Claude Fable 5.2). 0 blocking findings, 8 non-blocking (R-1 to R-8). It covers the diff of `bb386d0`–`378e943` (patch ID `a78970e0fe857e232cb7803b07ea660362bd397f`). Record: `evidence/259/20261208-m7-review/m7-review-259.md`, SHA-256 `3a109da84d868f5be56ca08b87ac48f1dbd055b35ed55fd9cc475aa200c7bb73`.
 - **M8: N/A** under the follow-up path. Record: `evidence/259/20261208-m8-record/m8-record-259.md`.
-- **Second #259 review** (of the full branch, including R-2 to R-7 and this record): pending.
+- **Second #259 review: Approved for merge,** by a different fresh independent agent (Claude Fable 5.2). 0 blocking findings, 7 non-blocking (S-1 to S-7). It covers the whole branch at `964a78b` (patch ID `222f47c141dd41feb045617316a7fbe522b175a9`), including R-2 to R-7 and this record. Record: `evidence/259/20261208-m7-review-2/m7-review-2-259.md`, SHA-256 `4f44114f7c82874b658adf4b76453e1a34feaa2e69c4403128d3ee5619696c48`.
+- **This record's update after the second review** (S-1, S-2, S-4: the review citation, the batch name, and the attribution of the `e2e-ordering-*` check) is a docs-only change to this plan record and is a **self-review** under CLAUDE.md "M7 code review: who reviews". It is not covered by the second review.
 
 ### Gates
 
@@ -2138,7 +2139,7 @@ The first #259 review's non-blocking findings:
 | --- | --- |
 | M2–M5 | Not re-run (CLAUDE.md "Follow-up work on a shipped slice") |
 | M6 | Complete |
-| M7 | First review Approved; second review pending |
+| M7 | Approved: first review (items 1–6), second review (whole branch at `964a78b`); later plan-record update self-reviewed |
 | M8 | N/A |
 | M9 | Complete (this record) |
 | M10 | N/A (no workflow asset changed) |
