@@ -29,7 +29,7 @@ import {
   readAppliedMigrations,
 } from './support/migration-files';
 import { ProvisionError } from './support/provision-error';
-import { runChild } from './support/run-child';
+import { DEFAULT_GRACE_MS, runChild } from './support/run-child';
 
 // E2E isolation spec §4.2 (ordering), §4.4 items 1–6, invariant 1 and §7
 // (ordering, PG*, fail-closed, globalSetup). This file never imports `pg` or
@@ -41,6 +41,11 @@ type ConfigModuleExports =
 type DataSourceExports = typeof import('../src/platform/database/data-source');
 
 const CHILD_TIMEOUT = 120_000;
+// #259 (N-8 of #227): the fail-closed child's timeout plus runChild's grace
+// stays at least 5 s under its Jest timeout, so runChild reports a stuck child
+// before Jest gives up: 50 s + 5 s grace = 55 s = 60 s - 5 s.
+const FAIL_CLOSED_CHILD_TIMEOUT = 50_000;
+const FAIL_CLOSED_JEST_TIMEOUT = 60_000;
 const CREATE_KEYWORD = ['CREATE', 'DATABASE'].join(' ');
 
 interface ChildRun {
@@ -48,6 +53,8 @@ interface ChildRun {
   status: number | null;
   stderr: string;
   stdout: string;
+  /** #259 (N-6 of #227): true when runChild's timeout ended the run. */
+  timedOut: boolean;
 }
 
 async function runProvisionCli(
@@ -85,6 +92,7 @@ async function runProvisionCli(
     status: child.status,
     stderr: child.stderr,
     stdout: child.stdout,
+    timedOut: child.timedOut,
   };
 }
 
@@ -133,8 +141,11 @@ describe('e2e isolation', () => {
     // dotenv/config both read `.env` from process.cwd(), so the block runs
     // with its working directory moved there; the sentinel proves the file
     // was read, and DB_NAME=clensy in it must still lose to the target.
-    let envDir: string;
-    let previousCwd: string;
+    // Unset until beforeAll reaches them (#259, re-review 5 of #227): if
+    // setup throws first, afterAll undoes only what was done, so the setup
+    // error is the one reported.
+    let envDir: string | undefined;
+    let previousCwd: string | undefined;
 
     beforeAll(() => {
       envDir = mkdtempSync(join(tmpdir(), 'e2e-ordering-'));
@@ -147,8 +158,12 @@ describe('e2e isolation', () => {
     });
 
     afterAll(() => {
-      process.chdir(previousCwd);
-      rmSync(envDir, { force: true, recursive: true });
+      if (previousCwd !== undefined) {
+        process.chdir(previousCwd);
+      }
+      if (envDir !== undefined) {
+        rmSync(envDir, { force: true, recursive: true });
+      }
     });
 
     it('ConfigService, data-source.ts and a helper DataSource all see the published target', async () => {
@@ -206,30 +221,38 @@ describe('e2e isolation', () => {
     );
   });
 
-  it('a Jest run with DB_NAME=clensy fails closed before any connection', async () => {
-    const child = await runChild(
-      'pnpm',
-      [
-        'exec',
-        'jest',
-        '--config',
-        'test/jest-e2e.json',
-        'test/e2e-target.e2e-spec.ts',
-      ],
-      {
-        ...process.env,
-        DB_HOST: '127.0.0.1',
-        DB_NAME: 'clensy',
-        DB_PORT: String(listener.port),
-      },
-      55_000,
-    );
-    expect(child.status).not.toBe(0);
-    expect(`${child.stdout}${child.stderr}`).toContain(
-      'is not a Test database',
-    );
-    expect(listener.count()).toBe(0);
-  }, 60_000);
+  it(
+    'a Jest run with DB_NAME=clensy fails closed before any connection',
+    async () => {
+      expect(FAIL_CLOSED_CHILD_TIMEOUT + DEFAULT_GRACE_MS).toBeLessThanOrEqual(
+        FAIL_CLOSED_JEST_TIMEOUT - 5_000,
+      );
+      const child = await runChild(
+        'pnpm',
+        [
+          'exec',
+          'jest',
+          '--config',
+          'test/jest-e2e.json',
+          'test/e2e-target.e2e-spec.ts',
+        ],
+        {
+          ...process.env,
+          DB_HOST: '127.0.0.1',
+          DB_NAME: 'clensy',
+          DB_PORT: String(listener.port),
+        },
+        FAIL_CLOSED_CHILD_TIMEOUT,
+      );
+      expect(child.timedOut).toBe(false);
+      expect(child.status).not.toBe(0);
+      expect(`${child.stdout}${child.stderr}`).toContain(
+        'is not a Test database',
+      );
+      expect(listener.count()).toBe(0);
+    },
+    FAIL_CLOSED_JEST_TIMEOUT,
+  );
 
   describe('globalSetup provisioning, in a child process', () => {
     it(
@@ -240,6 +263,7 @@ describe('e2e isolation', () => {
         const fileNames = migrationNamesFromFiles();
 
         const first = await runProvisionCli({ DB_NAME: name });
+        expect(first.timedOut).toBe(false);
         expect(first.stderr).toBe('');
         expect(first.status).toBe(0);
         expect(first.result).toMatchObject({
@@ -277,6 +301,7 @@ describe('e2e isolation', () => {
         expect(afterFirst.names).toHaveLength(fileNames.length);
 
         const second = await runProvisionCli({ DB_NAME: name });
+        expect(second.timedOut).toBe(false);
         expect(second.status).toBe(0);
         expect(second.result).toMatchObject({
           applied: 0,
@@ -304,6 +329,7 @@ describe('e2e isolation', () => {
         const run = await runProvisionCli({ DB_NAME: name }, [
           '--skip-migrations',
         ]);
+        expect(run.timedOut).toBe(false);
         expect(run.status).not.toBe(0);
         expect(run.stderr).toMatch(/pending/);
         expect(run.stderr).toContain(name);
@@ -332,6 +358,7 @@ describe('e2e isolation', () => {
           DB_NAME: scratch.generate(),
           DB_PORT: String(listener.port),
         });
+        expect(run.timedOut).toBe(false);
         expect(run.status).toBe(1);
         expect(run.stderr).toMatch(/connect/);
         expect(run.stderr).toContain('127.0.0.1');
@@ -425,6 +452,14 @@ describe('e2e isolation', () => {
       const envUses = source.match(/process\.env/g) ?? [];
       expect(envUses).toHaveLength(1);
       expect(source).toContain('migrationCliEnv(target, process.env)');
+    });
+
+    // #259 (re-review 2 of #227): the spawn that receives that env is in
+    // run-with-timeout.ts, so it must pass the env it is given unchanged.
+    it('runWithTimeout spawns with the env it is given and no parent spread', () => {
+      const source = support('run-with-timeout.ts');
+      expect(source).not.toContain('process.env');
+      expect(source).toMatch(/env: options\.env\b/);
     });
 
     it('globalSetup calls provisionTestDatabase with one argument', () => {

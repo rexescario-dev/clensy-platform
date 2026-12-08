@@ -315,21 +315,32 @@ describe('runWithTimeout', () => {
             hasExited,
           }).then(
             () => {
-              process.kill(-pid, 'SIGINT');
-              return undefined;
+              // #259 (N-1 of #227): a failed kill, such as ESRCH for a group
+              // that is already gone, is reported like a readiness failure,
+              // with the helper's output.
+              try {
+                process.kill(-pid, 'SIGINT');
+                return undefined;
+              } catch (error) {
+                return error instanceof Error
+                  ? error
+                  : new Error(String(error));
+              }
             },
             (error: Error) => error,
           );
         },
       );
       const notReady = await readiness;
-      if (notReady !== undefined) {
-        throw new Error(
-          `${notReady.message}; helper stdout: ${JSON.stringify(run.stdout)}; stderr: ${JSON.stringify(run.stderr)}`,
-        );
-      }
+      // #259 (R-4): read the grandchild first, so a failure reported below
+      // still ends it in the finally block.
       const grandchild = readPid(pidFile);
       try {
+        if (notReady !== undefined) {
+          throw new Error(
+            `${notReady.message}; helper stdout: ${JSON.stringify(run.stdout)}; stderr: ${JSON.stringify(run.stderr)}`,
+          );
+        }
         expect(grandchild).toBeGreaterThan(0);
         expect(run.killedAtLimit).toBe(false);
         expect(await waitUntilDead(grandchild, 5_000)).toBe(true);

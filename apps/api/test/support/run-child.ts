@@ -23,14 +23,14 @@ import { apiRoot } from './migration-files';
 // count the child's connections.
 
 export interface ChildRun {
-  /** Exit code, or null when the child was ended by a signal. */
+  /** Exit code, or null when the child was ended by a signal or could not be spawned. */
   status: number | null;
   stderr: string;
   stdout: string;
   timedOut: boolean;
 }
 
-const DEFAULT_GRACE_MS = 5_000;
+export const DEFAULT_GRACE_MS = 5_000;
 
 export function runChild(
   command: string,
@@ -89,6 +89,14 @@ export function runChild(
     });
     child.on('close', (status) => {
       finish(status);
+    });
+    // #259 (N-5 of #227): any 'error' event, such as a spawn failure for a
+    // command missing from PATH, settles the run with a readable failure
+    // instead of an unhandled event. finish() settles once, so the 'close'
+    // that follows a spawn failure does not change the result.
+    child.on('error', (error) => {
+      stderr += `${error.message}\n`;
+      finish(null);
     });
   });
 }

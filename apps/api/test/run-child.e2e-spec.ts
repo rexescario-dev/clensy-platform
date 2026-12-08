@@ -89,6 +89,22 @@ describe('runChild', () => {
     });
   }, 30_000);
 
+  // #259 (N-5 of #227): a spawn failure, such as a command missing from
+  // PATH, settles the run once with a readable failure instead of raising
+  // an unhandled 'error' event.
+  it('a command that cannot be spawned resolves once with a readable failure', async () => {
+    const missing = join(dir, 'no-such-command');
+    const run = await runChild(missing, [], env, 20_000, { cwd: dir });
+    // A failed spawn emits 'error' and then 'close' with a negative status
+    // (-2 for ENOENT). status: null shows the error settled the run first.
+    expect(run).toEqual({
+      status: null,
+      stderr: expect.stringContaining(`spawn ${missing} ENOENT`) as string,
+      stdout: '',
+      timedOut: false,
+    });
+  }, 30_000);
+
   // The provision-cli shape: a Node child whose runWithTimeout (long
   // timeout) runs a detached group holding a grandchild.
   it('on timeout, the child cleans up its detached migration group', async () => {
