@@ -535,3 +535,47 @@ This slice creates no database, container, image or volume. The archive director
 ## Gate outcomes
 
 *(M5 and M6–M10 records are appended here as they arrive.)*
+
+### M6 — Implementation: Complete (2026-12-08)
+
+Executed on `fix/248-booking-edit-status-labels` in `.worktrees/248`, under the owner's M6 authorization (local commits only). Plan revision 3, Accepted. Spec revision 2, Accepted. Commands ran through `corepack pnpm` 10.30.3, with a corepack shim on PATH for turbo (Risks).
+
+| Step | Result |
+| --- | --- |
+| T0 S1 `install --frozen-lockfile` | Exit 0. `pnpm-lock.yaml` unchanged. |
+| T0 S2 baseline | `@clensy/web` `src/bookings`: 1 file, 26 passed. `bookings-delete.interaction.test.tsx`: 1 file, 8 passed. |
+| T0 S3 docs commits | `24050f4` (spec M3 acceptance record only), `eb9f7b4` (this plan only). |
+| T1 S2 fail first | 2 failed (2): `expected undefined to deeply equal { CANCELLED: 'status.cancelled', …(3) }`; `TypeError: Cannot read properties of undefined (reading 'CANCELLED')`. |
+| T1 S4 pass | 2 passed (2). |
+| T1 S5 build and guard probe (outside the commit) | `build` exit 0. With the export typed `Readonly<Record<BookingStatus, …>>`: exit 2, `src/bookings/booking-status-labels.test.ts(11,1): error TS2578: Unused '@ts-expect-error' directive.` Restored from a copy (`cmp` identical); `build` exit 0. |
+| T1 S6 commit | `e4bf564`: the module, its test and `index.ts` only. |
+| T2 S2 table tests | 2 files, 28 passed (26 + 2). |
+| T2 S3 swap probe (outside the commit) | With `PENDING: 'status.confirmed'`: 2 failed, 26 passed. `renders each BookingStatus as a Badge with the correct translated label` (`expected '<div>…' to contain 'Pending'`) and Task 1's `toEqual` test. Restored; `git diff` empty. |
+| T2 S4 single-map grep | Only the four lines in `booking-status-labels.ts`. |
+| T2 S5 commit | `0550962`: `booking-data-table.tsx` only. |
+| T3 S1 partial mock | Delete test 8 passed (8) on the unchanged page. |
+| T3 S2 new test | Extracted from this plan's code block, unchanged. |
+| T3 S3 fail first | 3 failed, 2 passed (5): `expected [ 'PENDING', 'CONFIRMED', …(2) ] to deeply equal [ 'Pending', 'Confirmed', …(2) ]`; `expected [ 'PENDING', 'CONFIRMED', …(2) ] to deeply equal []`; `expected 'Status' to be 'Booking state'`. Both characterization tests passed. |
+| T3 S4 Break A (outside the commit) | `value={status.toLowerCase()}` on the unchanged page: 4 failed, 1 passed. The three Step 3 tests, plus `keeps the BookingStatus values as option values, in order (characterization)` on `expected [ 'pending', 'confirmed', …(2) ] to deeply equal [ 'PENDING', 'CONFIRMED', …(2) ]`. The label test passed. Restored from a copy; `git diff` empty. Successful characterization evidence. |
+| T3 S4 Break B (outside the commit) | Label text "Booking status": 4 failed, 1 passed. The three Step 3 tests (the override test now on `expected 'Booking status' to be 'Booking state'`), plus `labels the field "Status" (characterization)` on `expected 'Booking status' to be 'Status'`. The values test passed. Restored; `git diff` empty. Successful characterization evidence. |
+| T3 S6 pass | 2 files, 13 passed (13). |
+| T3 S7 numstat | `4	3	apps/web/app/app/bookings/page.tsx`. |
+| T3 S8 commit | `5d1bbcb`: `page.tsx`, the new test and the delete test only. |
+| T4 S1 `@clensy/web` build | Exit 0. |
+| T4 S2 `web` `tsc --noEmit` | Exit 0. |
+| T4 S3 lint | `pnpm run lint` exit 0, a full cache hit; re-run uncached (`turbo run lint --force`): 6/6 tasks, 0 cached, exit 0. |
+| T4 S4 test | `pnpm run test` exit 0, a full cache hit; re-run uncached (`turbo run test --force`): 10/10 tasks, 0 cached, exit 0. web 2695, api 1426 (91 suites), `@clensy/web` 433, ui 124, validation 79, client 15, all passed. |
+| T4 S5 single-map grep | Same four lines. |
+| T4 S6 `git diff --stat b10c728..HEAD` | 9 files: the seven Scope files, the spec and this plan. No `i18n/messages` file. |
+
+**Head for M7:** `5d1bbcba93e3c0da40611bae1c083fffcc12375a`. Deviations from the task steps: none. Commit messages keep the plan's subject lines and add a body; none carries a `Co-Authored-By` trailer. This M6 record was committed together with the M7 record, on the owner's instruction after M7.
+
+Evidence (git-ignored, with a `sha256sum` manifest `SHA256SUMS`): `.worktrees/248/.superpowers/sdd/2026-12-08-booking-edit-status-labels-plan/`. It includes a copy of the M3 type-check input (`m3-ts248-a.ts`). It is archived at closeout to `/home/rex/Project/ContextForge/repositories/clensy-platform/evidence/248/` (Closeout inventory).
+
+### M7 — Code Review: Approved for merge (2026-12-08)
+
+The review is independent, as CLAUDE.md requires for application code. The reviewer was a fresh agent, on the most capable model, that did not implement the change and took no part in the M3 or M5 reviews. It was given the Accepted spec, the Accepted plan and the branch diff. This record is written by the implementer and cites that review. Report: `m7-round1-review.md` in the slice evidence folder.
+
+- **Round 1 — Approved for merge**, on `b10c728..5d1bbcb`. Every plan task covered; spec §4.1–§4.4 and §6 conform; each commit contains only its planned files; no `Co-Authored-By` trailer. The reviewer verified the evidence manifest and re-ran, in a throwaway worktree since removed: the new and touched tests (28/28, 13/13); fail-first with `page.tsx` from `b10c728` (the three predicted failures); Break A and Break B (each assigned characterization test failed because of its break); an extra probe showing the override case's option assertion is not vacuous; the shared-map swap probe (table, export and edit-form tests all fail, so both screens read the one map); the `Record` guard probe (TS2578); `web` `tsc`; uncached lint (6/6) and test (10/10, the same counts as M6). It independently confirmed that CI type-checks `@clensy/web` through turbo `test` → `^build`. Blocking findings: none. Non-blocking: commit the M6 and M7 records before a PR; the override case's option assertion is shown non-vacuous by probe. Optional: a type-only import cycle between `booking-status-labels.ts` and `booking-data-table.tsx` (erased at runtime); the hardcoded `STATUSES` (plan O1, declined).
+
+**Approved head:** `5d1bbcba93e3c0da40611bae1c083fffcc12375a`. Push, PR and merge need separate owner approval. Merge preflight follows CLAUDE.md.
