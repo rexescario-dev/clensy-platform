@@ -90,9 +90,10 @@ export function runChild(
     child.on('close', (status) => {
       finish(status);
     });
-    // #259 (N-5 of #227): a spawn failure, such as a command missing from
-    // PATH, settles the run with a readable failure instead of an unhandled
-    // 'error' event. finish() settles once, whatever follows.
+    // #259 (N-5 of #227): any 'error' event, such as a spawn failure for a
+    // command missing from PATH, settles the run with a readable failure
+    // instead of an unhandled event. finish() settles once, so the 'close'
+    // that follows a spawn failure does not change the result.
     child.on('error', (error) => {
       stderr += `${error.message}\n`;
       finish(null);

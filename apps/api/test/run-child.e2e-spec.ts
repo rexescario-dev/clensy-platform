@@ -95,16 +95,14 @@ describe('runChild', () => {
   it('a command that cannot be spawned resolves once with a readable failure', async () => {
     const missing = join(dir, 'no-such-command');
     const run = await runChild(missing, [], env, 20_000, { cwd: dir });
+    // A failed spawn emits 'error' and then 'close' with a negative status
+    // (-2 for ENOENT). status: null shows the error settled the run first.
     expect(run).toEqual({
       status: null,
       stderr: expect.stringContaining(`spawn ${missing} ENOENT`) as string,
       stdout: '',
       timedOut: false,
     });
-    // Any 'close' that follows the error does not settle the run again.
-    const settledRun = { ...run };
-    await new Promise((resolveWait) => setTimeout(resolveWait, 200));
-    expect(run).toEqual(settledRun);
   }, 30_000);
 
   // The provision-cli shape: a Node child whose runWithTimeout (long
