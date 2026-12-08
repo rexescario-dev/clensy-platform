@@ -244,6 +244,7 @@ describe('e2e isolation', () => {
         },
         FAIL_CLOSED_CHILD_TIMEOUT,
       );
+      expect(child.timedOut).toBe(false);
       expect(child.status).not.toBe(0);
       expect(`${child.stdout}${child.stderr}`).toContain(
         'is not a Test database',
