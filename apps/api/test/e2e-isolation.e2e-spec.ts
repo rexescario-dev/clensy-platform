@@ -427,6 +427,14 @@ describe('e2e isolation', () => {
       expect(source).toContain('migrationCliEnv(target, process.env)');
     });
 
+    // #259 (re-review 2 of #227): the spawn that receives that env is in
+    // run-with-timeout.ts, so it must pass the env it is given unchanged.
+    it('runWithTimeout spawns with the env it is given and no parent spread', () => {
+      const source = support('run-with-timeout.ts');
+      expect(source).not.toContain('process.env');
+      expect(source).toContain('env: options.env,');
+    });
+
     it('globalSetup calls provisionTestDatabase with one argument', () => {
       const source = readFileSync(
         join(apiRoot, 'test/global-setup.ts'),
