@@ -332,13 +332,15 @@ describe('runWithTimeout', () => {
         },
       );
       const notReady = await readiness;
-      if (notReady !== undefined) {
-        throw new Error(
-          `${notReady.message}; helper stdout: ${JSON.stringify(run.stdout)}; stderr: ${JSON.stringify(run.stderr)}`,
-        );
-      }
+      // #259 (R-4): read the grandchild first, so a failure reported below
+      // still ends it in the finally block.
       const grandchild = readPid(pidFile);
       try {
+        if (notReady !== undefined) {
+          throw new Error(
+            `${notReady.message}; helper stdout: ${JSON.stringify(run.stdout)}; stderr: ${JSON.stringify(run.stderr)}`,
+          );
+        }
         expect(grandchild).toBeGreaterThan(0);
         expect(run.killedAtLimit).toBe(false);
         expect(await waitUntilDead(grandchild, 5_000)).toBe(true);
