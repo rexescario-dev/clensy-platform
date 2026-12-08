@@ -29,7 +29,7 @@ import {
   readAppliedMigrations,
 } from './support/migration-files';
 import { ProvisionError } from './support/provision-error';
-import { runChild } from './support/run-child';
+import { DEFAULT_GRACE_MS, runChild } from './support/run-child';
 
 // E2E isolation spec §4.2 (ordering), §4.4 items 1–6, invariant 1 and §7
 // (ordering, PG*, fail-closed, globalSetup). This file never imports `pg` or
@@ -41,6 +41,11 @@ type ConfigModuleExports =
 type DataSourceExports = typeof import('../src/platform/database/data-source');
 
 const CHILD_TIMEOUT = 120_000;
+// #259 (N-8 of #227): the fail-closed child's timeout plus runChild's grace
+// stays at least 5 s under its Jest timeout, so runChild reports a stuck child
+// before Jest gives up: 50 s + 5 s grace = 55 s = 60 s - 5 s.
+const FAIL_CLOSED_CHILD_TIMEOUT = 50_000;
+const FAIL_CLOSED_JEST_TIMEOUT = 60_000;
 const CREATE_KEYWORD = ['CREATE', 'DATABASE'].join(' ');
 
 interface ChildRun {
@@ -216,30 +221,37 @@ describe('e2e isolation', () => {
     );
   });
 
-  it('a Jest run with DB_NAME=clensy fails closed before any connection', async () => {
-    const child = await runChild(
-      'pnpm',
-      [
-        'exec',
-        'jest',
-        '--config',
-        'test/jest-e2e.json',
-        'test/e2e-target.e2e-spec.ts',
-      ],
-      {
-        ...process.env,
-        DB_HOST: '127.0.0.1',
-        DB_NAME: 'clensy',
-        DB_PORT: String(listener.port),
-      },
-      55_000,
-    );
-    expect(child.status).not.toBe(0);
-    expect(`${child.stdout}${child.stderr}`).toContain(
-      'is not a Test database',
-    );
-    expect(listener.count()).toBe(0);
-  }, 60_000);
+  it(
+    'a Jest run with DB_NAME=clensy fails closed before any connection',
+    async () => {
+      expect(FAIL_CLOSED_CHILD_TIMEOUT + DEFAULT_GRACE_MS).toBeLessThanOrEqual(
+        FAIL_CLOSED_JEST_TIMEOUT - 5_000,
+      );
+      const child = await runChild(
+        'pnpm',
+        [
+          'exec',
+          'jest',
+          '--config',
+          'test/jest-e2e.json',
+          'test/e2e-target.e2e-spec.ts',
+        ],
+        {
+          ...process.env,
+          DB_HOST: '127.0.0.1',
+          DB_NAME: 'clensy',
+          DB_PORT: String(listener.port),
+        },
+        FAIL_CLOSED_CHILD_TIMEOUT,
+      );
+      expect(child.status).not.toBe(0);
+      expect(`${child.stdout}${child.stderr}`).toContain(
+        'is not a Test database',
+      );
+      expect(listener.count()).toBe(0);
+    },
+    FAIL_CLOSED_JEST_TIMEOUT,
+  );
 
   describe('globalSetup provisioning, in a child process', () => {
     it(

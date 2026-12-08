@@ -30,7 +30,7 @@ export interface ChildRun {
   timedOut: boolean;
 }
 
-const DEFAULT_GRACE_MS = 5_000;
+export const DEFAULT_GRACE_MS = 5_000;
 
 export function runChild(
   command: string,
