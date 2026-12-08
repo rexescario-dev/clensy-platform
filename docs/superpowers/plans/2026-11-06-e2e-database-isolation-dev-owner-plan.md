@@ -1988,7 +1988,7 @@ None. The slice is complete.
 
 ## Post-closeout follow-ups: focused-review observations c and g (2026-11-14)
 
-This section adds resolution evidence for two observations tracked above. The original observations, their dispositions and the closeout record above are unchanged. The work was on branch `fix/227-timeout-followups`, cut from `main` at `d60091f`. It was **merged in PR [#230](https://github.com/rexescario-dev/clensy-platform/pull/230)** (`7585658`, 2026-11-13); see [Follow-ups closeout](#follow-ups-closeout-2026-11-14).
+This section adds resolution evidence for two observations tracked above. The original observations, their dispositions and the closeout record above are unchanged. The work was on branch `fix/227-timeout-followups`, cut from `main` at `d60091f`. It was **merged in PR [#230](https://github.com/rexescario-dev/clensy-platform/pull/230)** (`7585658`, 2026-11-13).
 
 | Commit | Change |
 | --- | --- |
