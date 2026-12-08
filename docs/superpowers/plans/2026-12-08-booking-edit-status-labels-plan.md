@@ -29,7 +29,7 @@
 
 Copied from the Accepted spec. Every task implicitly includes them.
 
-- `BOOKING_STATUS_LABEL_KEYS` has exactly the type `{ readonly [S in BookingStatus]: \`status.${Lowercase<S>}\` }`. **Do not substitute `Record<BookingStatus, …>`** (§4.1, M3 R1-1).
+- `BOOKING_STATUS_LABEL_KEYS` has exactly the type `` { readonly [S in BookingStatus]: `status.${Lowercase<S>}` } ``. **Do not substitute `Record<BookingStatus, …>`** (§4.1, M3 R1-1).
 - It is exported from `packages/web/src/index.ts` (§4.1).
 - `BOOKING_STATUS_LABEL_KEYS` is the only status → status label key map in production source. Tests may spell keys (§4.4 inv. 3).
 - The table's rendered output is unchanged, including the unknown-status and `t`-miss fallbacks to the raw status (§4.2, §4.4 inv. 5).
@@ -146,7 +146,7 @@ export { BOOKING_STATUS_LABEL_KEYS } from './bookings/booking-status-labels';
 ```
 
 - [ ] **Step 4: Run and see it pass.** Run the Step 2 command. Expected: 2 tests, both pass.
-- [ ] **Step 5: Type-check, including the mapped-type guard.** Run `corepack pnpm --filter @clensy/web run build` (`tsc --noEmit`). Expected: exit 0. Then the guard probe, outside the commit: temporarily change the export's type annotation to `Readonly<Record<BookingStatus, \`status.${Lowercase<BookingStatus>}\`>>` and re-run. Expected: exit non-zero with TS2578 ("Unused '@ts-expect-error' directive") on the test's directive line. Restore the annotation exactly, re-run, and expect exit 0. Check that `git diff` of the module matches Step 3. Do not stash. Record both outputs in the M6 record.
+- [ ] **Step 5: Type-check, including the mapped-type guard.** Run `corepack pnpm --filter @clensy/web run build` (`tsc --noEmit`). Expected: exit 0. Then the guard probe, outside the commit: temporarily change the export's type annotation to `` Readonly<Record<BookingStatus, `status.${Lowercase<BookingStatus>}`>> `` and re-run. Expected: exit non-zero with TS2578 ("Unused '@ts-expect-error' directive") on the test's directive line. Restore the annotation exactly, re-run, and expect exit 0. Check that `git diff` of the module matches Step 3. Do not stash. Record both outputs in the M6 record.
 - [ ] **Step 6: Commit.** `git add packages/web/src/bookings/booking-status-labels.ts packages/web/src/bookings/booking-status-labels.test.ts packages/web/src/index.ts`, then `git commit -m "feat(web): export the shared booking status label keys (#248)"`. Expected: `git show --stat HEAD` lists exactly those three files.
 
 ### Task 2: `BookingDataTable` reads keys from the shared map (type: code; refactor guarded by existing tests) — spec §4.2
