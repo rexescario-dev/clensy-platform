@@ -23,7 +23,7 @@ import { apiRoot } from './migration-files';
 // count the child's connections.
 
 export interface ChildRun {
-  /** Exit code, or null when the child was ended by a signal. */
+  /** Exit code, or null when the child was ended by a signal or could not be spawned. */
   status: number | null;
   stderr: string;
   stdout: string;
@@ -89,6 +89,13 @@ export function runChild(
     });
     child.on('close', (status) => {
       finish(status);
+    });
+    // #259 (N-5 of #227): a spawn failure, such as a command missing from
+    // PATH, settles the run with a readable failure instead of an unhandled
+    // 'error' event. finish() settles once, whatever follows.
+    child.on('error', (error) => {
+      stderr += `${error.message}\n`;
+      finish(null);
     });
   });
 }
