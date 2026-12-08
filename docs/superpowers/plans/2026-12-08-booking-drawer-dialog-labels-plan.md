@@ -397,3 +397,56 @@ Status: **Ready for M7.**
 The review record is in the slice evidence folder as `m7-review.md`.
 
 Status: **M7 Approved.** No push, PR or merge is authorized. The CLAUDE.md "Merge preflight" applies when the owner asks.
+
+### M8 — Refactoring: N/A (2026-12-08)
+
+M7 approved `76e620c`. The owner authorized M8 to M10 on 2026-12-08.
+
+- **Scope considered:** the catalog, `fillBookingPlaceholders`, the `page.tsx` call sites, the new tests, and M7's three optional observations.
+- **Decision: N/A.** There is no worthwhile maintainability improvement within the Accepted spec and plan.
+- **M7 optional 1 (the long first comment line in `bookings.ts`).** It is cosmetic and lint-clean. Re-wrapping it would change a production file after the M7 approval for no behavioral or maintainability gain.
+- **M7 optional 2 and 3 (EN and OV share one row function; an override row stops at its first failed lookup).** These are structural notes on the test design, which the plan accepted. M7 found no missing check, and its mutation run showed each call site fails at its own row.
+
+### M9 — Documentation: Complete (2026-12-08)
+
+M7: Approved (`76e620c`). M8: N/A. Scope: `docs/superpowers/README.md`, `packages/web/README.md`, and this plan's Gate outcomes.
+
+| Change | Kind | Caused by |
+| --- | --- | --- |
+| Index: "84 so far" → "85 so far" (85 plan files on this branch) | Content | This plan (`e1607ef`) |
+| `packages/web/README.md` i18n paragraph: the `bookings` namespace also carries the `/app/bookings` page's copy, with placeholders filled literally by `fillBookingPlaceholders` (link to the spec) | Content | Spec Accepted (`f563529`); Tasks 1, 2 and 4 (`4d4cd8d`, `27720eb`, `30133aa`) |
+| M8–M10 records and gate status in this section | Content | M8–M10 outcomes |
+
+The following were checked and need no change:
+- The index already lists the spec as Accepted (`f563529`).
+- `apps/web/README.md` quotes "Delete booking" and "Deleting…" (#205). These are still the rendered English text.
+- No changelog exists. `docs/history/shipped-slices.md` is for API-behavior slices.
+- **Plan M9 candidate, the `messages.ts` comment:** not changed. The owner marked it optional and asked for no unrelated changes. It is a production source file after M7.
+
+Editorial verification:
+- Internal links: a scripted check of every relative `.md` link in the index, `packages/web/README.md`, the spec and this plan resolves all 70, with 0 broken.
+- Heading hierarchy: `###` under `## Gate outcomes`, as in the precedents.
+- Status consistency: the spec and the plan are Accepted, and the index row says Accepted. Nothing says the slice is merged or deployed.
+- Terminology: as in spec §3.
+
+### M10 — Workflow Validation: N/A (2026-12-08)
+
+The slice changes no workflow asset: nothing under `docs/workflows/`, no `workflow.yaml`, no `.claude/**`. M10 applies only when a slice changes workflow assets (process spec §2.12).
+
+### Gate status
+
+| Gate | Result |
+| --- | --- |
+| M2/M3 | Spec Accepted (revision 2; owner, 2026-12-08) |
+| M4/M5 | Plan Accepted (revision 2; owner, 2026-12-08) |
+| M6 | Complete |
+| M7 | Approved (independent; `76e620c`) |
+| M8 | N/A |
+| M9 | Complete |
+| M10 | N/A |
+
+### Closeout preparation (2026-12-08)
+
+Nothing here is pushed, merged or deployed. The following each need the owner's approval: the push and single PR, the CLAUDE.md merge preflight, the merge, and the post-merge cleanup in the Closeout inventory.
+
+**Evidence archive.** The slice evidence folder `.superpowers/sdd/2026-12-08-booking-drawer-dialog-labels-plan/` has 20 files plus `SHA256SUMS`: 19 command logs and `m7-review.md`. It is copied to `/home/rex/Project/ContextForge/repositories/clensy-platform/evidence/252/20261208-m6-m7-sdd/` and verified against the manifest. The source folder is kept until the archive is committed and reachable from ContextForge `origin/master`. That commit and push are a separate ContextForge step, and pushing needs its own approval.
