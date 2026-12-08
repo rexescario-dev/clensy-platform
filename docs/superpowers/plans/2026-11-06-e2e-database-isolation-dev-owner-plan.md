@@ -1988,7 +1988,7 @@ None. The slice is complete.
 
 ## Post-closeout follow-ups: focused-review observations c and g (2026-11-14)
 
-This section adds resolution evidence for two observations tracked above. The original observations, their dispositions and the closeout record above are unchanged. The work is on branch `fix/227-timeout-followups`, cut from `main` at `d60091f`. It is **not merged**.
+This section adds resolution evidence for two observations tracked above. The original observations, their dispositions and the closeout record above are unchanged. The work was on branch `fix/227-timeout-followups`, cut from `main` at `d60091f`. It was **merged in PR [#230](https://github.com/rexescario-dev/clensy-platform/pull/230)** (`7585658`, 2026-11-13).
 
 | Commit | Change |
 | --- | --- |
@@ -2067,4 +2067,4 @@ This section adds resolution evidence for two observations tracked above. The or
 | Residual | N-2 (a child that already exited still waits one grace period) |
 | Open, non-blocking | N-1 (the fix-c ESRCH path bypasses the diagnostic), N-5 (no `child.on('error')`), N-6 (`runProvisionCli` does not surface `timedOut`), N-8 (the fail-closed test's 55 s plus 5 s grace equals its 60 s Jest timeout), N-12 (the spawned Jest in the new test has no `'error'` listener) |
 
-**Dispositions above:** focused-review **c** and **g** are now resolved by these commits, pending merge. Every other deferred observation stays as recorded: re-review 2, 5 and 6, and focused-review a, b, d, e and h.
+**Dispositions above:** focused-review **c** and **g** are now resolved by these commits, merged in PR #230. Every other deferred observation stays as recorded: re-review 2, 5 and 6, and focused-review a, b, d, e and h.
