@@ -343,3 +343,29 @@ No database, container, image or volume is created.
 
 - `packages/web/src/i18n/messages.ts`: its comment ("reusable-component messages rather than apps/web's page-level ones") is stale for `bookings` and `laundry` (spec M3 R1-7). Left untouched, because the owner said not to modify the translation setup. M9 may propose a comment-only change.
 - `docs/superpowers/README.md`: the spec's row is already there.
+
+## Gate outcomes
+
+### M6 — Implementation (2026-12-08)
+
+**Executor:** the session that authored the plan (native execution). **Authorization:** the owner's M5 decision (local commits only; M6 through all tasks, then M7). **Base:** `f694e3b`.
+
+**Evidence:** command output for every step below is in the slice evidence folder `.superpowers/sdd/2026-12-08-booking-drawer-dialog-labels-plan/` (ignored; 19 logs plus `SHA256SUMS`, verified). It is archived to `/home/rex/Project/ContextForge/repositories/clensy-platform/evidence/252/` at closeout (Closeout inventory).
+
+| Task | Commit | Result |
+| --- | --- | --- |
+| 0 | `e1607ef` | Install exit 0; lockfile unchanged. Baseline: `@clensy/web` `src/i18n src/bookings` 40, whole package 433; the two existing page tests 13. Plan committed (one file). |
+| 1 | `4d4cd8d` | Fail-first: 1 failed (`page.title: expected undefined to be 'Bookings'`), 1 passed. After: 2/2. Break (`columns.customer` → `Client`): only the characterization test failed; restored (`cmp`). `build` exit 0; whole package 435 (433 + 2). |
+| 2 | `27720eb` | Fail-first: `Cannot find module './booking-placeholders'`. After: 5/5. |
+| 3 | `12fa16f` | Fail-first: 5 failed (H: `expected 'Bookings' to be '⟪page.title⟫'`; C1–C4: `button ⟪create.open⟫: 0 matches`), 6 passed. Break B (`serviceId` altered): 6 failed (the 5 + `sends the same createBooking input`); restored (`git diff` empty). After: 3 files, 24/24. |
+| 4 | `30133aa` | Fail-first: 11 failed (D1–D11 overrides), 24 passed. Break D (`status: 'PENDING'`): 12 failed (+ `sends the same updateBooking input`); restored. After: 3 files, 48/48. Break E (chained string-form `.replace` in the helper): 6 failed, namely Task 2's `inserts $-patterns literally`, `does not substitute inside an inserted value` and `replaces every occurrence, in any order`, D4 and D7 overrides, and the literal-names test; restored. Break F (30 new values upper-cased): 26 failed, 22 passed: all 16 default-English characterization tests (H, C1–C4, D1–D11), all 8 `bookings-delete.interaction` tests, `sends the same createBooking input` and the literal-names test; `bookings-edit-status` and `sends the same updateBooking input` passed; restored (`cmp`, `git diff` empty). Step 6: both greps no output, exit 1. |
+| 5 | `e56d9f3` (fix) | Step 1 `@clensy/web` `build` exit 0. Step 2 `web` `tsc --noEmit` exit 0. Step 3 first run failed: `@clensy/web#lint` `sort-keys` (case-sensitive; the catalog's own rule) wanted `updateError` before `updated`. Fixed by swapping the two lines in the Task 1 file (`e56d9f3`, one planned file, no value change); re-run `turbo run lint --force` 6/6. Step 4 `turbo run test --force` 10/10 tasks: validation 79, client 15, ui 124, `@clensy/web` 435, web 2735 (68 files). Step 5: only the six Scope files, the spec, `docs/superpowers/README.md` and this plan. Step 6: only the catalog's header comment line removed. |
+
+**Deviations from the plan:**
+1. The extra commit `e56d9f3` reorders two catalog keys for `@clensy/web`'s case-sensitive `sort-keys`. The plan's N1 note covered `apps/web`'s case-insensitive `record-key-order` (the test file); the catalog is exempt from that rule but not from `sort-keys`. No value or key changed.
+2. In the Task 3 commit, the test file omits the `texts` helper and an unused `Outcome` alias. `apps/web` lint rejects unused declarations, and `texts` was first used in Task 4, which adds it.
+3. The tests share one assertion function per row, run twice: once with the English labels (`EN`) and once with overrides (`OV`). This keeps both columns of each row identical in structure. The test names are the row names, under the two describes `… default English (characterization)` and `… overrides`.
+
+**Characterization evidence:** Task 1's characterization test (its break); the 16 default-English tests (Break F); the two submitted-values tests (Breaks B and D); the literal-names test (Break E). Every assigned test failed because of its break. No break was committed.
+
+Status: **Ready for M7.**
