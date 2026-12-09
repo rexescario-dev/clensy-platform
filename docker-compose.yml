@@ -7,7 +7,11 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD}
       POSTGRES_DB: ${DB_NAME}
     ports:
-      - '${DB_PORT}:5432'
+      # Published on localhost (127.0.0.1) only, never on the machine's other
+      # addresses (#263). On Docker Engine before 28.0, hosts on the same local
+      # network can still reach a port published on localhost; see
+      # docs/getting-started/local-development.md.
+      - '127.0.0.1:${DB_PORT}:5432'
     volumes:
       - clensy_postgres_data:/var/lib/postgresql/data
     healthcheck:
