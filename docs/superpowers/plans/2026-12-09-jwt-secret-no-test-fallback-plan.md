@@ -291,3 +291,67 @@ No unexpected behaviour or scope change. Node 24.23.0 locally; CI uses Node 20.
 | 6 | The local Jest is 30.4.1, while spec §1.1 says 30.4.2 | Informational |
 | 7 | Watch mode keeps one secret per session | Consistent with invariant 4 |
 | 8 | API e2e and Release gate must pass on the PR | Pending the owner's push and PR approval (plan Task 6 Step 5) |
+
+### M7 follow-ups — resolving the first review's observations (2026-12-09)
+
+The owner asked for every M7 observation to be resolved. The Accepted Scope row is not amended; the files this round adds are recorded here.
+
+| # | Resolution | Commit |
+| --- | --- | --- |
+| 1 | The startup suite's comment names both reasons child a makes no database connection: dependency order, and Nest's synchronous `ExceptionsZone` exit before TypeORM connects (M8) | `2b37aee` |
+| 2 | An in-suite positive control: a TCP connection raises the listener's count by one | `5425ccf` |
+| 3 | The M6 and M7 records are committed | `a1e7783` |
+| 4 | The `NODE_ENV` case table and the `withNodeEnv` helper are shared through `apps/api/test/support/node-env.ts`; `MISSING_SECRET_MESSAGE` moves to the top of its spec (M8) | `2b37aee` |
+| 5 | The two docs that describe the old fallback | M9 (spec §2) |
+| 6 | No change: the `jest` package is 30.4.2, as spec §1.1 says; 30.4.1 is `@jest/transform` | — |
+| 7 | No change: one secret per watch session is consistent with invariant 4 | — |
+| 8 | CI on a PR | Waits for the owner's push and PR approval |
+
+**`5425ccf` (test-only, M6-style):**
+- The control passes: the startup suite has 8/8.
+- Break, made outside the commit and reverted with `git diff --quiet`: a listener that never counts. An unfiltered run of the startup suite gives 1 failed, 7 passed, and the only failure is the control (`evidence/f2-break-unfiltered.txt`). This replaces the earlier filtered run (`f2-break.txt`, 1 failed and 7 skipped), as the M7 re-review asked.
+- eslint and `tsc --noEmit` exit 0, run from `apps/api`. An earlier lint run from the repository root exited 2 with a configuration error before the commit was made; the correct run followed immediately.
+
+### M8 — Complete (2026-12-09)
+
+**Intent.** Behaviour-preserving maintainability only, after the first M7 approval.
+
+**Declared scope:**
+- `apps/api/src/platform/auth/tests/token.service.spec.ts`;
+- `apps/api/src/platform/auth/tests/jwt.strategy.spec.ts`;
+- the comment in `apps/api/test/jwt-secret-startup.e2e-spec.ts`;
+- new `apps/api/test/support/node-env.ts`: test-only, outside `dist` (`tsconfig.build.json` excludes `test/`), and next to `jwt-run-secret.ts`. This is "module organization within existing boundaries".
+
+**Goals:**
+- remove the duplicated `NODE_ENV` table and helper (observation 4);
+- move the constant that sat between two `describe` blocks to the top of its spec;
+- make the comment explain all of child a's zero-connection result (observation 1).
+
+**Characterization.** No new characterization test is needed: the refactor changes test code only. The existing breaks C1 and C2 were re-run against the refactored specs and fail exactly the same sets as in M6 (`m8-c1-failed.txt` = `c1-failed.txt`, 16 tests; `m8-c2-failed.txt` = `c2-failed.txt`, 12 tests). Both breaks were reverted.
+
+**Verification:**
+- Before and after, the same 28 auth unit tests pass, with identical names and statuses (`m8-before-names.txt` = `m8-after-names.txt`).
+- eslint 0, `tsc --noEmit` 0.
+- Unit: 92 suites, 1454 tests. Full e2e: 67 suites, 743 tests.
+
+**Commit:** `2b37aee`. **Decision: Complete.**
+
+### M7 re-review — Approved (2026-12-09, fresh independent review)
+
+**Reviewer.** A second fresh independent reviewer (Opus 5.5), which implemented none of the change. It reviewed `99978d6..2b37aee` against the Accepted spec and plan.
+
+**Decision.** **Approved, with non-blocking observations**; no blocking findings. Its own checks:
+- the refactor preserves behaviour: same table rows, same restore semantics (a 24-combination script outside Jest), same 28 test names;
+- the helper stays out of `dist`, and the static guards pass;
+- the `ExceptionsZone` claim was verified in `@nestjs/core`;
+- the listener control is sound: 15/15 consecutive passes, and its own unfiltered listener break gave 1 failed, 7 passed;
+- the startup suite passed 3/3 with all CPUs saturated;
+- unit 1454 and full e2e 743 passed.
+
+| # | Re-review finding | Disposition |
+| --- | --- | --- |
+| R1 | This round's M6-style, M8 and M7 records were not yet written | Resolved by this record |
+| R2 | The listener-break evidence was a filtered run | Resolved: `f2-break-unfiltered.txt` (1 failed, 7 passed; only the control fails) |
+| R3 | "It cannot pass by accident" in the comment leaves a theoretical gap: a connection opened just before `process.exit` might be accepted after the child exits | Informational; the reviewer requires no change. The realistic regression, TypeORM retrying, is counted (M6 failing-first). The wording is kept, to avoid another code change after review. |
+
+Observations 5 (M9) and 8 (CI on a PR) stay open.
