@@ -28,12 +28,17 @@ const page = vi.hoisted(() => ({
   >,
   query: 'loaded' as 'error' | 'loaded' | 'loading' | 'missing',
   searchParams: new URLSearchParams(),
+  // #257: when true, `useSearchParams` suspends, so the page's fallback renders.
+  suspend: false,
 }));
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/app/bookings',
   useRouter: () => ({ back: () => {}, push: vi.fn(), replace: () => {} }),
-  useSearchParams: () => page.searchParams,
+  useSearchParams: () => {
+    if (page.suspend) throw new Promise<never>(() => {});
+    return page.searchParams;
+  },
 }));
 
 vi.mock('@clensy/web', async (importOriginal) => ({
@@ -328,6 +333,7 @@ beforeEach(() => {
   page.outcome = { create: 'resolve', createJob: 'resolve', remove: 'resolve', update: 'resolve' };
   page.query = 'loaded';
   page.searchParams = new URLSearchParams();
+  page.suspend = false;
 });
 
 afterEach(() => {
@@ -612,5 +618,48 @@ describe('Bookings drawer literal names (characterization; regression guard) (#2
     render({ drawer: true });
     expect(h2s()[0]).toBe('A $& Co {service} — Deep clean');
     expect(openDelete(EN).textContent).toContain('the booking for A $& Co {service} (Deep clean).');
+  });
+});
+
+// #257 (spec 2026-12-09-bookings-loading-text §6.2–§6.4). Only `page.loading`
+// is overridden, so both loading states pass on that one key alone.
+const LOADING_OVERRIDES: DeepPartial<ClensyMessages> = { bookings: { page: { loading: '⟪page.loading⟫' } } };
+
+// The single `LoadingState` in scope: its `role="status"` accessible name and
+// its visible text (the status element itself has no text).
+function loadingState(scope: ParentNode = document): { label: string | null; text: string } {
+  const matches = [...scope.querySelectorAll<HTMLElement>('[role="status"]')];
+  if (matches.length !== 1) throw new Error(`[role="status"]: ${matches.length} matches`);
+  const status = matches[0]!;
+  return { label: status.getAttribute('aria-label'), text: status.parentElement?.textContent ?? '' };
+}
+
+describe('Bookings page loading text (#257)', () => {
+  it('drawer loading, default English (characterization)', () => {
+    page.query = 'loading';
+    render({ drawer: true });
+    expect(loadingState(element('[role="dialog"]'))).toEqual({ label: 'Loading…', text: 'Loading…' });
+  });
+
+  it('drawer loading, override', () => {
+    page.query = 'loading';
+    render({ drawer: true, overrides: LOADING_OVERRIDES });
+    expect(loadingState(element('[role="dialog"]'))).toEqual({ label: '⟪page.loading⟫', text: '⟪page.loading⟫' });
+    expect(body()).not.toContain('Loading…');
+  });
+
+  it('page fallback, default English (characterization)', () => {
+    page.suspend = true;
+    render();
+    expect(loadingState()).toEqual({ label: 'Loading…', text: 'Loading…' });
+    expect(texts('h1')).not.toContain('Bookings');
+  });
+
+  it('page fallback, override', () => {
+    page.suspend = true;
+    render({ overrides: LOADING_OVERRIDES });
+    expect(loadingState()).toEqual({ label: '⟪page.loading⟫', text: '⟪page.loading⟫' });
+    expect(body()).not.toContain('Loading…');
+    expect(texts('h1')).not.toContain('Bookings');
   });
 });

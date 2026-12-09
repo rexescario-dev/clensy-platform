@@ -80,3 +80,12 @@ describe('bookings messages (#252)', () => {
     expect(bookings.unassigned).toBe('Unassigned');
   });
 });
+
+// #257 (spec 2026-12-09-bookings-loading-text §4.1, §6.1): one key shared by
+// the page's Suspense fallback and the drawer's loading state. Its English
+// value is LoadingState's default, so the default rendering is unchanged.
+describe('bookings messages (#257)', () => {
+  it("defines page.loading with today's English text", () => {
+    expect(resolve(getDefaultMessages().bookings, 'page.loading')).toBe('Loading…');
+  });
+});
