@@ -219,4 +219,85 @@ No shared database, no `clensy-platform` container, image or volume is created, 
 
 ## Gate outcomes
 
-*(M6–M10 records are appended here.)*
+### M6 — Complete (2026-12-09)
+
+- **Gates confirmed:** spec Accepted (revision 3, `5399933`); plan Accepted (revision 4, `d85cc43`).
+- **Commits:** `1bc6b2c` (Task 1, `.dockerignore`), `725690d` (Task 2, `docker-compose.yml`), `fb88fa1` (Task 3, docs). Task 0 Step 3's plan commit was made at acceptance (`d85cc43`).
+- **Environment:** Node v20.20.0 and pnpm 10.30.3 (corepack), selected by `PATH`, because the shell's default Node is v24. Docker 27.1.1, Compose v2.29.1.
+- **Evidence:** `.superpowers/sdd/2026-12-09-api-runtime-secret-configuration-plan/evidence/` (19 files plus `MANIFEST.sha256`, verified). Values were generated fake ones only; no secret or password, fake or real, appears in any evidence file (checked by `grep -F` of every fake value before the scratch directory was removed: 0).
+- **Deviations from the plan:** none in substance. Additions: a positive control for the layer scan (Task 4 Step 5) and a note on expected e2e log noise (Step 11).
+
+| Plan step | Result |
+| --- | --- |
+| Task 0 baseline | `build:graphiql` exit 0; eslint exit 0; unit 91 suites, 1426 tests passed |
+| Task 1 Step 1, failing-first | Context probe on `d85cc43` with planted files received `apps/api/.env`, `apps/web/.env`, `packages/ui/.env` (and `.env.example`s, `apps/web/.env.local`); root `.env` excluded. Defect confirmed. |
+| Task 1 Step 4, passing | On `1bc6b2c`: exactly `/ctx/.env.example`, `/ctx/apps/web/.env.example`, `/ctx/apps/web/.env.local` |
+| Task 2 Step 2, failing-first | Clean export of `1bc6b2c`, no `env_file`: `api` restarting, `JWT_SECRET must be set` ×10, RestartCount 10. #226 reproduced. |
+| Task 2 Step 5, passing | With `env_file` (`725690d`): `{"data":{"__typename":"Query"}}`; fake secret in the four saved `up`/`logs` outputs: 0, 0, 0, 0 |
+| Task 3 Step 4 | Stale-text grep: no match; value grep: no match; remaining `apps/api/.env` + image/build mentions are the new text only |
+| Task 4 Step 1 | `c226t2` stopped; no listener on 3000 or 55426 |
+| Task 4 Step 2 | Export of `fb88fa1`; worktree clean; no `.env` in the export |
+| Task 4 Step 3 (§7.1) | Same three-file set as Task 1 Step 4 |
+| Task 4 Step 4 (§7.2) | Bare `docker compose -p c226final build` in the clean export, no `apps/api/.env`: exit 0, no warnings; `c226final-api` `76e428f53e84`, `-web` `7a498717b7a2`, `-migrate` `e8aef78d2f7c` |
+| Task 4 Step 5 (§7.3) | api and web: 0 `.env` in the filesystem; 10 layers each, 0 `.env` entries; 0 history and 0 `Config.Env` entries naming `JWT_SECRET`. Positive control: the same scan finds 2 `.env.example` entries in the api layers. |
+| Task 4 Step 6 (§7.4) | `up` exit 0; `migrate` Exited (0); `{"data":{"__typename":"Query"}}` |
+| Task 4 Step 7 (§7.5, inv. 10) | Container and file `JWT_SECRET` SHA-256 equal; full, first-12, last-12 and middle-12 fragments: 0 in `up` stderr, `ps`, `logs` |
+| Task 4 Step 8 (§7.6) | `DB_HOST=postgres`, `DB_PORT=5432`, `DB_USERNAME=c226`, `DB_NAME=c226`, `NODE_ENV=development`, `APP_DEBUG=` (empty), `WEB_ORIGIN=http://localhost:3001`, despite opposite values in `apps/api/.env`; `DB_PASSWORD` hash equals the root `.env` value |
+| Task 4 Step 9 (§7.8) | In-container `pnpm db:seed` exit 0, owner seeded; login `success: true`; `Max-Age=7200`; JWT `exp - iat = 7200` |
+| Task 4 Step 10 (§7.7) | No `JWT_SECRET`: `JWT_SECRET must be set` ×8, restarting. No file: `up -d api` 14, `config -q` 14, `build api` 1 (each naming `apps/api/.env not found`); bare `build`, `ps -a`, `logs api` 0. Matches erratum E1. |
+| Task 4 Step 11 (§7.9, inv. 6) | eslint exit 0; unit 91/1426 passed; e2e 65 suites, 733 tests passed (`c226_test` on the throwaway Postgres, launch environment only), including `e2e-static-guards` and `app`. The `refused: database "clensy" is not a Test database` log lines come from the deliberate refusal test at `datasource-guard.e2e-spec.ts:263`. `git diff --stat 211eba1..HEAD`: `.dockerignore`, `docker-compose.yml`, `README.md`, `apps/api/README.md`, `docs/getting-started/local-development.md`, the spec and this plan; nothing under `apps/api/src`, `apps/api/test`, `apps/web` or `packages/`. |
+| Task 4 Step 12 (§7.11) | Main checkout `apps/api/.env`, by shape: all 10 keys `plain`; `openssl rand -base64 32` inside the syntax 20/20 |
+| Task 4 Step 13 (§7.10) | See the table below |
+| Task 4 Step 14 | Owner-approved teardown: `down -v` of `c226t2` and `c226final` exit 0; afterwards 0 containers, 0 networks, 0 volumes for each. Images kept: `c226t2-api`, `c226t2-migrate`, `c226final-api`, `c226final-web`, `c226final-migrate`. `clensy-platform` containers unchanged (web and postgres up, api exited as before, migrate exited). Scratch directory removed. |
+| §7.9 CI part | Deferred to the PR stage (plan, Task 4 deferral) |
+
+**Documentation against verified behaviour (Task 4 Step 13):**
+
+| Site | States | Verified by |
+| --- | --- | --- |
+| `README.md` Run locally step 1 | `.env` files are runtime configuration, never copied into an image; Compose passes `apps/api/.env` to `api` | Steps 3, 5, 6 |
+| `README.md` step 2 | Supported syntax; Compose expands `$`; `openssl rand -base64 32` | Step 12 |
+| `README.md` Common issues | `JWT_SECRET must be set` → `docker compose up -d api`, no rebuild; `env file … not found` row | Steps 7, 10 |
+| `local-development.md` Environment files table | `apps/api/.env` read by the `api` container through `env_file` | Step 7 |
+| `local-development.md` "How `apps/api/.env` reaches the container" | No `.env` in context or image; `environment:` wins (list); `JWT_SECRET` required, `JWT_EXPIRES_IN` default `8h`; recreate not rebuild; which commands need the file (E1 forms); syntax | Steps 3, 5, 8, 9, 10, 12 |
+| `local-development.md` apps/web paragraph | `apps/web/.env` excluded; `.env.*` such as `.env.local` still reach the build | Step 3 |
+| `local-development.md` `docker compose config` hint | Needs the file; keep the `grep`, full output includes `JWT_SECRET` | Step 10 (`config -q` 14) |
+| `local-development.md` Troubleshooting | `JWT_SECRET` missing/empty → `up -d api`; `env file … not found` row | Step 10 |
+| `apps/api/README.md` Configuration | In Compose, values arrive as environment variables through `env_file`, not as a file in the image | Steps 5, 7 |
+
+### Slice Completion Report (M6)
+
+| Field | Result |
+| --- | --- |
+| Slice | #226 API runtime secret configuration |
+| Tracking | https://github.com/rexescario-dev/clensy-platform/issues/226 |
+| M4 | Plan **Accepted** |
+| M5 | Review **Accepted** |
+| M6 | **Complete** |
+| M7 | Pending |
+| M8 | Pending |
+| M9 | Pending |
+| Branch | `fix/226-jwt-secret-runtime-config` (local only, not pushed) |
+| PR | None (not authorized) |
+| Status | **Ready for M7** |
+
+#### Shipped
+
+- No `.env` file at any depth enters the Docker build context, so none reaches an API or web image layer.
+- The `api` service receives `apps/api/.env` at runtime through a required Compose `env_file`; the existing `environment:` overrides still win.
+- A clean build from a tracked commit starts under Compose; a missing `JWT_SECRET` fails with the existing message; a missing file stops `docker compose up` naming it.
+- Setup documentation describes runtime configuration, the supported file syntax, recreate-not-rebuild, and the commands that need the file.
+
+#### Validation
+
+| Check | Result |
+| --- | --- |
+| Tests | **Passed** — unit 1426/1426; API e2e 733/733 (throwaway Postgres) |
+| Typecheck | N/A — no TypeScript changed |
+| Lint | **Passed** — `api` eslint, no output |
+| Build | **Passed** — clean `docker compose build` of api, web and migrate from `fb88fa1` |
+| Package validation | **Passed** — build-context probe, layer scan (with positive control), runtime hash, overrides, token lifetime, missing-secret and missing-file checks (Task 4 Steps 3–12) |
+
+#### Next Gate
+
+**M7 — Code Review**
