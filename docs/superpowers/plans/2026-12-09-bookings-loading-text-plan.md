@@ -224,7 +224,7 @@ M7: Approved (`dca6935`). M8: N/A. Scope: `docs/superpowers/README.md`, `package
 | Change | Kind | Caused by |
 | --- | --- | --- |
 | Index: a Web console row for the spec, Accepted (#257) | Content | Spec Accepted (`fff4710`) |
-| Index: "87 so far" → "88 so far" (88 plan files on this branch) | Content | This plan (`7d7ba3c`) |
+| Index: "87 so far" → "88 so far" (88 plan files on this branch at `5125b75`); then "89 so far" after the update merge brought in #265's plan (see "Update merge" below) | Content | This plan (`7d7ba3c`); #265's plan via the update merge |
 | `packages/web/README.md` i18n paragraph: the `bookings` namespace also carries one `page.loading` message for both of the page's `LoadingState`s (link to the spec) | Content | Tasks 1 and 2 (`e5aafb7`, `dca6935`) |
 | M8–M10 records and gate status in this section | Content | M8–M10 outcomes |
 
@@ -249,8 +249,21 @@ The slice changes no workflow asset: nothing under `docs/workflows/`, no `workfl
 | M2/M3 | Spec Accepted (revision 1; owner, 2026-12-09) |
 | M4/M5 | Plan Accepted (revision 1; owner, 2026-12-09) |
 | M6 | Complete |
-| M7 | Approved (independent; `dca6935`) |
+| M7 | Approved (independent; `dca6935`). Repeated on the update merge: see "Update merge" below |
 | M8 | N/A |
 | M9 | Complete |
 | M10 | N/A |
+
+### Update merge and repeated M7 (2026-12-09)
+
+PR [#266](https://github.com/rexescario-dev/clensy-platform/pull/266) was `BEHIND` at the readiness run (owner request of 2026-12-09 to push the branch, open the PR and run the readiness check). The branch was updated under CLAUDE.md "Merge preflight" step 3, by a local `git merge --no-ff origin/main` with no conflicts.
+
+- `A` = `dca6935` (head M7 approved). `M` = `0adf111`. `B` = `e97e06b` (main, #265's merge). `N` = `f8f800c`.
+- Patch IDs: `git diff M A` → `c6d1cd404de4b80c56484f8647408131afd8134d`; `git diff B N` → `b360e1a1107f7410769eade49ff662095e659394`. (`git diff M 5125b75` → `b360e1a1…`, identical to `B..N`: the difference from `A` is the docs-only commit `5125b75` made after M7.)
+- `git diff --no-renames --name-only M B` (brought in): `.env.example`, `.github/workflows/ci.yml`, `apps/api/README.md`, `apps/api/package.json`, `apps/api/src/platform/auth/infrastructure/jwt.strategy.ts`, `apps/api/src/platform/auth/infrastructure/token.service.ts`, `apps/api/src/platform/auth/tests/jwt-run-secret.spec.ts`, `apps/api/src/platform/auth/tests/jwt.strategy.spec.ts`, `apps/api/src/platform/auth/tests/token.service.spec.ts`, `apps/api/test/global-setup.ts`, `apps/api/test/jwt-placeholder-secret.e2e-spec.ts`, `apps/api/test/jwt-secret-startup.e2e-spec.ts`, `apps/api/test/support/jwt-run-secret.ts`, `apps/api/test/support/jwt-secret-probe.ts`, `apps/api/test/support/node-env.ts`, `apps/api/test/unit-global-setup.ts`, `docs/architecture/auth-and-tenancy.md`, `docs/development/testing-and-ci.md`, `docs/superpowers/README.md`, `docs/superpowers/plans/2026-12-09-jwt-secret-no-test-fallback-plan.md`, `docs/superpowers/specs/2026-12-09-jwt-secret-no-test-fallback-design.md`.
+- `git diff --no-renames --name-only M A` (the slice at `A`): `apps/web/app/app/bookings/page.tsx`, `apps/web/lib/bookings-page-labels.render.test.tsx`, `docs/superpowers/plans/2026-12-09-bookings-loading-text-plan.md`, `docs/superpowers/specs/2026-12-09-bookings-loading-text-design.md`, `packages/web/src/i18n/bookings-messages.test.ts`, `packages/web/src/i18n/messages/en/bookings.ts`. (The slice at `5125b75` adds `docs/superpowers/README.md` and `packages/web/README.md`.)
+- Conditions: 1 no conflicts — **held**. 2 identical slice diff — **failed** (`A` excludes `5125b75`). 3 no overlap — **failed** (`docs/superpowers/README.md`). 4 no dependency or shared-configuration change — **failed** (`.env.example`, `.github/**`). So M7 was repeated as a fresh review on `N`.
+- Local checks on `N`: install exit 0; `api` lint exit 0; `api` tests 1454 passed (1426 + #265's 28); `turbo run lint test --force` 16/16 (web 2739, `@clensy/web` 436). Logs `upd-*.txt` in the slice evidence folder.
+
+**M7 on `N` (round 1) — Returned for Revision**, 2026-12-09, by a fresh independent agent on the most capable model, not any earlier reviewer of this slice. The merge brought in exactly #265 (only the README's index-hash line differs between `git diff 5125b75 N` and `git diff M B`). The slice's code on `N` is byte-identical to `A`, and #265 touches no `apps/web` or `packages` file. Re-runs on `N`: page tests 52/52, catalog plus `booking-data-table` 29/29, `web` `tsc` exit 0, turbo lint 6/6 and test 10/10 forced (api 1454). **Blocking finding 1:** `docs/superpowers/README.md` said "88 so far", but `N` has 89 plan files: #265 added a plan without updating the count. **R1-1:** record this update here (done). **R1-2:** the update push needs the owner's approval. **R1-3:** pre-existing Vite and turbo warnings. Resolved by the docs-only M6 fix that adds this section: the count is "89 so far", and the M9 row above says why.
 
