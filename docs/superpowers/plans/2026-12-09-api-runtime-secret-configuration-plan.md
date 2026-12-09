@@ -265,7 +265,25 @@ No shared database, no `clensy-platform` container, image or volume is created, 
 | `local-development.md` Troubleshooting | `JWT_SECRET` missing/empty → `up -d api`; `env file … not found` row | Step 10 |
 | `apps/api/README.md` Configuration | In Compose, values arrive as environment variables through `env_file`, not as a file in the image | Steps 5, 7 |
 
-### Slice Completion Report (M6)
+### M7 — Approved for merge (2026-12-09)
+
+- **Verdict:** **Approved for merge**. No merge blockers.
+- **Subject:** branch `fix/226-jwt-secret-runtime-config`, range `211eba1..3eef686` (`08d967c`, `5399933`, `d85cc43`, `1bc6b2c`, `725690d`, `fb88fa1`, `3eef686`). No PR (not authorized).
+- **Accepted specification:** `docs/superpowers/specs/2026-12-09-api-runtime-secret-configuration-design.md` (revision 3). **Accepted plan:** this document (revision 4).
+- **Review basis: an independent review.** A fresh agent context on the most capable model reviewed the change; it did not implement it, and had not seen the M3 or M5 reviews. It was given the Accepted spec, the Accepted plan, the branch range and the M6 evidence, and worked read-only. `CLAUDE.md` would permit a self-review for this settings- and docs-only slice; an independent review was used to keep the standard the owner set for M3. This record is written by the implementer and cites that review.
+- **Live configuration:** N/A (no live setting outside the repository).
+- **Plan tasks:** Task 0 ✓, Task 1 ✓, Task 2 ✓, Task 3 ✓, Task 4 ✓; §7.9 CI part deferred to the PR stage (Merge preflight step 5).
+- **Verification reviewed:** `MANIFEST.sha256` 19/19 OK, and every evidence file read; failing-first runs for Tasks 1 and 2 confirmed genuine; scope (`git diff --name-only 211eba1..3eef686`) equals the plan's file list; no `Co-Authored-By` or "Generated" line in any commit message; compose comment checked against the e2e seeder guard (`e2e-static-guards.e2e-spec.ts:513-522`); no secret-like run in the evidence apart from digests. Reviewer probe (busybox, fake values, project `m7probe226`, removed afterwards): editing the `env_file` and running `docker compose up -d <service>` recreates the container with the new value (confirms the docs' recreate-not-rebuild instruction), and `environment:` overrides `env_file`.
+- **Non-blocking observations (not merge blockers):**
+  - N7-1: `README.md:31` says Compose passes the file "when it starts it"; `docker compose start`/`restart` do not re-read `env_file`. "creates it" would be exact (`local-development.md:22` already says so). M9 candidate.
+  - N7-2: the M6 record's "every fake value grepped: 0" check is recorded in evidence only for the DB password. The reviewer's own pattern scan found no secret. Process note for future slices: save per-value counts.
+  - N7-3: the `e2e-static-guards:` and `app e2e (GraphiQL):` lines in `t4-11.txt` are empty (the grep matched nothing); 65/65 suites equal the 65 `*.e2e-spec.ts` files, which include both.
+  - N7-4: `down` without the file was verified in the M3/M5 probes, not re-run in M6 Step 10b.
+  - N7-5: `local-development.md:25` omits `pull` from the commands that need the file (harmless). M9 candidate.
+  - N7-6: the pre-existing comment at `docker-compose.yml:56` ("`.env` is dockerignored") means the root `.env`; it is now ambiguous beside `env_file`. Outside this slice's authorized edit. M9 candidate.
+  - N7-7: erratum E1 remains open in the spec text (owner decision: spec unchanged).
+
+### Slice Completion Report (M6, superseded by M7 below)
 
 | Field | Result |
 | --- | --- |
@@ -301,3 +319,41 @@ No shared database, no `clensy-platform` container, image or volume is created, 
 #### Next Gate
 
 **M7 — Code Review**
+
+### Slice Completion Report (M7)
+
+| Field | Result |
+| --- | --- |
+| Slice | #226 API runtime secret configuration |
+| Tracking | https://github.com/rexescario-dev/clensy-platform/issues/226 |
+| M4 | Plan **Accepted** |
+| M5 | Review **Accepted** |
+| M6 | **Complete** |
+| M7 | **Approved** |
+| M8 | Pending |
+| M9 | Pending |
+| Branch | `fix/226-jwt-secret-runtime-config` (local only, not pushed) |
+| PR | None (not authorized) |
+| Status | **Ready for M8** |
+
+#### Shipped
+
+- No `.env` file at any depth enters the Docker build context or any API or web image layer.
+- The `api` container receives `apps/api/.env` at runtime through a required Compose `env_file`; the `environment:` overrides still win.
+- A clean build from a tracked commit starts under Compose; a missing secret or file fails clearly.
+- Setup documentation describes the runtime configuration path.
+
+#### Validation
+
+| Check | Result |
+| --- | --- |
+| Tests | **Passed** — unit 1426/1426; API e2e 733/733 (M6) |
+| Typecheck | N/A — no TypeScript changed |
+| Lint | **Passed** — `api` eslint |
+| Build | **Passed** — clean `docker compose build` from `fb88fa1` |
+| Package validation | **Passed** — M6 Task 4 Steps 3–12, re-read by the M7 reviewer |
+
+#### Next Gate
+
+**M8 — Refactoring**
+
