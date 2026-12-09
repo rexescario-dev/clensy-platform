@@ -169,6 +169,8 @@ If a step fails for a reason outside this slice's files, stop and report it. Do 
 | Slice evidence `.superpowers/sdd/2026-12-09-bookings-loading-text-plan/` (command output for M6 steps and the break run) | Yes | Archive | Automatic (local copy, `sha256sum` manifest) | `/home/rex/Project/ContextForge/repositories/clensy-platform/evidence/257/` |
 | M3 feasibility script `/tmp/claude-1000/s/481639854430/scratchpad/exp/suspend.mjs` (session scratchpad) | Yes (M3 reviewer) | Archive, then it may go with the scratchpad | Automatic (local copy, `sha256sum` manifest) | `/home/rex/Project/ContextForge/repositories/clensy-platform/evidence/257/` |
 | M5 throwaway copy `/tmp/claude-1000/s/481639854430/scratchpad/m5/` (a `git archive` of `0adf111` with its own local `.git` and `node_modules`; not a git worktree of this repository) | Yes (M5 reviewer) | Remove; its results are recorded in the M5 history row | Regenerable; goes with the scratchpad | — |
+| M7 throwaway copy `/tmp/claude-1000/s/481639854430/scratchpad/m7/` (a `git archive` of `dca6935` with its own local `.git` and `node_modules`; used for probes P1–P5) and `scratchpad/m7-install.log` | Yes (M7 reviewer) | Remove; its results are recorded in the M7 record | Regenerable; goes with the scratchpad | — |
+| M6 `pnpm` shim `/tmp/claude-1000/s/481639854430/scratchpad/m6shim/pnpm` | Yes (M6) | Remove with the scratchpad | Regenerable | — |
 | M5 side files in `/tmp/claude-1000/s/481639854430/scratchpad/`: `shim/pnpm`, `bookings.ts.bak`, `t.bak`, `lint.log`, `test.log` | Yes (M5 reviewer) | Archive `lint.log` and `test.log`; the rest go with the scratchpad | Automatic (local copy, `sha256sum` manifest) | `/home/rex/Project/ContextForge/repositories/clensy-platform/evidence/257/` |
 
 No database, container, image or volume is created.
@@ -180,4 +182,75 @@ No database, container, image or volume is created.
 
 ## Gate outcomes
 
-*(Appended from M5 onward.)*
+### M6 — Implementation (2026-12-09)
+
+**Executor:** the session that authored the plan (native execution). **Authorization:** the owner's M5 decision (local commits only; M6 Tasks 0–3, then M7). **Base:** `0adf111`. Spec commit `fff4710`, made under the same decision.
+
+**Evidence:** command output for every step below is in the slice evidence folder `.superpowers/sdd/2026-12-09-bookings-loading-text-plan/` (ignored; 18 logs plus `SHA256SUMS`, verified). It is archived to `/home/rex/Project/ContextForge/repositories/clensy-platform/evidence/257/` at closeout (Closeout inventory).
+
+| Task | Commit | Result |
+| --- | --- | --- |
+| 0 | `7d7ba3c` | Install exit 0; lockfile unchanged. Baseline: catalog test 2, `@clensy/web` 435, the three page-test files 48. Plan committed (one file). |
+| 1 | `e5aafb7` | Fail-first: 1 failed (`expected undefined to be 'Loading…'`), 2 passed. After: 3/3. `@clensy/web` build exit 0; package 436 (435 + 1). Two files. |
+| 2 | `dca6935` | Fail-first (non-vacuity): exactly `drawer loading, override` and `page fallback, override` failed, each receiving `{ label: 'Loading…', text: 'Loading…' }`; 37 passed. After: 39/39. **Characterization break** (behavior: the English loading value differs from `Loading…`; made by changing the catalog value to `Loading...`, outside the commit): exactly the three assigned tests failed, `drawer loading, default English (characterization)`, `page fallback, default English (characterization)` (2 failed, 37 passed) and the #257 catalog test (1 failed, 2 passed). Restored; `git diff HEAD` on the catalog empty. HEAD was then `e5aafb7` (Task 1), so this is equivalent to the plan's `git diff 0adf111` check showing only Task 1's line (M7 R1-1). Step 7: 52 passed (48 + 4); `booking-data-table` 26. The only removed test line is the old `useSearchParams` mock line. Two files. |
+| 3 | — | `@clensy/web` build exit 0. `web` `tsc --noEmit` exit 0. `turbo run lint --force` 6/6. `turbo run test --force` 10/10: validation 79, client 15, ui 124, api 1426, `@clensy/web` 436, web 2739. `git diff --stat 0adf111..HEAD`: the four Scope files, the spec and the plan. The catalog gains only `loading: 'Loading…'`; `page.tsx` gains only the hook call and the two `message` props; `packages/ui` untouched. Lint and turbo ran with a corepack `pnpm` shim on PATH (`/tmp/claude-1000/s/481639854430/scratchpad/m6shim/pnpm`; Risks). |
+
+Every result matches M5's independent run. The `ESM syntax in a file loaded as CommonJS (vitest.config.ts)` notice in `web` runs is pre-existing (present in the Task 0 baseline log).
+
+### M7 — Code review (2026-12-09)
+
+**Reviewer:** a fresh independent agent on the most capable model. It did not implement the change and was neither the M3 nor the M5 reviewer (CLAUDE.md: application code changed). The review is archived as `m7-review.md` with the slice evidence. **Subject:** `fix/257-bookings-loading-text`, `0adf111..dca6935` (`fff4710` spec, `7d7ba3c` plan, `e5aafb7` Task 1, `dca6935` Task 2), plus this plan's M6 record.
+
+**Decision: Approved for merge.** No blocking findings. Approved head `A` = `dca6935`.
+
+- **Plan tasks:** 0–3 all ✓; each commit holds only its planned files; `packages/ui` untouched; no `Co-Authored-By` or "Generated" lines.
+- **Spec conformance:** §4.1–§4.3 hold. The hook in `BookingsPage` only reads context and cannot suspend, so when the fallback shows is unchanged.
+- **Verification reviewed:** `SHA256SUMS` 18/18 OK; the fail-first, break, pass, lint and test logs match the M6 record. The characterization break failed exactly its three assigned tests, each because of the break (received `Loading...`). Re-runs in the worktree: page-test files 52/52; catalog plus `booking-data-table` 29/29; `web` `tsc` exit 0; `@clensy/web` build exit 0; `turbo run lint --force` 6/6. The full turbo test suite was not re-run (the M6 log's 10/10 was relied on).
+- **Mutation probes** (throwaway copy only): P1 the drawer reads `page.title`: both drawer tests failed. P2 the fallback has no `message`: `page fallback, override` failed. P3 the drawer has no `message`: `drawer loading, override` failed. P4 the mock never suspends: both fallback tests failed. P5 the fallback reads a missing key: both fallback tests failed.
+- **Non-blocking:** R1-1, the M6 restore check's wording; applied above. R1-2, the M6 and M7 records are uncommitted plan edits and need committing before any push or PR, under the owner's authorization. R1-3, the pre-existing Vite `ESM syntax` notice; outside this slice. R1-4 (info), no characterization test can detect a call site falling back to `LoadingState`'s own default, since it equals the English value; the override tests cover that case (P2, P3).
+
+### M8 — Refactoring: N/A (2026-12-09)
+
+M7 approved `dca6935`. The owner authorized M8 to M10 on 2026-12-09.
+
+- **Scope considered:** the catalog key, the two `page.tsx` call sites, the harness additions and the four new tests, and M7's observations R1-1 to R1-4.
+- **Decision: N/A.** The change is three production lines and one catalog line. There is no worthwhile maintainability improvement within the Accepted spec and plan.
+- **R1-3 (Vite `ESM syntax` notice):** pre-existing and outside this slice. **R1-4:** inherent to the design; the override tests cover it.
+
+### M9 — Documentation: Complete (2026-12-09)
+
+M7: Approved (`dca6935`). M8: N/A. Scope: `docs/superpowers/README.md`, `packages/web/README.md`, and this plan's Gate outcomes.
+
+| Change | Kind | Caused by |
+| --- | --- | --- |
+| Index: a Web console row for the spec, Accepted (#257) | Content | Spec Accepted (`fff4710`) |
+| Index: "87 so far" → "88 so far" (88 plan files on this branch) | Content | This plan (`7d7ba3c`) |
+| `packages/web/README.md` i18n paragraph: the `bookings` namespace also carries one `page.loading` message for both of the page's `LoadingState`s (link to the spec) | Content | Tasks 1 and 2 (`e5aafb7`, `dca6935`) |
+| M8–M10 records and gate status in this section | Content | M8–M10 outcomes |
+
+The following were checked and need no change:
+- **Plan M9 candidate, the catalog header comment** (`bookings.ts`, which names #252 only): not changed. It is a production source file after the M7 approval, and the comment is still true (#252's precedent for `messages.ts`).
+- `apps/web/README.md` and `docs/` outside `superpowers/` quote no loading text for `/app/bookings`. No changelog exists; `docs/history/shipped-slices.md` is for API-behavior slices.
+
+Editorial verification:
+- Internal links: a scripted check of every relative `.md` link in the index, `packages/web/README.md`, the spec and this plan resolves all 74, with 0 broken. A repository-wide search of Markdown outside `docs/superpowers/specs|plans` for `LoadingState` and `Loading…` finds only `packages/ui/README.md`'s component list and the laundry order page in `apps/web/README.md`, both unaffected.
+- Heading hierarchy: `###` under `## Gate outcomes`, as in the precedents.
+- Status consistency: the spec and the plan are Accepted, and the index row says Accepted. Nothing says the slice is merged or deployed.
+- Terminology: as in spec §3 ("page fallback", "drawer loading state", "loading text").
+
+### M10 — Workflow Validation: N/A (2026-12-09)
+
+The slice changes no workflow asset: nothing under `docs/workflows/`, no `workflow.yaml`, no `.claude/**`. M10 applies only when a slice changes workflow assets (process spec §2.12).
+
+### Gate status
+
+| Gate | Result |
+| --- | --- |
+| M2/M3 | Spec Accepted (revision 1; owner, 2026-12-09) |
+| M4/M5 | Plan Accepted (revision 1; owner, 2026-12-09) |
+| M6 | Complete |
+| M7 | Approved (independent; `dca6935`) |
+| M8 | N/A |
+| M9 | Complete |
+| M10 | N/A |
+
