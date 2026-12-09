@@ -230,3 +230,64 @@ The slice creates no Docker container, image, network or volume.
 ## Gate outcomes
 
 *(M5–M10 records are appended here.)*
+
+### M6 — Complete (2026-12-09)
+
+Implemented Tasks 0–6 as written, on `fix/262-jwt-secret-no-test-fallback`. Local commits only, under the owner's M6 authorization of 2026-12-09; no push. Evidence is in `$EV` (archived at closeout to `/home/rex/Project/ContextForge/repositories/clensy-platform/evidence/262/`).
+
+| Commit | Task |
+| --- | --- |
+| `7105a1b` | Task 0: the Accepted plan |
+| `049baf9` | Task 1: one JWT run secret per Jest invocation |
+| `9c83292` | Tasks 2 and 3: regression tests and the fallback removal (one commit, so every commit stays green) |
+| `c8337b8` | Task 4: placeholder-signed cookie rejected (characterization C3) |
+| `99978d6` | Task 5: `ci.yml` and `.env.example` comments |
+
+| Plan step | Result |
+| --- | --- |
+| Task 0 baseline | eslint 0, `tsc --noEmit` 0. Unit: 91 suites, 1426 tests passed. e2e: 65 suites, 733 tests passed. The first e2e attempt failed in `globalSetup` with `spawn pnpm ENOENT`, an environment issue: `pnpm` is available only through `corepack` on this machine. It was resolved with a `pnpm` shim on `PATH` in the session scratchpad; no repository change. |
+| Task 1 Step 1, failing-first | `Cannot find module '../../../../test/support/jwt-run-secret'`, as planned |
+| Task 1 Step 4 | Focused: 5/5. Unit: 92 suites, 1431 tests. e2e: 65 suites, 733 tests. eslint and tsc 0 (after a Prettier fix to the new files). |
+| Task 1 Step 5, worker sharing | Four probe files, 1.2 s wait, `--maxWorkers=4`. Run 1: 4 distinct PIDs, 1 distinct hash. Run 2: 4 PIDs, 1 hash, different from run 1's. With an exported value: 4 PIDs, 1 hash, equal to `printf '%s' "$value" \| sha256sum`. The probes were deleted, and `git status` showed no probe file. |
+| Task 2 Step 4, failing-first (unit) | 4 failed, 24 passed. The failures are exactly the `NODE_ENV=test` unset/empty cases of both classes. `JwtStrategy`/empty received `JwtStrategy requires a secret or key`, as P1 predicted. |
+| Task 2 Step 4, failing-first (e2e) | 7 of 7 failed, as planned. 2a (unset, empty) exits non-zero without the message, after TypeORM retried the counting listener. 2b (unset, empty) and 2c (unset) exit 0. 2c (empty) fails with passport-jwt's `TypeError`. The static block names both files. |
+| Task 2 Step 5, C1 | 16 failed, 12 passed. The 16 are exactly the unset/empty throw cases. Reverted; `git diff --quiet`. Successful. |
+| Task 2 Step 5, C2 | 12 failed, 16 passed. The 12 are the 8 "starts with a non-empty secret" cases and the 4 existing `'test-secret'` cases. Reverted. Successful. |
+| Task 3 Step 2 | Focused unit: 33/33. Startup suite: 7/7. Placeholder grep in `apps/api/src`: no match. |
+| Task 3 Step 3 | Unit: 92 suites, 1454 tests. e2e: 66 suites, 740 tests. eslint and tsc 0. |
+| Task 4 Steps 2–3 | 2/2 pass. C3 (placeholder exported as `JWT_SECRET`): only "rejects a session cookie signed with the placeholder" fails; the positive control passes. The secret string appears 0 times in the saved output. Successful. |
+| Task 5 | `git diff -U0`: one comment line in `ci.yml` and two comment lines in `.env.example`; `JWT_SECRET=` unchanged |
+| Task 6 Step 1 | eslint 0, tsc 0. Unit: 1454 passed. e2e: 742 passed. Release gate: 12 passed. `git status` clean. |
+| Task 6 Step 2 (`JWT_SECRET=''` exported) | Unit: 1454 passed. Startup and placeholder suites: 9 passed. |
+| Task 6 Step 3, scope | `git diff --name-only 0adf111..HEAD` lists exactly the Scope row's files, plus the spec and this plan |
+| Task 6 Step 4, hygiene | The placeholder occurs only in the spec's prose. No added secret literal. No output call in the setup module, the global setups or the new tests. The probe writes only an error message to stderr. |
+| Task 6 Step 5, CI | Pending: needs the owner's approval of a push and a PR |
+
+No unexpected behaviour or scope change. Node 24.23.0 locally; CI uses Node 20.
+
+### M7 — Approved (2026-12-09, fresh independent review)
+
+**Reviewer.** A fresh independent reviewer (Opus 5.5) that did not implement the change, as `CLAUDE.md` requires for application code and authorization. It was given the Accepted spec (`479dc3e`), the Accepted plan (`7105a1b`) and the diff `0adf111..99978d6`.
+
+**Decision.** **Approved, with non-blocking observations**; no blocking findings. Every plan task was checked against spec invariants 1–8 and §4.1–§4.5. The scope matches the Scope row, and no secret leaks.
+
+**Independent runs.**
+- Unit: 1454 passed. Full e2e: 742 passed.
+- eslint, `tsc --noEmit` and Prettier: clean.
+- The startup suite: 5 runs with all 8 CPUs saturated, 7/7 each time, with a listener count of 0.
+- Node 20.20.0 with `--no-cache`: auth unit specs 61/61; startup and placeholder suites 9/9.
+- Worker sharing: 4 PIDs and 1 hash per run; `--runInBand` gave 1 hash; with `JWT_SECRET=''`, 1 generated hash.
+- The M6 record's counts were checked against the evidence files.
+
+**Non-blocking observations.**
+
+| # | Observation | Disposition |
+| --- | --- | --- |
+| 1 | 2a's zero-connection result also relies on Nest's `ExceptionsZone` calling `process.exit(1)` synchronously before TypeORM connects. This is deterministic, and a future change would fail safe (the count assertion fails). | Comment wording; candidate for M8 or a later touch |
+| 2 | The listener's sensitivity is shown by failing-first evidence, not by an in-suite assertion | No change (an existing, proven helper) |
+| 3 | The M6 record is uncommitted | Commit with this record, under owner approval |
+| 4 | `withNodeEnv` is duplicated in the two auth specs; a constant sits between two top-level `describe` blocks | Style; candidate for M8 |
+| 5 | `testing-and-ci.md:32` and `auth-and-tenancy.md:51` stay false until M9 | M9, as spec §2 plans |
+| 6 | The local Jest is 30.4.1, while spec §1.1 says 30.4.2 | Informational |
+| 7 | Watch mode keeps one secret per session | Consistent with invariant 4 |
+| 8 | API e2e and Release gate must pass on the PR | Pending the owner's push and PR approval (plan Task 6 Step 5) |
