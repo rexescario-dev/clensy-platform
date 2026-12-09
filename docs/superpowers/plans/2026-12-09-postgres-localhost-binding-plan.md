@@ -408,3 +408,25 @@ Stage A (spec §7 items 1, 2, 9 and the "before" half of 3–4):
 ### Next Gate
 
 **M7 — Code Review**
+
+### M7 — Code Review (2026-12-09)
+
+**Approved**, by a fresh, independent reviewer that did not implement the change (required by `CLAUDE.md`, owner request; not a self-review). Reviewed `f673b49..f24b641` against the Accepted spec and plan. Record: `$EV/m7-review.md`.
+
+The reviewer verified independently:
+- scope (the five planned files only; no trailers);
+- the binding `'127.0.0.1:${DB_PORT}:5432'`, with api/web unchanged;
+- its own fake-value render (diff exactly `host_ip: 127.0.0.1`) and the jq-filtered owner config;
+- the seeder guard (regex identical to `e2e-static-guards.e2e-spec.ts:514-523`; `false` on the Compose file, `true` on a positive control);
+- the documentation against goal 3, invariants 7–8 and R2-N1, with the tables and anchor well-formed;
+- no self-connect claim of remote isolation, and the residual risk recorded as unresolved;
+- the owner's stack untouched (IDs, `StartedAt`, `RestartCount`, binding, volume, Engine).
+
+| Finding | Severity | Disposition |
+| --- | --- | --- |
+| O1: spec §7 items 3–7 unverified, because G1 was not given; the approval covers the change set, not those items. Item 8 (CI) is left to the merge preflight | Major (process) | Open. The owner decides via G1 (Task 4, N3) |
+| O2: `t3-4` files lack the exit codes, leak counts and post-dry-run ID comparison, and there is no Step 8 file; these are in the M6 record only | Minor (evidence) | Accepted, no change. The reviewer re-checked the IDs and the removal |
+| O3: the Compose comment says "can", the docs say "may" | Nit | No change; both accurate |
+| O4: "same local network" rather than "layer-2 segment" | Nit | No change; matches spec goal 3 |
+
+Next: the owner's G1 decision; then, if requested, a PR and the merge preflight.
