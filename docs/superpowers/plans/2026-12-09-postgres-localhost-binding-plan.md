@@ -346,3 +346,65 @@ The issue says the binding makes the database reachable "from this machine only"
 ## Gate outcomes
 
 *(M5 and later records are appended here.)*
+
+### M6 — Implementation (2026-12-09)
+
+Authorised by the owner for Tasks 0–3 and 5, then M7. **Task 4 (Stage B) was not run: approval G1 has not been given.** Evidence: `$EV` (`.superpowers/sdd/2026-12-09-postgres-localhost-binding-plan/evidence/`, gitignored).
+
+| Task | Result | Commit / evidence |
+| --- | --- | --- |
+| 0 Baseline | Spec and plan Accepted; branch at `76dab5d` on `f673b49` (= `origin/main`); clean. Engine 27.1.1, `ip_forward` 1, `DB_PORT` 5432, Postgres on `0.0.0.0:5432` and `[::]:5432`; volume `clensy-platform_clensy_postgres_data`; 0 `COMPOSE_*` variables | `t0-baseline.txt` |
+| 1 Compose | Failing first: `main`'s render has no `host_ip` (`t1-before.json`). Edit as planned. Guard check (script file, N4): `false` for `docker-compose.yml`; positive control (`pnpm db:seed` text) `true` | `1341d14`; `t1-guard.txt` |
+| 2 Docs | README line 27; local-development lines 52, 57, 194, as planned. Step 5 search: 14 hits, 4 edited, 10 unchanged and still accurate | `a60b624`; `t2-search.txt` |
+| 3 Stage A | All 8 steps pass (below) | `t3-*.txt` |
+
+Stage A (spec §7 items 1, 2, 9 and the "before" half of 3–4):
+1. Rendered diff (fake values): exactly `>         host_ip: 127.0.0.1` (`70a71`).
+2. Rendered ports: `postgres` `[{"mode":"ingress","host_ip":"127.0.0.1","target":5432,"published":"55463","protocol":"tcp"}]`; `api` and `web` equal to `main`.
+3. Owner-project config (jq-filtered): `pg` `host_ip` `127.0.0.1`, published `5432`; `api` and `web` as on `main`; `ctx` = `MAIN`.
+4. Apply dry-run: exit 0; `Recreate`/`Recreated` for exactly `clensy-platform-{postgres,migrate,api,web}-1`; no other container; no volume line. Rollback dry-run from `MAIN`: exit 0, no `Recreate`. Leak count `leaks: 0` on both (R2-1 applied: a missing file prints `leaks: ERROR`, tested). Container IDs, `StartedAt` and `RestartCount` equal the baseline.
+5. Before: `ss` shows `0.0.0.0:5432` and `[::]:5432`; self-connect `open` on `127.0.0.1`, `::1` and every non-loopback IPv4 interface (30). A connection from this machine to its own address does not show whether another machine can connect; this is a self-connect check only (spec §7 item 4).
+6. Documentation: all five goal-3 statements present (table in `t3-6.txt`); both "cannot reach" lines carry the Engine 28.0 condition; secret-pattern count in added lines of the three product files: `0`.
+7. Scope: exactly the five planned files.
+8. Fake-value render files removed.
+
+**Not verified (needs G1):** spec §7 items 3–7 after the change (binding, health, host tools, data preservation). If G1 is declined, they stay open and the owner decides whether to proceed.
+
+**Residual risk** (see "Residual risk"): Docker Engine 27.1.1 — hosts on the same local network may still reach the port after this change. Not resolved by this slice.
+
+## Slice Completion Report (M6)
+
+| Field | Result |
+| --- | --- |
+| Slice | #263 Postgres localhost binding |
+| Tracking | https://github.com/rexescario-dev/clensy-platform/issues/263 |
+| M4 | Plan **Accepted** |
+| M5 | Review **Accepted** (round 2) |
+| M6 | **Complete** for Tasks 0–3 and 5; Task 4 awaits G1 |
+| M7 | Pending |
+| M8 | Pending |
+| M9 | Pending |
+| Branch | `fix/263-postgres-localhost-binding` |
+| PR | none (not requested) |
+| Status | **Ready for M7** |
+
+### Shipped
+
+- Compose publishes Postgres on `127.0.0.1` only (`1341d14`).
+- Setup docs state localhost-only, the Engine 28.0 condition, the older-Engine caveat, the upgrade and the `DB_HOST=127.0.0.1` workaround (`a60b624`).
+
+### Validation
+
+| Check | Result |
+| --- | --- |
+| Tests | N/A locally (no source or test change); CI at the PR stage |
+| Typecheck | N/A |
+| Lint | N/A locally; CI at the PR stage |
+| Build | N/A |
+| Package validation | N/A |
+| Compose render and dry-runs (Stage A) | **Passed** |
+| Seeder guard (local regex) | **Passed** |
+
+### Next Gate
+
+**M7 — Code Review**
