@@ -1,0 +1,222 @@
+# API Runtime Secret Configuration Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+| Field | Value |
+| --- | --- |
+| Status | **Accepted** — 2026-12-09 (revision 4) |
+| M5 decision | **Accepted** — 2026-12-09, by the owner, on the independent reviewer's round 4 recommendation (no plan blockers). M6 implements Tasks 0–4 as written. The Accepted spec governs product semantics; this plan governs sequencing. |
+| Owner decisions at acceptance (2026-12-09) | (1) Erratum E1: the spec stays unchanged; the plan and the documentation follow the verified Compose behaviour; M2/M3 are not reopened. (2) **Teardown approved**: at the end of M6, `docker compose down -v` for projects `c226t2` and `c226final` only — their containers, networks `c226t2_default` and `c226final_default`, volumes `c226t2_clensy_postgres_data` and `c226final_clensy_postgres_data`, and the fake databases in them (`c226` in both, `c226_test` in `c226final`). Images are kept. Nothing of the real `clensy-platform` stack is touched. (3) Not authorized: push, PR, deployment, secret rotation, any other Docker cleanup. |
+| M5 history | **Round 1** (fresh independent reviewer, 2026-12-09, reviewed revision 1): **Returned for Revision**. P1 (executability): `docker compose build api` exits 1 without `apps/api/.env`; only bare `docker compose build` works, and with `-f`, `ps`/`logs` also fail. Fixed in Task 3 Step 2 and Task 4 Steps 4, 10; spec erratum E1 below. P2 (executability): e2e needs `build:graphiql` first. Fixed in Task 0 Step 2. P3 (sequencing): Task 4's port check would stop on Task 2's own project. Fixed: Task 2 ends with `stop`, Task 4 uses its own project. P4 (project rules): plan acceptance cannot authorize `down -v`; probe builds left dangling images. Fixed: teardown needs a separate named owner approval (Closeout inventory); probes use `--output type=cacheonly`. P5 (coverage): §7.9's CI part had no task. Fixed: explicit deferral to the PR stage. Non-blocking notes 1–9 adopted; note 10 is erratum E1. **Round 2** (same reviewer, reviewed revision 2): **Returned for Revision**; P1–P5 confirmed resolved. Q1 (executability): Task 4 Step 4's `env … dcf build` could not work (a function cannot be run by `env`, and `dcf` unsets the values). Fixed: the command is written out in full. Q2 (traceability): the shape-only exception named Step 11 instead of Step 12. Fixed. Non-blocking notes 1–6 adopted (Step 13 reference, Steps 4/10 reference, no `c226t2-web` image, `build.out` predates the secret so Task 2's output is grepped instead, teardown-from-any-directory, `-p` stop fallback). **Round 3** (same reviewer, reviewed revision 3): **Returned for Revision**; Q1, Q2 confirmed resolved. R1 (sequencing): Task 2 Step 5's secret grep needed Step 2's full `up --build` and `logs` output, which Step 2 did not save (and recreating the container discards old logs). Fixed in revision 4: Step 2 saves both to files; Step 5 saves its own and records counts only. **Round 4** (same reviewer, reviewed revision 4): **recommended Accepted**, no plan blockers; R1 confirmed resolved. Non-blocking note: Task 2 Step 5 named `dc2 up -d api` twice; applied as wording in revision 4 (one redirected command). Still with the owner: erratum E1 and the separate teardown approval. |
+| Spec erratum E1 (owner: spec unchanged) | Spec §4.2 and §10 Q2 say `build`, `ps`, `logs` and `down` still work when `apps/api/.env` is missing. M5 round 1 probes: true for bare `docker compose build` (no service names) and for `ps`, `logs`, `down` without `-f`; `docker compose build api` exits 1, and with `-f docker-compose.yml`, `ps` and `logs` exit 14. The spec's normative point (a clean checkout can be built, and a stack torn down, without the file) holds. This plan follows the verified behaviour; whether to amend the spec text is the owner's decision. |
+| Date | 2026-12-09 |
+| Tracking issue | [#226](https://github.com/rexescario-dev/clensy-platform/issues/226) |
+| Branch | `fix/226-jwt-secret-runtime-config`, from `main` at `211eba1`, no upstream configured. Worktree: `.worktrees/226-jwt-secret-runtime-config`. |
+| Scope | Repository root and docs only. Files: `.dockerignore`, `docker-compose.yml`, `README.md`, `docs/getting-started/local-development.md`, `apps/api/README.md`, this plan. No file under `apps/api/src`, `apps/api/test`, `apps/web`, `packages/**`. |
+| Implements (Accepted) | [API Runtime Secret Configuration — Design](../specs/2026-12-09-api-runtime-secret-configuration-design.md), Status **Accepted** (revision 3, M3 round 2 plus owner acceptance, 2026-12-09, commit `5399933`). |
+| Relies on (Accepted) | None beyond the spec. The spec's "Depends on" row lists the code it relies on unchanged. |
+| Authority | Where this plan and the Accepted spec disagree, the **spec wins** and this plan must be revised. Directory names, the Compose project names `c226t2` and `c226final`, the fake values, the comment wording and task order are planning decisions, not product semantics. |
+| M7 reviewer | This plan adds no test and changes no file under `apps/**` or `packages/**` except `apps/api/README.md` (docs). Under `CLAUDE.md` a self-review is permitted, labelled **self-review**; the owner chose fresh independent reviewers for M3 on this slice and may request one for M7. |
+
+**Goal:** Keep every `.env` file out of the Docker build context, give the `api` service its configuration from `apps/api/.env` at runtime through Compose `env_file`, and update the setup documentation (spec §2).
+
+**Architecture:**
+- `.dockerignore`: the root-only pattern `.env` becomes `**/.env` (spec §4.1).
+- `docker-compose.yml`: the `api` service gains a required `env_file: [apps/api/.env]`; its `environment:` block is unchanged and keeps precedence (spec §4.2).
+- Docs: the five sites in spec §2 item 3.
+- Verification runs in **throwaway Compose projects** (`-p c226t2` for Task 2, `-p c226final` for Task 4) built from `git archive` exports, with **freshly generated fake values only**. The developer's real `.env` files, the `clensy-platform` Compose project and every existing image are never read for values, started, stopped or changed.
+
+**Tech Stack:** Docker 27.1.1 (BuildKit), Docker Compose v2.29.1, Node 20 / pnpm 10.30.3 in the images, NestJS API.
+
+**Spec:** `docs/superpowers/specs/2026-12-09-api-runtime-secret-configuration-design.md`
+
+**Pre-validation:** none claimed. No command below has been run against this plan's edits. (Facts in this plan come from the spec's §1.1 and the M3 probes.)
+
+## Global Constraints
+
+Copied from the Accepted spec. Every task implicitly includes them.
+
+- Exclude files named exactly `.env`, at any depth. Do **not** exclude `.env.example`, `.env.local`, `.env.development` or any other `.env.*` (§3, §10 Q1).
+- `env_file` is required (Compose default; no `required: false`) and names `apps/api/.env` (§4.2, §10 Q2).
+- The `api` service's `environment:` block is unchanged; `migrate` and `web` get no `env_file` (§4.2, invariant 5).
+- No application code change; no fallback `JWT_SECRET`; no change to `Dockerfile`, `Dockerfile.web`, ports, restart policy or `NODE_ENV` defaults (non-goals 1, 6; invariant 4).
+- No secret value in any file, commit, evidence or output that is recorded. Values are compared by hash or presence only (invariant 7). Verification uses fake values generated for this slice, never the developer's real `.env` files. **One exception:** Task 4 Step 12 reads the main checkout's `apps/api/.env` by shape only (spec §7.11), recording no value.
+- No destructive removal (`down -v`, `rm` of a container, volume or image) without the separate named owner approval in the Closeout inventory.
+- Never touch the `clensy-platform` Compose project, the root or `apps/api/.env` of the main checkout, or any existing image (including `97833f0c7104`, `b8d74fa2cbc7`) (non-goals 2–5).
+- No `docker-compose.yml` comment may match the e2e seeder guard (`apps/api/test/e2e-static-guards.e2e-spec.ts:510-570`): no `db:seed`, `seed.ts`, `seed.js`, `dev-owner`, `/seed"`.
+- No push, PR or deployment without the owner's separate request.
+
+## Review Focus
+
+1. **The build context, not just the image.** A check that only looks in the final image would pass even if `.env` reached an intermediate layer. Task 1 inspects what the builder receives; Task 4 Step 5 inspects every layer (spec §7.1, §7.3).
+2. **`environment:` vs `env_file` precedence.** If an `environment:` entry were dropped, a value from `apps/api/.env` (for example `DB_HOST=localhost`) would silently win. The fake `apps/api/.env` deliberately sets wrong values for every overridden key; Task 4 Step 8 checks the container sees the Compose values (spec §7.6).
+3. **A secret printed by tooling.** Compose interpolation warnings and API logs are grepped for the fake secret in Task 4 Step 7 (invariant 10).
+4. **`.env.*` variants.** `apps/web/.env.local` must still reach the context (owner decision Q1). Task 1's probe plants one and expects it.
+5. **The developer's stack.** Port 3000 is fixed; if the main `api` container is running, the throwaway project cannot start. Task 2 Step 1 and Task 4 Step 1 check first and stop rather than touching the main stack.
+
+## Shared definitions (used by Tasks 1, 2 and 4)
+
+- `$EV` = `.superpowers/sdd/2026-12-09-api-runtime-secret-configuration-plan/evidence` inside the worktree (gitignored by `.superpowers/`). Every recorded output goes here.
+- `$V` = a new empty directory under the M6 session's scratchpad, for example `<scratchpad>/226-verify`. Never under `/tmp` directly, never inside the repository.
+- **Export of commit `<sha>`** into `<dir>`: `mkdir -p <dir> && git archive <sha> | tar -x -C <dir>`. An export contains only tracked files.
+- **Context probe** (`$V/probe/Dockerfile`, no `Dockerfile.dockerignore` beside it):
+
+  ```dockerfile
+  FROM busybox:latest
+  COPY . /ctx
+  RUN find /ctx -name '.env*' | sort
+  ```
+
+  Run: `docker build --no-cache --progress=plain --output type=cacheonly -f $V/probe/Dockerfile <context-dir> 2>&1 | grep -o '/ctx/[^ ]*' | sort -u`. It lists the `.env*` files the builder received; `--output type=cacheonly` creates no image. Compare the list **as a set**. `busybox:latest` (`08ef35a1c3f0`) is already present locally.
+- **Planted files** for a context probe (contents `PLANTED=1`, no secret): `<dir>/.env`, `<dir>/apps/api/.env`, `<dir>/apps/web/.env`, `<dir>/packages/ui/.env`, `<dir>/apps/web/.env.local`.
+- **Fake configuration** for a throwaway project directory `<run>`, generated fresh (supported syntax, spec §3):
+  - `<run>/.env` (root, Compose interpolation): `DB_USERNAME=c226`, `DB_PASSWORD=<openssl rand -hex 16>`, `DB_NAME=c226`, `DB_PORT=55426`. No `JWT_SECRET`, no `NODE_ENV`, `APP_DEBUG` or `WEB_ORIGIN`.
+  - `<run>/apps/api/.env`: `JWT_SECRET=<openssl rand -base64 32>`, `JWT_EXPIRES_IN=2h`, `ADMIN_SEED_EMAIL=owner@c226.test`, `ADMIN_SEED_PASSWORD=<openssl rand -hex 16>`, and deliberately wrong values for every key Compose overrides: `DB_HOST=localhost`, `DB_PORT=5999`, `DB_USERNAME=wrong`, `DB_PASSWORD=wrong`, `DB_NAME=wrong`, `NODE_ENV=production`, `APP_DEBUG=true`, `WEB_ORIGIN=http://override.invalid`.
+  - These are throwaway values for a throwaway database. Still, record only hashes and presence (invariant 7).
+- **Compose command**, always run from the project directory `<run>`, with no `-f`, and a clean environment for the keys Compose interpolates:
+  `env -u NODE_ENV -u APP_DEBUG -u WEB_ORIGIN -u DB_NAME -u DB_PORT -u DB_USERNAME -u DB_PASSWORD -u JWT_SECRET -u JWT_EXPIRES_IN -u ADMIN_SEED_EMAIL -u ADMIN_SEED_PASSWORD docker compose -p <project> <args>` — written below as `dc2 <args>` (project `c226t2`, directory `$V/t2`) and `dcf <args>` (project `c226final`, directory `$V/final`).
+
+---
+
+### Task 0: Prepare the worktree and commit the plan (type: code — environment setup)
+
+- [ ] **Step 1:** In the worktree, `pnpm install --frozen-lockfile`. Expected: exit 0; `git status --short` shows nothing tracked changed.
+- [ ] **Step 2: Baseline.** `pnpm --filter api build:graphiql` (generates the gitignored `apps/api/public/graphiql/` that the e2e suite serves, as CI does). Then `pnpm --filter api exec eslint "{src,test}/**/*.ts"` (no `--fix`) and `pnpm --filter api test`. Expected: all pass. Record the counts in `$EV/t0-baseline.txt`.
+- [ ] **Step 3:** Commit the Accepted plan: `git add docs/superpowers/plans/2026-12-09-api-runtime-secret-configuration-plan.md && git commit -m "docs(226): accept the API runtime secret configuration plan (M5)"`. No trailer.
+
+### Task 1: Keep every `.env` file out of the build context (type: code; failing-first by context probe)
+
+Implements spec §4.1, invariant 1, §7.1.
+
+**Files:** Modify `.dockerignore` (the line `.env`).
+
+- [ ] **Step 1: Failing-first.** Export `HEAD` (Task 0's commit) into `$V/ctx-before`, add the planted files, run the context probe on it. Save to `$EV/t1-probe-before.txt`. Expected (the defect): the list includes `/ctx/apps/api/.env`, `/ctx/apps/web/.env` and `/ctx/packages/ui/.env`, and does **not** include `/ctx/.env`.
+- [ ] **Step 2:** In `.dockerignore`, replace the line `.env` with `**/.env`. Change nothing else.
+- [ ] **Step 3:** Commit: `git commit -am "fix(docker): keep every .env file out of the build context (#226)"`.
+- [ ] **Step 4: Passing.** Export the new `HEAD` into `$V/ctx-after`, plant the same files, run the probe, save to `$EV/t1-probe-after.txt`. Expected exactly: `/ctx/.env.example`, `/ctx/apps/web/.env.example`, `/ctx/apps/web/.env.local`. No path ending in `/.env`.
+
+### Task 2: Pass `apps/api/.env` to the `api` container at runtime (type: code; failing-first by container start)
+
+Implements spec §4.2, §4.3, invariants 3 and 5.
+
+**Files:** Modify `docker-compose.yml` (the `api` service only).
+
+- [ ] **Step 1: Prerequisite.** `ss -ltn '( sport = :3000 or sport = :55426 )'` shows no listener. If either port is in use, **stop** and report; do not stop any other container.
+- [ ] **Step 2: Failing-first.** Export `HEAD` (Task 1's commit) into `$V/t2`. Write the fake configuration there (shared definitions). Run `dc2 up -d --build api > $V/t2-up.out 2>&1`. After 30 s, `dc2 logs api > $V/t2-logs-before.out 2>&1`; it contains `JWT_SECRET must be set`, and `dc2 ps -a api` shows the container restarting or exited. Save the lines matching `JWT_SECRET must be set` and the `ps` line to `$EV/t2-before.txt`. This reproduces #226: the clean image carries no `.env`, and Compose does not pass the file. Then `dc2 stop api`.
+- [ ] **Step 3:** In `docker-compose.yml`, in the `api` service, directly before `environment:`, add:
+
+  ```yaml
+      # Runtime configuration (#226): JWT_SECRET, JWT_EXPIRES_IN and the rest of
+      # apps/api/.env reach the container here, never through the image
+      # (.dockerignore excludes every .env). The environment: entries below
+      # take precedence over this file. Required: `docker compose up` refuses
+      # to start when it is missing.
+      env_file:
+        - apps/api/.env
+  ```
+
+  Change nothing else in the file.
+- [ ] **Step 4:** Commit: `git commit -am "fix(compose): pass apps/api/.env to the api container at runtime (#226)"`.
+- [ ] **Step 5: Passing.** Copy the committed `docker-compose.yml` over `$V/t2/docker-compose.yml` (no rebuild is needed for this check). `dc2 up -d api > $V/t2-up2.out 2>&1`. Expected: within 60 s, `curl -s http://localhost:3000/graphql -H 'content-type: application/json' -d '{"query":"{ __typename }"}'` prints `{"data":{"__typename":"Query"}}`. Save the result to `$EV/t2-after.txt`. Then `dc2 logs api > $V/t2-logs-after.out 2>&1`. `grep -cF` of the fake `JWT_SECRET` over `$V/t2-up.out`, `$V/t2-logs-before.out`, `$V/t2-up2.out` and `$V/t2-logs-after.out` is `0` for each; record only the counts, never the files (invariant 7). Then `dc2 stop` (stopped containers hold no ports; nothing is removed).
+
+### Task 3: Update the setup documentation (type: docs/process; verification by review against spec §2 item 3)
+
+Implements spec §2 item 3, invariants 8 and 9, §7.10. TDD does not apply; Task 4 Step 13 checks the text against the verified behaviour.
+
+**Files:** Modify `README.md`, `docs/getting-started/local-development.md`, `apps/api/README.md`.
+
+- [ ] **Step 1: `README.md`.**
+  - Run locally step 1–2: `.env` files are runtime configuration and never enter an image; `apps/api/.env` reaches the `api` container through Compose `env_file`. State the supported syntax in one sentence: one `KEY=value` per line, values unquoted without `$`, `#`, spaces or quotes, or single-quoted; Compose expands `$`. Keep `openssl rand -base64 32` as the generator.
+  - Troubleshooting (`:86`): the `JWT_SECRET must be set` fix becomes "set `JWT_SECRET` in `apps/api/.env`, then `docker compose up -d api`" (no `--build`). Add a row: `env file …/apps/api/.env not found` → create it (step 1).
+  - Line `:59` ("After code changes, run … --build") stays: it is about code, not `.env`.
+- [ ] **Step 2: `docs/getting-started/local-development.md`.**
+  - Environment files table (`:20`): `apps/api/.env` is also read by the `api` container, through Compose `env_file`.
+  - Replace the paragraph at `:22` ("How `apps/api/.env` reaches the container"): no `.env` file is copied into any image (`.dockerignore` excludes `.env` at every depth); Compose loads `apps/api/.env` into the `api` container when it is created; the `environment:` entries (`DB_HOST`, `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD`, `DB_NAME`, `APP_DEBUG`, `WEB_ORIGIN`, `NODE_ENV`) win over the file; after editing the file, recreate the container with `docker compose up -d api`, no rebuild; while the file is missing, `docker compose up`, `create`, `run`, `config` and `build <service>` refuse; `docker compose build` with no service names, `ps`, `logs` and `down` still work (without `-f`). List the variables the container requires: `JWT_SECRET` (required), `JWT_EXPIRES_IN` (default `8h`). State the supported syntax and that Compose expands `$` (invariant 9).
+  - `:26` (apps/web): the web image no longer takes values from `apps/web/.env`; `NEXT_PUBLIC_API_URL` defaults to `http://localhost:3000/graphql` unless a `.env.*` file such as `apps/web/.env.local` sets it (spec §6).
+  - `:105`: keep `docker compose config | grep DB_NAME` (filtered); add that it needs `apps/api/.env` to exist, and that unfiltered `docker compose config` output includes `JWT_SECRET`, so do not share it (invariant 8).
+  - Troubleshooting (`:184`): cause becomes "`JWT_SECRET` missing or empty in `apps/api/.env`"; fix becomes `docker compose up -d api` (no `--build`). Add the `env file … not found` row.
+- [ ] **Step 3: `apps/api/README.md:31`.** Add one sentence: in the Compose stack, the same values reach the container as environment variables through `env_file`, not as a file in the image.
+- [ ] **Step 4:** Over the whole repository except `docs/superpowers/`, `docs/workflows/` and `node_modules`: `git grep -n -e 'copied into the API image' -e 'after changing .apps/api/.env' -e 'when the image was built' -- ':!docs/superpowers' ':!docs/workflows'` prints nothing, and `git grep -nE 'JWT_SECRET=[^<[:space:]]' -- '*.md' ':!docs/superpowers' ':!docs/workflows'` prints nothing (no value). Any other stale site found is fixed in this step (spec §2 item 3, "plus any other").
+- [ ] **Step 5:** Commit: `git commit -am "docs(226): document runtime configuration for the api container"`.
+
+### Task 4: Whole-change verification from a clean export (type: code; no edits expected)
+
+Implements spec §7.1–7.11. Every step saves its output to `$EV/t4-<step>.txt`. If a step fails, stop, record it, and do not edit to make it pass without returning to the owner (a failure here may need M4/M5 or M2/M3).
+
+- [ ] **Step 1: Prerequisite.** `dc2 stop` (idempotent; frees any port Task 2's project held). Then `ss -ltn '( sport = :3000 or sport = :55426 )'` shows no listener. If either port is in use, **stop** and report; do not stop any other container.
+- [ ] **Step 2: Clean export (§7.2).** Export the final `HEAD` into a new `$V/final`. `git -C <worktree> status --porcelain` is empty; record `HEAD`. `$V/final` now holds tracked files only.
+- [ ] **Step 3: Build context (§7.1).** Repeat Task 1 Step 4 on a separate export of the final `HEAD`. Same expected set.
+- [ ] **Step 4: Clean builds (§7.2).** In `$V/final`, before any untracked file exists: `env -u NODE_ENV -u APP_DEBUG -u WEB_ORIGIN -u JWT_SECRET -u JWT_EXPIRES_IN -u ADMIN_SEED_EMAIL -u ADMIN_SEED_PASSWORD DB_PORT=55426 DB_USERNAME=c226 DB_NAME=c226 DB_PASSWORD=unused docker compose -p c226final build > $V/build.out 2>&1` (written out in full, not through `dcf`; bare `build`, no service names: it works without `apps/api/.env`). Expected: exit 0; images `c226final-api`, `c226final-web`, `c226final-migrate`.
+- [ ] **Step 5: Image contents (§7.3).** For each of `c226final-api` and `c226final-web`:
+  - `docker run --rm --entrypoint sh <image> -c "find / -xdev -name .env 2>/dev/null"` prints nothing.
+  - `docker save <image> -o $V/<name>.tar`, extract it, read `manifest.json`, and for each archive in its `Layers` list `tar -tf <layer> | grep -E '(^|/)\.env$'` prints nothing. Record the layer count.
+  - `docker history --no-trunc --format '{{.CreatedBy}}' <image> | grep -c JWT_SECRET` is `0`; `docker image inspect -f '{{json .Config.Env}}' <image> | grep -c JWT_SECRET` is `0`.
+  - Delete the `.tar` and extracted files after recording.
+- [ ] **Step 6: Start with runtime configuration (§7.4).** Now write the fake configuration into `$V/final` (new values). `dcf up -d api 2> $V/up.err`. `dcf ps -a migrate` shows `Exited (0)`. The `{ __typename }` check prints `{"data":{"__typename":"Query"}}`.
+- [ ] **Step 7: Secret reaches the container, never printed (§7.5, invariant 10).** Let `S` be the fake `JWT_SECRET`.
+  - `dcf exec -T api sh -c 'printf %s "$JWT_SECRET" | sha256sum'` equals `printf %s "$S" | sha256sum`. Record both hashes (the value is not recorded).
+  - Each of `$V/up.err`, `dcf ps -a` and `dcf logs api` gives `grep -cF -- <x>` = `0` for `x` = `S`, its first 12, last 12 and middle 12 characters.
+  - `$V/build.out` predates the secret (Step 4), so it is not grepped; `build` output is covered by Task 2's `up --build`, which ran with a fake secret in the file: `grep -cF` of that secret over Task 2's saved output is `0` (record it in Task 2 Step 5).
+  - Compare inside the container only; do not use `docker compose config` output for this (M3 round 2 note 2).
+- [ ] **Step 8: Overrides kept (§7.6).** `dcf exec -T api printenv DB_HOST DB_PORT DB_USERNAME DB_NAME NODE_ENV APP_DEBUG WEB_ORIGIN` prints `postgres`, `5432`, `c226`, `c226`, `development`, an empty line, `http://localhost:3001` — not the wrong values from `apps/api/.env`. (Non-secret; may be recorded.) `DB_PASSWORD` is compared by hash with the root `.env` value.
+- [ ] **Step 9: `JWT_EXPIRES_IN` honoured (§7.8).** Seed the fake owner inside the container: `dcf exec -T api pnpm db:seed`. Expected: exit 0, and the output does not contain `Skipping dev Owner seed`. Then log in:
+
+  `curl -s -D $V/login.h -o $V/login.b http://localhost:3000/graphql -H 'content-type: application/json' -d '{"query":"mutation($i: LoginInput!){ login(loginInput: $i){ success } }","variables":{"i":{"email":"owner@c226.test","password":"<fake ADMIN_SEED_PASSWORD>"}}}'`
+
+  Expected: the body has `"success":true`; the `clensy_admin_session` `Set-Cookie` header has `Max-Age=7200`; the cookie's JWT payload (decoded with `node -e`) has `exp - iat = 7200`. Record only `success`, `Max-Age` and `exp - iat`, never the token. Delete `$V/login.h` and `$V/login.b`.
+- [ ] **Step 10: Missing secret and missing file (§7.7, §4.3).**
+  - Remove the `JWT_SECRET` line from `$V/final/apps/api/.env`; `dcf up -d --force-recreate api`; after 30 s, `dcf logs api | grep -c 'JWT_SECRET must be set'` ≥ 1 and the container is restarting or exited. `dcf stop api`.
+  - Move `$V/final/apps/api/.env` aside. `dcf up -d api` exits `14` and stderr contains `env file` and `apps/api/.env not found`; `dcf config -q` exits `14`; `dcf build api` exits non-zero naming the file; bare `dcf build` (cached), `dcf ps -a` and `dcf logs api` exit `0`. Move the file back. Record these exit codes for erratum E1.
+- [ ] **Step 11: Existing checks (§7.9, invariant 6).** In the worktree: `pnpm --filter api exec eslint "{src,test}/**/*.ts"` and `pnpm --filter api test` pass. Run the API e2e suite against the **throwaway** Postgres, so no shared database is touched:
+
+  `env -u NODE_ENV -u APP_DEBUG -u JWT_SECRET -u JWT_EXPIRES_IN -u ADMIN_SEED_EMAIL -u ADMIN_SEED_PASSWORD DB_HOST=localhost DB_PORT=55426 DB_USERNAME=c226 DB_PASSWORD=<fake> DB_NAME=c226_test pnpm --filter api test:e2e`
+
+  Expected: pass, including `e2e-static-guards.e2e-spec.ts` and the GraphiQL checks (Task 0 built them). Record counts. The worktree has no `apps/api/.env`; e2e takes these values from the launch environment. Also record `git diff --stat 211eba1..HEAD`: it lists no file under `apps/api/src`, `apps/api/test`, `apps/web` or `packages/` (invariant 6: host-run seeds and migrations read configuration unchanged).
+- [ ] **Step 12: Supported syntax (§7.11).** By shape only (Global Constraints exception), the developer's `apps/api/.env` in the main checkout: every non-blank, non-comment line is `KEY=value` with the value unquoted and free of `$`, `#`, whitespace and quotes, or single-quoted. Record per-key `plain`/`single-quoted`/`OUTSIDE`, never values. `openssl rand -base64 32` output matches `^[A-Za-z0-9+/=]+$` (run 20 times, record the count of matches).
+- [ ] **Step 13: Documentation (§7.10).** Each site in spec §2 item 3 states what Steps 4–10 showed. Record a site-by-site table in the M6 record.
+- [ ] **Step 14: Stop, then teardown only if approved.** `dcf stop`. The owner's separate named teardown approval is recorded (header, 2026-12-09): run `dc2 down -v` and `dcf down -v` (no `--rmi`) and record that zero containers, networks and volumes remain for `c226t2` and `c226final`. Otherwise leave them stopped and list them in the M6 record; a later approved teardown runs as `docker compose -p <project> down -v` from any directory (no compose file needed; M5 round 2 probe). Remove `$V` (fake values and exports only). Record `docker image ls 'c226*'`.
+- [ ] **Step 15:** Commit the M6 record into this plan's "Gate outcomes" section (`docs(226): record M6`).
+
+**Deferred to the PR stage (spec §7.9, CI part):** "CI's required checks pass on the PR" is satisfied when the owner requests a PR, by `CLAUDE.md` "Merge preflight" step 5 (Lint, Test, API e2e and Release gate pass on the current head). No PR is opened under this plan without that request.
+
+## Traceability
+
+| Spec | Task |
+| --- | --- |
+| §4.1, invariant 1 | Task 1; Task 4 Steps 3, 5 |
+| §4.2, invariant 5 | Task 2; Task 4 Step 8 |
+| §4.3 | Task 2 Step 2; Task 4 Steps 6, 9, 10 |
+| §4.4, §3 supported syntax, invariant 9 | Task 3; Task 4 Step 12 |
+| Invariants 2, 3, 4 | Task 4 Step 5 (no `ENV`/history entry); Task 2 Step 2 (image does not start without runtime secret); Global Constraints (no fallback) |
+| Invariant 6 | Task 4 Step 11 (host-run e2e, unit, lint; `git diff --stat` shows no `apps/api/src` or `apps/api/test` change) |
+| Invariants 7, 8, 10 | Shared definitions; Task 3 Steps 2, 4; Task 4 Step 7 |
+| §2 item 3, §7.10 | Task 3; Task 4 Step 13 |
+| §7.1–7.11 | Task 4 Steps 3–13; §7.9 CI part deferred to the PR stage (Task 4, deferral) |
+
+## Risks (execution only)
+
+- **Port 3000 or 55426 in use.** Stop and report (Task 2 Step 1); never stop the developer's containers.
+- **Seeding inside the container fails** (for example `ts-node` missing in the image). Fallback, recorded as such: run `pnpm --filter api db:seed` on the host from the worktree with the launch environment `DB_HOST=localhost DB_PORT=55426 DB_USERNAME=c226 DB_PASSWORD=<fake> DB_NAME=c226 ADMIN_SEED_EMAIL=… ADMIN_SEED_PASSWORD=…` (needs Task 0's `pnpm install`).
+- **Build time.** Two image builds (Task 2, Task 4) plus cache-only probe builds; layer caching applies.
+- **Scratchpad cleared mid-run.** `dc2 stop` then fails for lack of `$V/t2`; use `docker compose -p c226t2 stop` from any directory. Restart Task 4 from Step 1 (with a new project name if `c226final`'s volume holds a different fake password); `$EV` (in the worktree) keeps what was recorded.
+
+## Closeout inventory
+
+| Resource | Created by this slice | Fate after merge | Authorization | Evidence archive |
+| --- | --- | --- | --- | --- |
+| Branch `fix/226-jwt-secret-runtime-config` (local) | Yes | Remove | Automatic, after its worktree is removed (`git branch -d`) | — |
+| Branch `fix/226-jwt-secret-runtime-config` (remote, if pushed) | Yes | Remove | Explicit owner approval at closeout, naming the branch and its tip | — |
+| Worktree `.worktrees/226-jwt-secret-runtime-config` | Yes | Remove | Automatic once clean and the evidence is archived | `/home/rex/Project/ContextForge/repositories/clensy-platform/evidence/226/` |
+| `.worktrees/226-jwt-secret-runtime-config/node_modules` and other build output | Yes | Remove with the worktree | Regenerable | — |
+| `$EV` (`.superpowers/sdd/2026-12-09-api-runtime-secret-configuration-plan/evidence/`) | Yes | Archive | Automatic (local copy, `sha256sum` manifest) | `/home/rex/Project/ContextForge/repositories/clensy-platform/evidence/226/` |
+| Compose projects `c226t2` and `c226final`: their containers, networks `c226t2_default` and `c226final_default`, volumes `c226t2_clensy_postgres_data` and `c226final_clensy_postgres_data` (fake data; databases `c226` in both, and `c226_test` in `c226final`) | Yes | Remove with `down -v` at the end of M6 (Task 4 Step 14), **only under a separate explicit owner approval naming these projects, networks, volumes and databases**. Accepting this plan does not authorize it. Without that approval: keep, stopped, for a separate task. | Separate named owner approval | — |
+| Images `c226t2-api`, `c226t2-migrate`, `c226final-api`, `c226final-web`, `c226final-migrate`; BuildKit build cache | Yes | Keep | Docker images are never removed in a slice closeout (`CLAUDE.md`); a separate task | — |
+| Scratch directory `$V` | Yes | Removed in Task 4 Step 14 | Automatic (holds only fake values and exports) | — |
+
+Context probes use `--output type=cacheonly` and create no image.
+
+No shared database, no `clensy-platform` container, image or volume is created, changed or removed. The local `clensy-platform` stack still points at the broken `clensy-platform-api:latest`; rebuilding it after the merge is the owner's separate action (#226 comment, 2026-12-08).
+
+## Gate outcomes
+
+*(M6–M10 records are appended here.)*
