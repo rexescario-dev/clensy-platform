@@ -2,7 +2,8 @@
 
 | Field | Value |
 | --- | --- |
-| Status | **Draft** (revision 1), 2026-12-09. Ready for Design Review (M3). |
+| Status | **Draft** (revision 1), 2026-12-09. Returned for Revision at M3 round 1; back to M2. |
+| M3 history | **Round 1** (fresh independent reviewer, 2026-12-09, reviewed revision 1 at `c472747`): **Returned for Revision**. Blocking B1 (goals, rationale accuracy, "M4 would not need to invent semantics"): the thesis (§1), goal 1 (§1.2), §4 item 3, invariant 1 (§5) and the documentation wording for goal 3 (§2) treat a `127.0.0.1` binding as full protection from other machines. Docker's port-publishing documentation says that before Engine 28.0.0, hosts on the same network segment can still reach ports published to localhost. The owner's machine runs Engine 27.1.1 with IP forwarding on, so "reachable from this machine only" would be false there, and the §7.4 self-connect probe could not detect it. Required: bound the claim to non-loopback host addresses, record the Engine < 28 residual risk, say what the docs state, and defer an Engine upgrade to the owner (§9); keeping the hard-coded `127.0.0.1` is unaffected. Non-blocking notes N1–N12 are listed in the review record; N1, N2, N3, N5 (wording) and N8 are recommended for M2, N5 (method), N6, N7 and N9 are M4 hints, and N4 and N10–N12 need no change. The owner's §10 Q1 decision, option (a), is recorded by the reviewer as N1 and is not yet applied to the text. |
 | Date | 2026-12-09 |
 | Document kind | Architecture RFC (small). It defines which network addresses the local stack's Postgres port is published on. |
 | Tracking issue | [#263](https://github.com/rexescario-dev/clensy-platform/issues/263) "fix(compose): publish the Postgres port on localhost only". Found during the #226 post-closeout security follow-ups (2026-12-09). |
