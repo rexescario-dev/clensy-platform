@@ -28,7 +28,7 @@ The usual way to run the API is the Docker Compose stack in the [root README](..
 
 ## Configuration
 
-Nest's `ConfigModule` reads `apps/api/.env` (the working directory), and the TypeORM CLI reads the same file through `dotenv`. Variables set by the environment, such as the ones `docker-compose.yml` passes in, take precedence. In the Compose stack the same values reach the `api` container as environment variables, through `env_file`, not as a file in the image. The variable names and their meaning are documented in [`.env.example`](../../.env.example); `JWT_SECRET` is required outside tests.
+Nest's `ConfigModule` reads `apps/api/.env` (the working directory), and the TypeORM CLI reads the same file through `dotenv`. Variables set by the environment, such as the ones `docker-compose.yml` passes in, take precedence. In the Compose stack the same values reach the `api` container as environment variables, through `env_file`, not as a file in the image. The variable names and their meaning are documented in [`.env.example`](../../.env.example); `JWT_SECRET` is required under every `NODE_ENV`, tests included; test runs get a generated one from the Jest global setup.
 
 ## Source layout
 

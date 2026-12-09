@@ -24,6 +24,7 @@ Specifications and implementation plans, produced by the project's [engineering 
 | [E2E database isolation & development owner seeder](specs/2026-11-06-e2e-database-isolation-dev-owner-design.md): the `clensy_test` e2e database, the e2e `DataSource` guard, `pnpm db:seed:dev-owner` | Accepted, with revisions 5–5c |
 | [GraphQL error stack traces](specs/2026-11-26-graphql-error-stacktrace-design.md): `extensions.stacktrace` only with `APP_DEBUG=true`, never in production | Accepted |
 | [Postgres localhost binding](specs/2026-12-09-postgres-localhost-binding-design.md): the Compose Postgres port is published on `127.0.0.1` only; the Docker Engine 28.0 condition for other machines (#263) | Accepted |
+| [JWT secret without a test fallback](specs/2026-12-09-jwt-secret-no-test-fallback-design.md): `JWT_SECRET` required under every `NODE_ENV`; Jest generates one per run (#262) | Accepted |
 
 ### Business modules
 

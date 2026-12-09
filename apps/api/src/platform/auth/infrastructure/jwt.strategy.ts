@@ -8,11 +8,6 @@ import type { AdminIdentityLookupPort } from '../application/admin-identity-look
 import { SESSION_COOKIE_NAME } from '../auth.constants';
 import { AuthenticatedPrincipal } from '../domain/authenticated-principal';
 
-// A stand-in used only when `JWT_SECRET` is unset AND we're inside a test
-// environment — mirrors `TokenService`'s fail-fast check (see there for
-// rationale); never reachable outside tests.
-const TEST_ONLY_FALLBACK_SECRET = 'test-only-placeholder-secret';
-
 interface JwtPayload {
   sub: string;
 }
@@ -43,7 +38,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     private readonly adminIdentityLookup: AdminIdentityLookupPort,
   ) {
     const secret = configService.get<string>('JWT_SECRET');
-    if (!secret && process.env.NODE_ENV !== 'test') {
+    // Same unconditional fail-fast rule as `TokenService` (see there): no
+    // fallback secret, under any NODE_ENV (#262).
+    if (!secret) {
       throw new Error(
         'JWT_SECRET must be set — platform/auth JwtStrategy refuses to start without it.',
       );
@@ -51,7 +48,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     super({
       ignoreExpiration: false,
       jwtFromRequest: cookieExtractor,
-      secretOrKey: secret ?? TEST_ONLY_FALLBACK_SECRET,
+      secretOrKey: secret,
     });
   }
 
