@@ -55,7 +55,7 @@ jobs:
   release-gate:
     # #92 two-tenant isolation release gate against a fresh, migrated
     # database. Credentials are throwaway values for this job's own service
-    # container; no secret is needed (tests use the built-in JWT fallback).
+    # container; no secret is needed (the Jest global setup generates one per run).
     name: Release gate
     runs-on: ubuntu-latest
     env:
