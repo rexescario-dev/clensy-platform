@@ -483,7 +483,7 @@ Plan Task 4 repeated on the final code head, with project `c226m9` (directory: a
 
 - **Verdict:** **Approved for merge**. No blocking findings.
 - **Subject:** `211eba1..b4ec829`, with focus on `7c0abea..b4ec829` (`024bc12`, `ccb69c3`, `b4ec829`).
-- **Review basis: an independent review.** A fresh agent context on the most capable model did the review. It had not implemented any of the change or seen the earlier reviews, and it worked read-only. It was given the Accepted spec, the plan with all its records, the branch diff and both evidence sets, and was told to check the files rather than the records' claims. Requested by the owner (2026-12-09).
+- **Review basis: an independent review.** A fresh agent context on the most capable model did the review. It had not implemented any of the change, and it had not seen the earlier reviewers' reports; it saw only the gate records in this plan. It worked read-only. It was given the Accepted spec, the plan with all its records, the branch diff and both evidence sets, and was told to check the files rather than the records' claims. Requested by the owner (2026-12-09).
 - **Verified by the reviewer:**
   - **Compose change.** Comment-only: the diff without comment lines is empty, and the reviewer's own `config` render of `7c0abea` and `b4ec829` was identical apart from paths. Every new comment is true, and none matches a seeder-guard pattern.
   - **Docs.** README and `local-development.md` agree with each other and with F10 and F12.
@@ -495,7 +495,7 @@ Plan Task 4 repeated on the final code head, with project `c226m9` (directory: a
   - NB-2: the M9 record's "Updated artifacts" named records that did not yet exist. **Resolved:** corrected in place, with a note.
   - NB-3: README step 1's "no `.env` file" could be read as covering `.env.*`. **Resolved:** `d8c59f7` says "no file named `.env`, at any depth … variants such as `.env.local` are not excluded". The compose comments were kept, as the reviewer allowed.
 - **Outside #226 (pre-existing, not a finding):** the test-only fallback secret is used whenever `NODE_ENV=test`, and the `api` container's `NODE_ENV` comes from the root `.env` (`docker-compose.yml`, `NODE_ENV: ${NODE_ENV:-development}`). A root `.env` with `NODE_ENV=test` would therefore start the container with the test placeholder secret. This predates the slice and is application code (`token.service.ts`, `jwt.strategy.ts`). It is reported to the owner as a candidate for a separate issue, not changed here.
-- **Head after resolution:** `d8c59f7` (docs) plus this record. The reviewer's focused confirmation of the three resolutions is recorded below.
+- **Head after resolution:** `d8c59f7` (docs) and `3f0ed58` (this record). The reviewer's focused confirmation follows in "M7 re-review: confirmation of the resolutions".
 
 ### M10 — Workflow validation: does not apply; owner-requested run Accepted (2026-12-09)
 
@@ -517,6 +517,15 @@ Checks:
 - Every stage M1–M10 has output + asset: yes (spec §2.1/§2.2; README stage map lists all ten)
 - No orphan assets: yes (14 files, each mapped above)
 - Each prompt names its stage and references the governing spec: yes (9/9)
+- Every gate reachable from the prior stage's success path (§2.10 item 2): yes. Each prompt's Preconditions name the
+  prior gate: M3 needs an M2 Draft, M4 an Accepted spec, M5 an M4 Draft, M6 an M5-Accepted plan, M7 the M6 change set,
+  M8 M7 Approved, M9 M7 Approved (or merged), M10 the process spec and M1–M9 assets
+- Stage responsibilities do not overlap (§2.10 item 3): yes. One question per stage (spec §2.1). The author/review pairs
+  (M2/M3, M4/M5, M6/M7) each say in their non-goals or preconditions not to do the other's work (for example
+  design-review.md: no re-authoring under M2 rules). M8 excludes docs (M9), and M9 excludes M10
+- Artifacts trace to Accepted predecessors (§2.10 item 4): yes. M4–M9 each require the Accepted spec (and the plan from
+  M6 on) to be cited: design-review 2, plan-review 14, implementation-execution 19, code-review 12, refactoring 6,
+  documentation-execution 5 mentions
 - M6 MUST NOT begin before M5 Accept: stated in spec and in implementation-execution.md:13-19
 - Cross-references: 74 relative links in docs/workflows, 0 broken
 - Providers: workflow.yaml issueTracker/sourceControl/pullRequests = github, used throughout this slice
@@ -604,3 +613,18 @@ Gate: Workflow validated
 #### Next Gate
 
 **PR and merge preflight** — only on the owner's request. CI's required checks (spec §7.9, CI part) are deferred to that stage.
+
+### M7 re-review: confirmation of the resolutions (2026-12-09)
+
+- **Subject:** `b4ec829..3f0ed58` (`d8c59f7` README, `3f0ed58` plan records). The same independent reviewer, read-only, made no Docker calls.
+- **Verdict:** **Approved for merge carries over to `3f0ed58`**.
+- **What it confirmed:**
+  - NB-1, NB-2 and NB-3 are resolved.
+  - The README change is docs-only and matches `f03-context-probe.txt`; no rebuild or re-test is needed.
+  - The plan diff removes exactly one line (the corrected M9 entry) and otherwise only appends.
+  - Only `README.md` and the plan changed, and no commit carries a trailer.
+  - The M10 record is honest: it says M10 does not apply under §2.12, and that this run was at the owner's request. The 14 files and 74 links (0 broken) were re-counted.
+- **New non-blocking findings, all records only, resolved in the commit that adds this section:**
+  - N-1: the re-review record overstated the reviewer's independence ("not seen the earlier reviews"). It now says the reviewer had not seen the earlier reviewers' reports, only the gate records in this plan.
+  - N-2: the re-review record pointed to this confirmation before it existed. It now points here.
+  - N-3: the M10 record lacked §2.10 items 2–4. A line was added for each, checked against the prompts' Preconditions, non-goals and citation requirements.
