@@ -363,7 +363,7 @@ Stage A (spec §7 items 1, 2, 9 and the "before" half of 3–4):
 2. Rendered ports: `postgres` `[{"mode":"ingress","host_ip":"127.0.0.1","target":5432,"published":"55463","protocol":"tcp"}]`; `api` and `web` equal to `main`.
 3. Owner-project config (jq-filtered): `pg` `host_ip` `127.0.0.1`, published `5432`; `api` and `web` as on `main`; `ctx` = `MAIN`.
 4. Apply dry-run: exit 0; `Recreate`/`Recreated` for exactly `clensy-platform-{postgres,migrate,api,web}-1`; no other container; no volume line. Rollback dry-run from `MAIN`: exit 0, no `Recreate`. Leak count `leaks: 0` on both (R2-1 applied: a missing file prints `leaks: ERROR`, tested). Container IDs, `StartedAt` and `RestartCount` equal the baseline.
-5. Before: `ss` shows `0.0.0.0:5432` and `[::]:5432`; self-connect `open` on `127.0.0.1`, `::1` and every non-loopback IPv4 interface (30). A connection from this machine to its own address does not show whether another machine can connect; this is a self-connect check only (spec §7 item 4).
+5. Before: `ss` shows `0.0.0.0:5432` and `[::]:5432`; self-connect `open` on `127.0.0.1`, `::1` and every non-loopback IPv4 interface (28). A connection from this machine to its own address does not show whether another machine can connect; this is a self-connect check only (spec §7 item 4).
 6. Documentation: all five goal-3 statements present (table in `t3-6.txt`); both "cannot reach" lines carry the Engine 28.0 condition; secret-pattern count in added lines of the three product files: `0`.
 7. Scope: exactly the five planned files.
 8. Fake-value render files removed.
