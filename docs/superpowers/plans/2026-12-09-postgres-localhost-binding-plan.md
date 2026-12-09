@@ -430,3 +430,33 @@ The reviewer verified independently:
 | O4: "same local network" rather than "layer-2 segment" | Nit | No change; matches spec goal 3 |
 
 Next: the owner's G1 decision; then, if requested, a PR and the merge preflight.
+
+### M6 addendum — Stage B (Task 4) under G1 (2026-12-09)
+
+**Approval G1**, given by the owner in the conversation on 2026-12-09: "G1 is explicitly authorized by the owner for immediate execution." It named:
+- the action: recreate all four containers with `up -d` from the branch's file, keeping `clensy-platform_clensy_postgres_data`;
+- the window: now;
+- the rollback: plain `docker compose up -d` from `MAIN`.
+
+Command, run 05:56 UTC: `docker compose --project-directory /home/rex/Project/clensy-platform -p clensy-platform -f <WT>/docker-compose.yml up -d`, using the branch's file at `9a4823f`. Exit 0. Evidence: `$EV/t4-*.txt`.
+
+| Step | Result |
+| --- | --- |
+| 1 Preconditions | Branch and file confirmed; `MAIN` at `f673b49`; both `.env` files readable (10 keys each, values not read); containers equal the baseline; volume attached; apply dry-run recreates exactly the four containers, with no volume lines |
+| 2 Counts before | `migrations` 30, `admin_user_entity` 3, `tenant_entity` 1, `pg_stat_user_tables` 21 |
+| 3 Apply | Four new IDs (`postgres` `c369022a106f`, `migrate` `b1b5b7ce2bb7`, `api` `9449de331c18`, `web` `d8a8b7b99284`). Postgres stopped about 05:56:3x and `api` started 05:56:48. `postgres` `healthy`; `migrate` `Exited (0)`, "No migrations are pending". Leak count 0 |
+| 3a Rollback dry-run | Exit 0; would recreate the four containers, with no volume lines; IDs unchanged afterwards |
+| 4 Binding | `docker port`: `127.0.0.1:5432` only; `ss`: `127.0.0.1:5432` only; self-connect `127.0.0.1` open, `::1` closed, all 28 non-loopback IPv4 interfaces closed |
+| 5 Health | `{ __typename }` → `{"data":{"__typename":"Query"}}`; web `/login` 200; `login` with `nobody@invalid.test` → "Invalid email or password" on attempt 1; `api` `RestartCount` 0 after 30 s. `api`'s `JWT_SECRET` and `DB_PASSWORD` equal the current `.env` files by SHA-256 comparison (no values printed) |
+| 6 Host access | `MAIN` HEAD `f673b49`; `DB_HOST=localhost`; `migration:show` exit 0, 30 `[X]`, 0 pending; leak count 0 |
+| 7 Data | Counts after equal counts before; the new `postgres` mounts `clensy-platform_clensy_postgres_data` (created 2026-08-14T08:46:01+08:00, unchanged); it is the only volume in the project |
+| 8 Failure path | Not used; no rollback |
+
+A connection from this machine to its own address does not show whether another machine can connect; this is a self-connect check only (spec §7 item 4). The owner's Docker Engine is 27.1.1: same-segment hosts may still reach this port (spec §1.3). This check does not test that, and the residual risk stays open.
+
+**Step 9: for the owner.**
+- The owner's stack now runs with the branch's binding.
+- Until the merge, a plain `docker compose up` from the main checkout, which still has `main`'s file, would recreate all four containers and publish Postgres on every interface again.
+- After the merge and a `git pull` in the main checkout, the two agree.
+
+M7 finding O1 (spec §7 items 3–7 unverified) is resolved by this addendum.
