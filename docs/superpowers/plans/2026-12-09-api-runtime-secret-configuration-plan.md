@@ -357,3 +357,122 @@ No shared database, no `clensy-platform` container, image or volume is created, 
 
 **M8 — Refactoring**
 
+
+### M8 — Complete (2026-12-09)
+
+```text
+Decision: Complete
+Subject: branch fix/226-jwt-secret-runtime-config; docker-compose.yml (api service comments only)
+Scope:
+- docker-compose.yml, the comments on the api service's APP_DEBUG, WEB_ORIGIN and NODE_ENV entries
+Accepted specification: docs/superpowers/specs/2026-12-09-api-runtime-secret-configuration-design.md (revision 3)
+Accepted implementation plan: this document (revision 4)
+M7 / authorization: Approved for merge (7c0abea); owner request 2026-12-09 to complete M8 and M9 and resolve every reviewer observation
+
+Maintainability goals:
+- N7-6: the pre-existing comment ".env is dockerignored — pass through so the container sees the host value" meant the
+  root .env and read ambiguously beside the new env_file entry. State which .env these entries come from, that
+  build-context exclusion and Compose substitution are separate, and that the entries override apps/api/.env.
+
+Changes:
+- 024bc12 refactor(compose): rewritten comments only (one comment block before APP_DEBUG; the WEB_ORIGIN comment no
+  longer says "regardless of .env", which env_file made untrue; "root .env" in the NODE_ENV comment). No key, value,
+  order or indentation changed. The comments match none of the e2e seeder-guard patterns (Global Constraints).
+
+Verification:
+Before and after (evidence m8-config-equivalence.txt): in one scratch project directory with identical fake values,
+docker compose -p c226m8 config renders HEAD's file (7c0abea) and the edited file byte-for-byte identically
+(sha256 5647fc34…82c6 both); a scratch mutation (WEB_ORIGIN default 3001→3009) changes the output (control).
+A first attempt used three directories and differed only by absolute paths; it was discarded and is noted in the file.
+After, on ccb69c3: the full final verification below, including e2e-static-guards (55/55 passed).
+
+Externally observable behavior changes: None
+
+Gate: Complete — proceed to M9.
+```
+
+No other refactoring is worthwhile: the slice's code is one `.dockerignore` line and one `env_file` entry.
+
+### M9 — Complete (2026-12-09)
+
+```text
+Decision: Complete
+Subject: #226, branch fix/226-jwt-secret-runtime-config
+Accepted specification: docs/superpowers/specs/2026-12-09-api-runtime-secret-configuration-design.md (revision 3)
+Accepted implementation plan: this document (revision 4)
+M7: Approved for merge (7c0abea)
+M8: Complete (024bc12)
+
+Documentation scope:
+- README.md (Run locally, step 1)
+- docs/getting-started/local-development.md ("How apps/api/.env reaches the container" bullets)
+- this plan's Gate outcomes (records only)
+
+Updated artifacts:
+- README.md ← N7-1 (M7 record); verified by F10
+- docs/getting-started/local-development.md ← N7-1 and N7-5 (M7 record); verified by F10 and F12
+- this plan ← M8, M9, final verification, M7 re-review and M10 records
+
+Editorial changes:
+- none beyond the content changes below
+
+Content updates (ccb69c3):
+- README step 1: Compose reads apps/api/.env when it creates the api container, not each time it starts;
+  docker compose restart keeps the old values; docker compose up -d api recreates it with the new ones (was:
+  "passes … when it starts it").
+- local-development.md, "After editing" bullet: restart, or stop then start, keeps the values the container was
+  created with.
+- local-development.md, "The file must exist" bullet: pull added; the commands that stop without the file
+  (up, create, run, pull, config, build <service>) and those that still work (bare build, ps, logs, down) are listed
+  as two separate groups.
+
+Verification:
+- Every changed claim checked against F10 and F12 below
+- Links: no link added or changed
+- Heading hierarchy: unchanged
+- Status consistency: spec Accepted (revision 3, unchanged; erratum E1 stays in this plan, owner decision); plan Accepted
+  (revision 4); gate records appended, earlier records unchanged
+- Terminology: "creates"/"recreate" used as in local-development.md and Compose; "env_file", "environment:" as in the spec
+- Duplicates / outdated refs: README.md and local-development.md now agree on create vs restart; the old "starts it"
+  wording is gone (grep: 0)
+
+Gate: Documentation complete. Code/behavior/contracts unchanged by this stage.
+```
+
+### Final verification on `ccb69c3` (M8/M9, 2026-12-09)
+
+Plan Task 4 repeated on the final code head, with project `c226m9` (directory: a new scratchpad export; fake values generated for this run; removed afterwards), plus the checks the M7 observations asked for. Evidence: batch `m8-m9/` beside the M6 evidence (`MANIFEST-m8-m9.sha256`), archived as described in the handoff.
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| Clean export, ports | `ccb69c3`; worktree clean; no listener on 3000 or 55426; export has no `.env` | `f01-f02-prereq-export.txt` |
+| Build context (§7.1); api and web share context `.` and the one `.dockerignore` | Planted `.env` at root, `apps/api`, `apps/web`, `packages/ui`: none received. Received: `.env.example`, `apps/web/.env.example`, `apps/web/.env.local`, `apps/api/.env.development` (variants unaffected, Q1) | `f03-context-probe.txt` |
+| Clean bare build (§7.2), no `.env` files present | exit 0; `c226m9-api` `333971c4b91d`, `-web` `b878757f69ae`, `-migrate` `22a6f5a0c0b8`; warnings are pnpm download-speed and "ignored build scripts" notices only | `f04-build.txt` |
+| Image contents (§7.3) | api and web: 0 `.env` in filesystem; 10 layers each, 0 `.env` entries; positive control 2 `.env.example` each; 0 `JWT_SECRET` in history and `Config.Env` | `f05-image-contents.txt` |
+| Start (§7.4) | `up -d api` 0; migrate Exited (0); `{"data":{"__typename":"Query"}}` | `f06-f08-runtime.txt` |
+| Secret reaches container (§7.5) | Container and file SHA-256 equal; full and 12-character fragments: 0 in `up` stdout/stderr, `ps`, `logs` | `f06-f08-runtime.txt` |
+| Overrides win (§7.6) | `postgres`, `5432`, `c226`, `c226`, `development`, empty, `http://localhost:3001` against wrong values in the file; `DB_PASSWORD` hash equals the root value, not the file's | `f06-f08-runtime.txt` |
+| `JWT_EXPIRES_IN` (§7.8) | Seed exit 0; login success; `Max-Age=7200`; JWT `exp - iat = 7200` | `f09-f10-login-restart.txt` |
+| Restart vs recreate (N7-1) | After editing the file (new secret, `3h`): `restart` and `stop`+`start` keep the container ID, `2h`, the old secret hash and `Max-Age=7200`; `up -d api` recreates it: new ID, `3h`, new secret hash, `Max-Age=10800`, `exp - iat = 10800` | `f09-f10-login-restart.txt` |
+| Missing and empty `JWT_SECRET` (§7.7); no fallback | Absent: `JWT_SECRET must be set` ×8, restarting, exit 1, GraphQL unreachable. Empty (`JWT_SECRET=`): same. Container `NODE_ENV=development`; the guards fall back only under `NODE_ENV=test`, and no file under `apps/api/src` changed | `f11-f12-failures.txt` |
+| Missing file (§4.3, E1, N7-4, N7-5) | `up -d api`, `create`, `run`, `pull`, `config -q`: 14; `build api`: 1, each naming `apps/api/.env not found`. Bare `build`, `ps -a`, `logs api`, `--dry-run down`: 0 | `f11-f12-failures.txt` |
+| eslint, unit (§7.9) | eslint exit 0, no output; unit 91 suites, 1426 tests passed | `f13a-eslint.log`, `f13b-unit.log` |
+| e2e (§7.9), throwaway `c226_test` on `c226m9` Postgres | Run 1: exit 0, 65/65 suites, 733/733 tests (complete log). Run 2 (`--verbose --json`): exit 0; per-suite list, all 65 `PASSED`, including `test/e2e-static-guards.e2e-spec.ts` 55/55 and `test/app.e2e-spec.ts` 8/8 (five GraphiQL tests) | `f13c-e2e-run1.log`, `f13d-e2e-run2-suites.txt`, `f13e-e2e-run2.log`, `f13f-e2e-run2.json` |
+| Syntax (§7.11) | Main checkout `apps/api/.env`: all 10 keys `plain` (shape only); `openssl rand -base64 32` 20/20 | `f14-f15-syntax-scope.txt` |
+| Scope | `211eba1..ccb69c3`: `.dockerignore`, `docker-compose.yml`, `README.md`, `apps/api/README.md`, `local-development.md`, spec, plan; nothing under `apps/api/src`, `apps/api/test`, `apps/web`, `packages/`; no `Co-Authored-By` or "Generated with" line | `f14-f15-syntax-scope.txt` |
+| Secret leak (N7-2) | See "Evidence remediation" | `f16-secret-scan.txt` |
+| State | `c226m9` stopped (not removed); `c226t2`/`c226final` 0/0/0; `clensy-platform` containers as before; scratch removed | `f17-stop-state.txt` |
+
+### Evidence remediation (M8/M9, 2026-12-09)
+
+- **N7-3 (empty e2e summary lines).** Cause: the e2e Jest config uses the default reporter, which wrote no per-suite `PASS` line into the captured output (run 1 at `ccb69c3` also has 0), so M6's `grep` for those suites matched nothing. M6's raw e2e output was in the removed scratch directory and cannot be recovered. The M6 file `t4-11.txt` is kept unchanged. Resolution: two new runs on `ccb69c3`. Run 1 keeps the complete log, and run 2 adds Jest's JSON with a status for each suite and test; both exit 0, with 65/65 suites and 733/733 tests. A first attempt at run 2 passed `--` through pnpm: Jest read the flags as a test-path pattern, matched 0 suites, and exited 1 without running a test. It was rerun; this is noted in `f13e`'s header.
+- **N7-2 (secret-leak check recorded only for the DB password).** `f16-secret-scan.txt` (method in `f16-leakscan.sh`) counts, without printing any value, every match of the full value and of 12-character fragments:
+  - **Real values:** `JWT_SECRET`, `DB_PASSWORD`, `ADMIN_SEED_PASSWORD` and `ADMIN_SEED_EMAIL` from the main checkout's root `.env` and `apps/api/.env`.
+  - **This run's fake values:** two JWT secrets, the DB password and the seed password.
+  - **Scope:** the M6 evidence, the M8/M9 evidence, the branch diff and commit messages, and the raw scratch output.
+
+  Every count is 0. M6's own fake values were discarded with its scratch directory, so they can't be checked by value. A pattern scan for 32-hex strings, long base64 runs and JWTs covers their shapes: 0 hits in the M6 evidence. The hits elsewhere are pnpm store hashes and file paths, plus 30 bcrypt hashes of e2e test-fixture passwords (TypeORM query log). Those hashes are redacted in `f13e-e2e-run2.log`, and the file says so.
+- **N7-4 (`down` without the file).** Checked as `docker compose --dry-run down`: exit 0. Not run for real, because it would remove the stopped project.
+- **The whole set.** The M6 `MANIFEST.sha256` still verifies 19/19, unchanged. The new files have their own `MANIFEST-m8-m9.sha256`.
+
+**New resources (not in the Closeout inventory, which predates them):** Compose project `c226m9`. Its containers `c226m9-api-1`, `c226m9-migrate-1` and `c226m9-postgres-1` are stopped. It also has network `c226m9_default` and volume `c226m9_clensy_postgres_data`, which holds fake data in databases `c226` and `c226_test`. Images `c226m9-api`, `c226m9-web` and `c226m9-migrate` were also created. Under the Global Constraints, none is removed without a separate named owner approval, and images are kept (a separate task).
