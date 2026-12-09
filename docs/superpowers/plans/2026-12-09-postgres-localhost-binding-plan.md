@@ -1,0 +1,319 @@
+# Postgres Localhost Binding Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+| Field | Value |
+| --- | --- |
+| Status | **Draft** (revision 1), 2026-12-09. Ready for Plan Review (M5). |
+| Date | 2026-12-09 |
+| Tracking issue | [#263](https://github.com/rexescario-dev/clensy-platform/issues/263) |
+| Branch | `fix/263-postgres-localhost-binding`, from `main` at `f673b49`, no upstream configured. Worktree: `.worktrees/263-postgres-localhost-binding`. |
+| Scope | Files: `docker-compose.yml`, `README.md`, `docs/getting-started/local-development.md`, this plan. No file under `apps/**`, `packages/**`, `.github/**`; no `.env*` file. |
+| Implements (Accepted) | [Postgres Localhost Binding — Design](../specs/2026-12-09-postgres-localhost-binding-design.md), Status **Accepted** (revision 2, `0632915`; M3 round 2 recorded in `a7e5f8c`). |
+| Relies on (Accepted) | None beyond the spec. |
+| Authority | Where this plan and the Accepted spec disagree, the **spec wins** and this plan must be revised. Directory names, the Compose project name `c263render`, the fake values, the comment and documentation wording, and task order are planning decisions, not product semantics. |
+| M7 reviewer | Settings/configuration and docs only; no test, no file under `apps/**` or `packages/**` (spec "Slice type", §10 Q1 option (a)). Under `CLAUDE.md` a self-review is permitted, labelled **self-review**; the owner may request a fresh reviewer. |
+
+**Goal:** Publish the `postgres` service's port on `127.0.0.1` only, explain why in a comment, and update the setup documentation to say what spec goal 3 requires, without overstating the protection on Docker Engine before 28.0 (spec §1.3, §2).
+
+**Architecture:**
+- `docker-compose.yml`: the `postgres` `ports` entry `'${DB_PORT}:5432'` becomes `'127.0.0.1:${DB_PORT}:5432'`, with a comment (spec §4, invariants 1–2).
+- Docs: `README.md` (prerequisites) and `docs/getting-started/local-development.md` (services table, **Ports** paragraph, host-tool troubleshooting row) (spec §2, goal 3).
+- Verification in two stages:
+  - **Stage A, non-disruptive** (Task 3). Renders with fake values, a Compose dry-run against the owner's project, and probes of the current stack. Creates, changes and stops nothing.
+  - **Stage B, disruptive and gated** (Task 4). Recreates the owner's `postgres` container with the branch's file, then checks it. It runs only after the owner's separate approval **G1** (below).
+
+**Tech Stack:** Docker Engine 27.1.1, Docker Compose v2.29.1, `jq`, bash `/dev/tcp`, `ss`.
+
+**Spec:** `docs/superpowers/specs/2026-12-09-postgres-localhost-binding-design.md`
+
+**Pre-validation (partial).** These read-only commands ran during planning (2026-12-09), against the unchanged file:
+- `docker compose --dry-run up -d`, from the main checkout and via `--project-directory <main> -f <worktree>/docker-compose.yml`. Both report no recreate: `postgres`, `api` and `web` are `Running`, and `migrate` would run again, as on every `up`.
+- The `jq`-filtered `config --format json` resolves `api.build.context` to the main checkout and merges `apps/api/.env`.
+- The count queries in Task 4 Step 2 return values.
+
+Not run: every command that depends on the edited files (Tasks 1–3), and all of Task 4.
+
+## Global Constraints
+
+Copied from the Accepted spec; every task includes them.
+
+- The `postgres` port is published on `127.0.0.1` only. Its container port `5432`, `DB_PORT`, service name, `environment:`, `volumes:`, `healthcheck:` and `restart:` do not change. The `api` and `web` `ports` entries do not change. No new environment variable (invariants 1–2, 5–6).
+- No `.env` file, `.env.example`, credential, database role or database setting changes. No `DB_PASSWORD` rotation (invariant 4, non-goals 1, 3).
+- No test, static guard or CI change. No file under `apps/**` or `packages/**` (invariant 9, §10 Q1 option (a)).
+- **No secret value** (passwords, `JWT_SECRET`) in any file, commit, evidence or recorded output. Never record unfiltered `docker compose config` output that used the real `.env` files; filter it with `jq` to the fields named below. Fake values in Task 3's render are not secrets, but only their diff and hashes are recorded (invariant 7, §7 preamble).
+- **Documentation never overstates the protection:**
+  - every statement that other machines cannot reach the port carries the Docker Engine 28.0 condition, and the default-firewall-rules qualifier (M3 round 2 note R2-N1);
+  - the older-engine statement is present;
+  - nothing says or implies that the binding alone protects on Docker Engine before 28.0 (invariant 8, goal 3).
+- **The Compose comment never names a seeder.** `apps/api/test/e2e-static-guards.e2e-spec.ts` matches `seed-dev-owner`, `db:seed`, `seed.ts`, `seed.js`, `/seed` followed by a quote, and a quote followed by `…dev-owner/` against `docker-compose.yml`, comments included (spec §7.1, N7).
+- **The owner's running stack** (project `clensy-platform`, main checkout) is not recreated, stopped or restarted, and its files are not changed, except in Task 4 under approval G1 (spec §7.1, N6). Stage A uses `config`, `--dry-run`, `ss`, `docker port`, `docker inspect`, read-only SQL and TCP connects only.
+- **No Docker Engine upgrade**, and no change to Docker daemon settings (non-goal 7).
+- **The residual risk stays a risk.** Nothing in the evidence, records or documentation may claim that this change stops other machines reaching Postgres on the owner's machine (Engine 27.1.1, spec §1.3).
+- No push, PR, merge or deployment without the owner's separate request.
+
+## Review Focus
+
+1. **A self-connect test is not proof of network isolation.** Task 3 Step 5 and Task 4 Step 4 connect from this machine to its own non-loopback addresses. That shows only that nothing is published there (spec §4 item 3, §7 item 4). The evidence states this in words, and makes no claim about other machines.
+2. **Recreating more than `postgres`.** If the branch's file changed `api`, `web` or `migrate` in some unnoticed way, Stage B would recreate them too. Task 3 Step 4's dry-run must show `postgres` as the only container to be recreated, or Stage B does not start.
+3. **The `api` after Postgres restarts.** Its connection pool may hold dead connections. Task 4 Step 5 uses a query that needs the database (a login with unknown credentials), not `{ __typename }` alone, and allows bounded retries.
+4. **Secrets in tool output.** `docker compose config` with the real files includes `JWT_SECRET` and `DB_PASSWORD`, and `migration:show` reads `apps/api/.env`. Every recorded output is filtered, or grepped for the real values (by count only) before it is kept.
+5. **Reverting before merge.** After Stage B, running a plain `docker compose up -d` from the main checkout (old file) would publish Postgres on every interface again. The M6 record tells the owner this.
+
+## Shared definitions
+
+- `MAIN` = `/home/rex/Project/clensy-platform` (the main checkout, at `main` `f673b49`; its `.env` and `apps/api/.env` are the owner's real files). `WT` = `MAIN/.worktrees/263-postgres-localhost-binding`.
+- `$EV` = `WT/.superpowers/sdd/2026-12-09-postgres-localhost-binding-plan/evidence` (gitignored by `.superpowers/`). Every recorded output goes here.
+- `$V` = a new empty directory under the M6 session's scratchpad, for example `<scratchpad>/263-verify`. It is never inside a repository.
+- **Fake render configuration** in `$V/render`:
+  - `$V/render/.env`: `DB_USERNAME=fake263`, `DB_PASSWORD=fake-not-a-secret`, `DB_NAME=fake263`, `DB_PORT=55463`.
+  - `$V/render/apps/api/.env`: `JWT_SECRET=fake-not-a-secret`, `JWT_EXPIRES_IN=8h`.
+- **Render command** (from `$V/render`, clean environment):
+  `env -u DB_USERNAME -u DB_PASSWORD -u DB_NAME -u DB_PORT -u NODE_ENV -u APP_DEBUG -u WEB_ORIGIN -u JWT_SECRET docker compose -p c263render config`
+  This is written below as `rcfg`. `config` creates no container, network or volume.
+- **Owner-project command, branch file** (from any directory):
+  `docker compose --project-directory "$MAIN" -p clensy-platform -f "$WT/docker-compose.yml"`
+  This is written below as `dcb`. It reads the main checkout's real `.env` files, so its `config` output is only recorded through `jq` filters.
+- **Self-connect probe** for `<addr>`: `timeout 3 bash -c "exec 3<>/dev/tcp/<addr>/<port>" && echo open || echo closed`. Where `<port>` is the owner's `DB_PORT`, read it as `grep -E '^DB_PORT=' "$MAIN/.env" | cut -d= -f2-` (not a secret).
+- **Non-loopback IPv4 addresses**: `ip -4 -o addr show scope global`. Record the interface name and the result, not the address.
+- **Real-value leak count** for a file `<f>`, never printing the values:
+  `grep -cF -f <(grep -E '^(DB_PASSWORD|JWT_SECRET|ADMIN_SEED_PASSWORD)=' "$MAIN/apps/api/.env" "$MAIN/.env" | cut -d= -f2- | grep .) <f>`
+  Expected: `0`.
+- **Read-only counts** (owner's database, through the container's local socket):
+  `docker exec -i clensy-platform-postgres-1 psql -U <DB_USERNAME> -d <DB_NAME> -At`
+  The queries are `SELECT count(*) FROM migrations`, `… FROM admin_user_entity`, `… FROM tenant_entity`, and `SELECT count(*) FROM pg_stat_user_tables`. The values are counts only (spec §7 item 7).
+
+---
+
+### Task 0: Prepare the worktree and commit the Accepted plan (type: docs/process)
+
+- [ ] **Step 1:** In `WT`, `git status --porcelain` is empty and `git log -1` is this plan's M5 acceptance state. `mkdir -p $EV $V`.
+- [ ] **Step 2:** Record the baseline into `$EV/t0-baseline.txt`:
+  - `docker version --format '{{.Server.Version}}'`. Expected: `27.1.1`.
+  - `sysctl -n net.ipv4.ip_forward`.
+  - `docker port clensy-platform-postgres-1`. Expected: `0.0.0.0:<DB_PORT>` and `[::]:<DB_PORT>`.
+  - `ss -ltn "sport = :<DB_PORT>"`.
+  - The container IDs and `StartedAt` of `clensy-platform-{postgres,migrate,api,web}-1`.
+
+  These are the "before" facts for spec §1.1, §1.3 and §7 item 3.
+
+No commit in this task. The plan's acceptance is committed by M5, and M6 starts from that commit.
+
+### Task 1: Publish the Postgres port on loopback only (type: code; failing-first by render)
+
+Implements spec §4 items 1–4, invariants 1–2, 5–6.
+
+**Files:** Modify `docker-compose.yml`, the `postgres` service's `ports:` block (lines 9–10 on `main`).
+
+- [ ] **Step 1: Failing-first.** Set up `$V/render` with the fake configuration. Then `git -C $WT show f673b49:docker-compose.yml > $V/render/docker-compose.yml` and `(cd $V/render && rcfg) > $V/base.yml`. Then `jq` over `(cd $V/render && rcfg --format json)`: `.services.postgres.ports` has no `host_ip`. Save that `jq` output to `$EV/t1-before.json`.
+- [ ] **Step 2:** Replace the `ports:` block of `postgres` with exactly:
+
+  ```yaml
+      ports:
+        # Published on localhost (127.0.0.1) only, never on the machine's other
+        # addresses (#263). On Docker Engine before 28.0, hosts on the same local
+        # network can still reach a port published on localhost; see
+        # docs/getting-started/local-development.md.
+        - '127.0.0.1:${DB_PORT}:5432'
+  ```
+
+  Change nothing else in the file.
+- [ ] **Step 3: Guard check.** `node -e` with the guard's regex from `apps/api/test/e2e-static-guards.e2e-spec.ts` (copy the `references` expression verbatim), tested against `docker-compose.yml`. Expected: `false`. Save to `$EV/t1-guard.txt`.
+- [ ] **Step 4:** Commit: `git commit -am "fix(compose): publish the Postgres port on localhost only (#263)"`. No trailer.
+
+### Task 2: Update the setup documentation (type: docs/process; verification by Task 3 Step 6)
+
+Implements spec §2, goal 3, invariants 7–8, §7 item 9. TDD does not apply.
+
+**Files:** Modify `README.md` and `docs/getting-started/local-development.md`.
+
+- [ ] **Step 1: `README.md`, prerequisites line** (line 27, "Free host ports **3000** … **5432** (Postgres)…"). Keep the line, and append:
+
+  > Postgres is published on localhost (`127.0.0.1`) only. With Docker's default firewall rules on Docker Engine 28.0 or later, other machines cannot reach it through that port; on older Docker Engine versions, hosts on the same local network may still be able to, so upgrade to Docker Engine 28.0 or later. See [ports](docs/getting-started/local-development.md#start-the-stack).
+
+- [ ] **Step 2: `docs/getting-started/local-development.md`, services table** (line 52).
+  - The `postgres` row's host-port cell becomes `` `127.0.0.1:${DB_PORT}` ``.
+  - Its notes cell becomes `Data in the clensy_postgres_data volume. Localhost only; see **Ports**.` Keep the existing code formatting of the volume name.
+- [ ] **Step 3: the same file, **Ports** paragraph** (line 57). After the sentence "Only the Postgres host port is configurable (`DB_PORT`).", insert:
+
+  > Postgres is published on localhost (`127.0.0.1`) only, never on the machine's other network addresses. With Docker's default firewall rules on Docker Engine 28.0 or later, other machines cannot reach it through that port. On older Docker Engine versions, hosts on the same local network may still be able to reach a port published on localhost, so upgrade Docker Engine to 28.0 or later to get that protection (`docker version --format '{{.Server.Version}}'` shows your version).
+
+- [ ] **Step 4: the same file, troubleshooting row "`pnpm db:seed` cannot connect"** (line 194).
+  - Cause cell: `Host-side values in apps/api/.env do not match the stack, or localhost resolved to IPv6 (::1) and the client did not fall back to IPv4`. Keep the existing code formatting.
+  - Fix cell: keep the current text, then append:
+
+    > Postgres is published on IPv4 localhost only. If `localhost` resolves to `::1` first and the tool does not fall back (for example Node.js earlier than 20), set `DB_HOST=127.0.0.1` in `apps/api/.env`.
+- [ ] **Step 5: Search (spec §7.1 N9).** Run:
+
+  `git grep -nE '5432|DB_PORT|DB_HOST|host port|Postgres port' -- '*.md' ':!docs/superpowers' ':!docs/workflows'`
+
+  Review every hit against the new behaviour. Expected to stay unchanged, because they remain accurate:
+  - `README.md` troubleshooting "Postgres cannot bind port 5432";
+  - `local-development.md` lines 19, 22, 28, 114–117, 124 and 191;
+  - `docs/development/database-migrations.md` line 11.
+
+  Any other hit that the change makes inaccurate is fixed in this step. Record the reviewed list in `$EV/t2-search.txt`.
+- [ ] **Step 6:** Commit: `git commit -am "docs(263): document the localhost-only Postgres port"`.
+
+### Task 3: Stage A — non-disruptive verification (type: code; no edits expected)
+
+Implements spec §7 items 1, 2, 9, and the "before" half of items 3–4. Every step saves to `$EV/t3-<step>.txt`. A failure stops the task. Record it and return to the owner; do not edit to make it pass (it may need M4/M5 or M2/M3).
+
+- [ ] **Step 1: Rendered diff (§7 items 1–2).**
+  - Run `git -C $WT show HEAD:docker-compose.yml > $V/render/docker-compose.yml` and `(cd $V/render && rcfg) > $V/new.yml`. That's the same directory, project name and fake values as Task 1 Step 1, so absolute paths match.
+  - `diff $V/base.yml $V/new.yml`. Expected, exactly, a single added line under the `postgres` port: `>         host_ip: 127.0.0.1`. The line number in the `diff` header may vary.
+  - Record the `diff` output and `sha256sum` of both files. The files hold fake values only, but are not kept.
+- [ ] **Step 2: Rendered ports.** Extract `.services | {postgres: .postgres.ports, api: .api.ports, web: .web.ports}` with `jq` from `(cd $V/render && rcfg --format json)`. Expected:
+  - `postgres` is `[{"mode":"ingress","host_ip":"127.0.0.1","target":5432,"published":"55463","protocol":"tcp"}]`;
+  - `api` and `web` equal the same extraction from the `main` render.
+- [ ] **Step 3: Owner-project config (filtered).** Run `dcb config --format json | jq -c '{pg: .services.postgres.ports, api: .services.api.ports, web: .services.web.ports, ctx: .services.api.build.context}'`. Expected:
+  - `pg` carries `host_ip` `127.0.0.1` and the owner's `DB_PORT`;
+  - `api` and `web` as on `main`;
+  - `ctx` is `MAIN`.
+
+  Record only this `jq` output.
+- [ ] **Step 4: Dry-run (Review Focus 2).** Run `dcb --dry-run up -d > $EV/t3-4-dryrun.txt 2>&1`. Expected:
+  - `postgres` is the only container recreated (`Recreate`/`Recreated` lines name `clensy-platform-postgres-1` only);
+  - `api` and `web` show `Running`;
+  - `migrate` is started again.
+
+  Run the leak count on the file: `0`. Then confirm the container IDs and `StartedAt` match `$EV/t0-baseline.txt`, so nothing changed. If any other container would be recreated, **stop**: Stage B must not run.
+- [ ] **Step 5: Current stack, "before" (§7 items 3–4).**
+  - `ss -ltn "sport = :<DB_PORT>"` shows `0.0.0.0` and `[::]`.
+  - Run the self-connect probe on `127.0.0.1`, on `::1` (`/dev/tcp/::1/…`), and on every non-loopback IPv4 address. Record `interface: open|closed`. Expected today: `127.0.0.1` and the non-loopback addresses are `open`.
+  - Write in the record: *"A connection from this machine to its own address does not show whether another machine can connect; this is a self-connect check only (spec §7 item 4)."*
+- [ ] **Step 6: Documentation (§7 item 9).** On `git diff f673b49..HEAD -- README.md docs/getting-started/local-development.md`, record a table with one row per goal-3 statement:
+  1. localhost only;
+  2. Engine 28.0 or later, with the default firewall rules;
+  3. older engines and same-network hosts;
+  4. upgrade;
+  5. the `DB_HOST=127.0.0.1` workaround.
+
+  Each row gives the file, the line and the quoted text. Then:
+  - `git diff f673b49..HEAD -- '*.md' | grep '^+' | grep -ciE 'cannot reach|this machine only|unreachable'`: every match is in a sentence that also carries the Engine 28.0 condition (check each by eye; record the result).
+  - `git diff f673b49..HEAD | grep '^+' | grep -cE '(PASSWORD|SECRET)=[^<[:space:]]'`. Expected: `0` (invariant 7).
+- [ ] **Step 7: Scope.** `git diff --name-only f673b49..HEAD` lists exactly:
+  - `docker-compose.yml`;
+  - `README.md`;
+  - `docs/getting-started/local-development.md`;
+  - `docs/superpowers/specs/2026-12-09-postgres-localhost-binding-design.md`;
+  - `docs/superpowers/plans/2026-12-09-postgres-localhost-binding-plan.md`.
+- [ ] **Step 8:** Remove `$V/render`, `$V/base.yml` and `$V/new.yml` (fake values only).
+
+**Stop after Task 3.** Report Stage A to the owner, and ask for approval G1 for Task 4. Do not start Task 4 in the same turn as that request.
+
+### Task 4: Stage B — apply to the owner's stack and verify (type: code; GATED by G1)
+
+Implements spec §7 items 3–7 (the "after" half). **Runs only after approval G1 is recorded.** Every step saves to `$EV/t4-<step>.txt`.
+
+**Approval G1 (the exact gate).** Before Step 1, the owner gives an explicit approval in the conversation, recorded in the M6 record with its date and wording. It must name all of the following:
+- **(a) the action:** recreate the `clensy-platform-postgres-1` container with `dcb up -d`, using the branch's `docker-compose.yml`, the main checkout's `.env` files and the existing `clensy_postgres_data` volume. This briefly interrupts the database, re-runs `migrate`, and leaves `api` and `web` running;
+- **(b) the window:** now, or a time the owner names;
+- **(c) the rollback**, used only if a Step 3–7 check fails: plain `docker compose up -d` from `MAIN`, which recreates `postgres` with `main`'s file and so publishes it on every interface again.
+
+Accepting this plan is not approval G1. If the owner declines or defers, Task 4 is blocked. Record this. M6 then ends with Stage A, and items 3–7 remain open for M7.
+
+- [ ] **Step 1: Preconditions.**
+  - `docker ps` shows the four containers as in `$EV/t0-baseline.txt`.
+  - Re-run Task 3 Step 4's dry-run. Same expectation: only `postgres` is recreated.
+- [ ] **Step 2: Counts before (§7 item 7).** Read-only counts into `$EV/t4-2-before.txt`.
+- [ ] **Step 3: Apply.**
+  - Run `dcb up -d > $EV/t4-3-up.txt 2>&1`. Expected: exit 0; `clensy-platform-postgres-1` recreated (new ID); `migrate` `Exited (0)`, with logs ending "No migrations are pending"; `api` and `web` IDs unchanged.
+  - Leak count on the file: `0`.
+- [ ] **Step 4: Binding (§7 items 3–4).**
+  - `docker port clensy-platform-postgres-1`: `127.0.0.1:<DB_PORT>` only.
+  - `ss -ltn "sport = :<DB_PORT>"`: `127.0.0.1` only, with no `0.0.0.0` or `[::]` entries.
+  - Self-connect probe:
+    - `127.0.0.1` is `open`;
+    - `::1` is `closed`;
+    - every non-loopback IPv4 address is `closed`.
+  - Write the Task 3 Step 5 sentence into the record again, plus: *"The owner's Docker Engine is 27.1.1: same-segment hosts may still reach this port (spec §1.3). This check does not test that."*
+- [ ] **Step 5: Stack health (§7 item 5).**
+  - `postgres` `healthy`, and `migrate` `Exited (0)`.
+  - `{ __typename }` returns `{"data":{"__typename":"Query"}}`, and `web` `/login` returns 200.
+  - The database path from `api`: a GraphQL `login` with `nobody@invalid.test` and a made-up password returns the error "Invalid email or password". Retry up to 3 times, 5 s apart, and record each result.
+  - The `api` `RestartCount` is unchanged.
+- [ ] **Step 6: Host-side connectivity (§7 item 6).**
+  - From `MAIN`, run `pnpm --filter api typeorm migration:show > $EV/t4-6-show.txt 2>&1`. The main checkout's code is identical to the branch's (this slice changes no code), and it holds the `apps/api/.env` that host tools read, with `DB_HOST=localhost`. Expected: exit 0, and every listed migration marked applied (`[X]`).
+  - The command reads only; it creates nothing, because the `migrations` table exists.
+  - Leak count on the file: `0`.
+- [ ] **Step 7: Data preserved (§7 item 7).** Read-only counts into `$EV/t4-7-after.txt`, which equal `t4-2-before.txt`. Record the volume name mounted at `/var/lib/postgresql/data` before and after: unchanged.
+- [ ] **Step 8: On a failure in Steps 3–7.** Stop. Record the live state (`docker ps`, `docker port`, the failing output). Run the G1 rollback (plain `docker compose up -d` from `MAIN`), and record that the binding is back to `0.0.0.0` and `[::]` and the counts are unchanged. Report the diagnosis to the owner: a return to M4/M5, or to M2/M3. Never invent another recovery.
+- [ ] **Step 9: Tell the owner (Review Focus 5).** The M6 record says:
+  - the owner's stack now runs with the branch's binding;
+  - a plain `docker compose up` from the main checkout before the merge would publish Postgres on every interface again;
+  - after the merge, and `git pull` in the main checkout, the two agree.
+
+### Task 5: Record M6 (type: docs/process)
+
+- [ ] **Step 1:** Append the M6 record and the Slice Completion Report to this plan's "Gate outcomes". The record covers:
+  - Stage A results;
+  - approval G1 (or its absence) and Stage B results;
+  - the residual risk statement (below).
+- [ ] **Step 2:** Commit: `git commit -am "docs(263): record M6"`.
+
+**Deferred to the PR stage (spec §7 item 8):** Lint, Test (which runs the e2e static guards), API e2e and Release gate pass on the PR. They are checked by `CLAUDE.md` "Merge preflight" when the owner requests a PR. No PR is opened under this plan without that request. Local lint and unit runs are not planned: no source or test file changes.
+
+## Residual risk (recorded, not resolved)
+
+- **The risk.** The owner's machine runs Docker Engine 27.1.1 with IP forwarding on. On it, hosts on the same local network segment may still reach the Postgres port after this change (spec §1.3). The role is a superuser with a well-known default password.
+- **What this slice does.** It removes the publication on every non-loopback address. It does not close that path on this machine.
+- **What closes it.** Upgrading Docker Engine to 28.0 or later, with the default firewall rules (no `DOCKER_INSECURE_NO_IPTABLES_RAW`). That is a separate owner action (spec §9).
+- **Further mitigation.** Changing the default credentials would reduce what such a host could do. It is a separate, later decision (spec §9).
+
+## Traceability
+
+| Spec | Task |
+| --- | --- |
+| §4 items 1–4, invariants 1–2, 5–6 | Task 1; Task 3 Steps 1–3 |
+| §4 item 5, §1.3, invariant 8 | Task 2; Task 3 Step 6; Task 4 Step 4 (no claim); Residual risk |
+| §4 "IPv6", goal 3 workaround | Task 2 Step 4; Task 3 Step 6 |
+| Goal 3, §2, §7 item 9 | Task 2; Task 3 Step 6 |
+| Invariant 3 | Task 3 Steps 1–2 (environment unchanged); Task 4 Step 3 (`migrate` exit 0) |
+| Invariant 4, non-goals 1, 3 | Global Constraints; Task 3 Step 7 (file scope); Task 4 Step 7 |
+| Invariant 7, §7 preamble | Shared definitions (leak count, filtered config); Task 3 Step 6 |
+| Invariant 9, §10 Q1 | Task 3 Step 7 (no `apps/**`, `packages/**`, `.github/**`) |
+| §7 items 1–2 | Task 3 Steps 1–3 |
+| §7 items 3–4 | Task 3 Step 5 (before); Task 4 Step 4 (after) |
+| §7 items 5–7 | Task 4 Steps 5–7 (gated) |
+| §7 item 8 | Deferred to the PR stage |
+| §7.1 (N6, N7, N9) | Task 4 gate G1; Task 1 Steps 2–3; Task 2 Step 5 |
+
+## Risks (execution only)
+
+- **The dry-run shows another container recreated.** Stop before Stage B (Task 3 Step 4). That points to a change outside the planned scope, or to Compose behaviour this plan did not expect.
+- **`api` errors after the Postgres recreate.** If the bounded retries in Task 4 Step 5 fail, that is a Step 8 failure: roll back under G1 and report. Do not restart `api` on the plan's own initiative.
+- **`migration:show` prompts, or needs dependencies.** The main checkout has `node_modules`, used by earlier work. If it fails for an environment reason, record it, and use Task 4 Step 5's `login` check as the host-independent database evidence. Report the gap for item 6 to M7 instead of improvising another tool.
+- **The owner runs `docker compose up` from the main checkout between Stage B and the merge.** Postgres goes back to every interface. Re-run Task 4 Step 4 before M7 if that is suspected.
+
+## Closeout inventory
+
+| Resource | Created by this slice | Fate after merge | Authorization | Evidence archive |
+| --- | --- | --- | --- | --- |
+| Branch `fix/263-postgres-localhost-binding` (local) | Yes | Remove | Automatic, after its worktree is removed (`git branch -d`) | — |
+| Branch `fix/263-postgres-localhost-binding` (remote, if pushed) | Yes | Remove | Explicit owner approval at closeout, naming the branch and its tip | — |
+| Worktree `.worktrees/263-postgres-localhost-binding` | Yes | Remove | Automatic, once clean and the evidence is archived | `/home/rex/Project/ContextForge/repositories/clensy-platform/evidence/263/` |
+| `$EV` (`.superpowers/sdd/2026-12-09-postgres-localhost-binding-plan/evidence/`) | Yes | Archive | Automatic (local copy, `sha256sum` manifest) | `/home/rex/Project/ContextForge/repositories/clensy-platform/evidence/263/` |
+| M3 review records (`evidence/263/20261209-m3-round1/`, `20261209-m3-round2/`) | Yes | Keep (already archived) | — | Same |
+| Scratch directory `$V` | Yes | Removed in Task 3 Step 8 (fake values only) | Automatic | — |
+| Container `clensy-platform-postgres-1` | No (the owner's). Task 4 replaces it with a new container of the same name, on the same volume, under G1 | Keep | G1 | — |
+
+This slice creates no Docker image, network, volume or database. `rcfg` and `--dry-run` create nothing.
+
+## Closeout: proposed correction to issue #263
+
+The issue says the binding makes the database reachable "from this machine only". The Accepted spec (§1.3, goal 3) narrows that claim. At closeout, with the owner's approval (a GitHub write, behind the configuration guard), the issue body is edited as follows. No other text changes.
+
+- **Acceptance criterion 2**
+  - From: "On a running stack, the port listens on `127.0.0.1:${DB_PORT}` only, and a connection to the host's non-loopback address on that port is refused."
+  - To: "On a running stack, the port listens on `127.0.0.1:${DB_PORT}` only, and a connection from the host to its own non-loopback addresses on that port is refused (a self-connect check; it does not test other machines)."
+- **Acceptance criterion 4**
+  - From: "The setup documentation states that the database is reachable from this machine only."
+  - To: "The setup documentation states that Postgres is published on localhost only; that with Docker's default firewall rules on Docker Engine 28.0 or later, other machines cannot reach it through that port; that on older Docker Engine versions hosts on the same local network may still reach it, so upgrading is recommended; and that `DB_HOST=127.0.0.1` is the workaround when `localhost` resolves to IPv6 first."
+- **Closing note**
+  - From: "Note: loopback binding stops access from other machines through the published port. It does not protect against other processes or users on the same machine."
+  - To: "Note: on Docker Engine 28.0 or later, with Docker's default firewall rules, loopback binding stops access from other machines through the published port. On older engines, hosts on the same local network may still reach it (spec §1.3). It does not protect against other processes or users on the same machine."
+
+## Gate outcomes
+
+*(M5 and later records are appended here.)*
