@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| **Status** | Accepted — 2026-09-06. [Amendment #39](#9-amendment-39--payment-recording) Accepted — 2026-11-02; where §9 replaces a sentence in §§1–8, §9 governs. [Amendment #222](#10-amendment-222--invoice-voiding-and-replacement) **Draft** — 2026-12-09; the rest of this document stays Accepted. Once Amendment #222 is Accepted: where §10 replaces a sentence in §§1–9, §10 governs. |
+| **Status** | Accepted — 2026-09-06. [Amendment #39](#9-amendment-39--payment-recording) Accepted — 2026-11-02; where §9 replaces a sentence in §§1–8, §9 governs. [Amendment #222](#10-amendment-222--invoice-voiding-and-replacement) Accepted — 2026-12-09; where §10 replaces a sentence in §§1–9, §10 governs. |
 | **Kind** | Architecture RFC (product behavior/contracts for this slice, not a process specification) |
 | **Date** | 2026-09-06 |
 | **Revision note** | M3 round 1 (reviewer: project owner) returned the Draft with ten corrections plus commentary — not a redesign: whole-invoice-immutability wording split into an immutable commercial snapshot vs. the #39-mutable `amountPaidMinorUnits` / `paymentStatus` (§1, §3, §4.4, §4.8); thesis reworded to "`PRICED` or any later status" (§1); `customerId` reframed as a stable association, not a customer-identity snapshot (§3, §5); an explicit non-empty-`order.lines` eligibility guard so zero-line invoices are structurally impossible (§4.3); unresolvable catalog id → `BadRequestException` before the write transaction (§4.4); `uq_invoice_laundry_order` → `ConflictException` vs. `uq_invoice_number` → propagated integrity error (§4.6, §4.8); invoice reads guarded by `AuthGuard` + `VIEW_ROLES` at every entry point (§4.7); `0 <= amountPaid <= total` stated as an application/domain invariant, not a DB `CHECK` (§4.5); `VOID` annotated as an invoice-lifecycle state, not a payment outcome (§3); the future-correction-document concern demoted to a secondary benefit (§4.4, §5). M3 round 2 resolved the two decisions round 1 had deferred (see M3 decision). |
@@ -415,7 +415,7 @@ Generation (§4.3–§4.6), the immutable commercial snapshot, numbering, eligib
 
 | Field | Value |
 | --- | --- |
-| **Status** | **Draft** (revision 2) — 2026-12-09 (M2). M3 round 1 (2026-12-09, with the #222 specification): Returned for Revision. F1 asked for this section's precedence clause and item 7. Awaiting M3 round 2. |
+| **Status** | **Accepted** — 2026-12-09 (M3 round 2), together with the [#222 specification](2026-12-09-invoice-voiding-design.md), by the fresh independent reviewer's decision recorded in that specification's M3 decision row. Round 1 (2026-12-09) returned it for revision; F1 asked for this section's precedence clause and item 7, which revision 2 added. |
 | **Date** | 2026-12-09 |
 | **Tracking** | [#222](https://github.com/rexescario-dev/clensy-platform/issues/222) |
 | **Kind** | Slice-local amendment of this architecture RFC. Not a second specification. |
