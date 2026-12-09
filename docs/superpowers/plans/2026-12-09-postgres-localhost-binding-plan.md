@@ -372,7 +372,7 @@ Stage A (spec §7 items 1, 2, 9 and the "before" half of 3–4):
 
 **Residual risk** (see "Residual risk"): Docker Engine 27.1.1 — hosts on the same local network may still reach the port after this change. Not resolved by this slice.
 
-## Slice Completion Report (M6)
+#### Slice Completion Report (M6)
 
 | Field | Result |
 | --- | --- |
@@ -388,12 +388,12 @@ Stage A (spec §7 items 1, 2, 9 and the "before" half of 3–4):
 | PR | none (not requested) |
 | Status | **Ready for M7** |
 
-### Shipped
+##### Shipped
 
 - Compose publishes Postgres on `127.0.0.1` only (`1341d14`).
 - Setup docs state localhost-only, the Engine 28.0 condition, the older-Engine caveat, the upgrade and the `DB_HOST=127.0.0.1` workaround (`a60b624`).
 
-### Validation
+##### Validation
 
 | Check | Result |
 | --- | --- |
@@ -405,7 +405,7 @@ Stage A (spec §7 items 1, 2, 9 and the "before" half of 3–4):
 | Compose render and dry-runs (Stage A) | **Passed** |
 | Seeder guard (local regex) | **Passed** |
 
-### Next Gate
+##### Next Gate
 
 **M7 — Code Review**
 
@@ -460,3 +460,81 @@ A connection from this machine to its own address does not show whether another 
 - After the merge and a `git pull` in the main checkout, the two agree.
 
 M7 finding O1 (spec §7 items 3–7 unverified) is resolved by this addendum.
+
+### M8 — Refactoring (2026-12-09)
+
+```text
+Decision: N/A
+Subject: PR #264, branch fix/263-postgres-localhost-binding
+Scope: docker-compose.yml (postgres ports), README.md, docs/getting-started/local-development.md
+Accepted specification: docs/superpowers/specs/2026-12-09-postgres-localhost-binding-design.md
+Accepted implementation plan: docs/superpowers/plans/2026-12-09-postgres-localhost-binding-plan.md
+M7 / authorization: Approved for merge (independent reviewer); owner request to merge, 2026-12-09
+Maintainability goals: none. The change is one Compose port entry with a comment, plus documentation; there is no code to restructure.
+Verification: not run (N/A)
+Externally observable behavior changes: None
+Gate: N/A — proceed to M9.
+```
+
+### M9 — Documentation (2026-12-09)
+
+```text
+Decision: Complete
+Subject: PR #264 (#263)
+Accepted specification: docs/superpowers/specs/2026-12-09-postgres-localhost-binding-design.md
+Accepted implementation plan: docs/superpowers/plans/2026-12-09-postgres-localhost-binding-plan.md
+M7: Approved for merge
+M8: N/A
+Documentation scope:
+- The setup documentation for the change itself shipped in M6 Task 2 (README.md line 27; local-development.md services table, Ports, troubleshooting) and was reviewed at M7.
+- The design-record index.
+Updated artifacts:
+- docs/superpowers/README.md ← the new spec: a row under "Platform and API"; the plan count, 85 → 87 (the count on main was already one behind; #226's plan is counted, its spec row is not added here)
+- this plan ← M8 and M9 records; the M6 Slice Completion Report headings nested under "Gate outcomes"
+Not updated: docs/history/shipped-slices.md. Its index says slices that changed the API's behavior get a note; this slice changes no API behavior.
+Verification:
+- Links checked: the new README link and its #start-the-stack anchor resolve; the new index link resolves
+- Heading hierarchy checked: Gate outcomes sections are now nested correctly
+- Status consistency checked: spec Accepted (rev 2), plan Accepted (rev 2), M6 Complete, M7 Approved, Stage B passed
+- Cross-references checked: spec, plan, issue #263, PR #264
+- Terminology checked: "published on localhost", "Docker Engine 28.0 or later", "default firewall rules" match spec goal 3
+- Duplicates / outdated refs checked: the 10 unchanged Postgres-port mentions remain accurate (M6 Task 2 Step 5)
+Gate: Documentation complete. Code/behavior/contracts unchanged by this stage.
+```
+
+M10: does not apply (no workflow asset changes).
+
+#### Slice Completion Report (M9)
+
+| Field | Result |
+| --- | --- |
+| Slice | #263 Postgres localhost binding |
+| Tracking | https://github.com/rexescario-dev/clensy-platform/issues/263 |
+| M4 | Plan **Accepted** |
+| M5 | Review **Accepted** |
+| M6 | **Complete** (Stage A and Stage B passed) |
+| M7 | **Approved** |
+| M8 | **N/A** |
+| M9 | **Complete** |
+| Branch | `fix/263-postgres-localhost-binding` |
+| PR | https://github.com/rexescario-dev/clensy-platform/pull/264 |
+| Status | **Ready for merge** |
+
+##### Shipped
+
+- Postgres published on `127.0.0.1` only; the owner's stack runs with it (Stage B).
+- Setup documentation for the binding, the Engine 28.0 condition and the `DB_HOST` workaround; the spec indexed.
+
+##### Validation
+
+| Check | Result |
+| --- | --- |
+| Tests | **Passed** (CI on `ec61581`) |
+| Typecheck | N/A |
+| Lint | **Passed** (CI on `ec61581`) |
+| Build | N/A |
+| Package validation | N/A |
+
+##### Next Gate
+
+**Closeout (§2.12)**

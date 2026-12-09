@@ -23,6 +23,7 @@ Specifications and implementation plans, produced by the project's [engineering 
 | [React Hooks lint rules](specs/2026-10-18-react-hooks-lint-rules-design.md): `rules-of-hooks` and `exhaustive-deps` at `error` in the React workspaces | Accepted |
 | [E2E database isolation & development owner seeder](specs/2026-11-06-e2e-database-isolation-dev-owner-design.md): the `clensy_test` e2e database, the e2e `DataSource` guard, `pnpm db:seed:dev-owner` | Accepted, with revisions 5–5c |
 | [GraphQL error stack traces](specs/2026-11-26-graphql-error-stacktrace-design.md): `extensions.stacktrace` only with `APP_DEBUG=true`, never in production | Accepted |
+| [Postgres localhost binding](specs/2026-12-09-postgres-localhost-binding-design.md): the Compose Postgres port is published on `127.0.0.1` only; the Docker Engine 28.0 condition for other machines (#263) | Accepted |
 
 ### Business modules
 
@@ -64,4 +65,4 @@ Specifications and implementation plans, produced by the project's [engineering 
 
 ## Plans
 
-One plan per delivery slice, 85 so far, in [`plans/`](plans/). The file name gives the date and topic; the plan's header names its GitHub issue and spec. Slices that changed the API's behavior also have a short note in [shipped slices](../history/shipped-slices.md).
+One plan per delivery slice, 87 so far, in [`plans/`](plans/). The file name gives the date and topic; the plan's header names its GitHub issue and spec. Slices that changed the API's behavior also have a short note in [shipped slices](../history/shipped-slices.md).
