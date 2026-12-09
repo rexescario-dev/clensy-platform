@@ -61,8 +61,9 @@ function toDatetimeLocalValue(date: Date): string {
 // under a `<Suspense>` boundary during prerendering — same shell shape as
 // `customers/page.tsx`/`cleaners/page.tsx`.
 export default function BookingsPage() {
+  const t = useClensyTranslations('bookings');
   return (
-    <Suspense fallback={<LoadingState />}>
+    <Suspense fallback={<LoadingState message={t('page.loading')} />}>
       <BookingsPageContent />
     </Suspense>
   );
@@ -470,7 +471,7 @@ function BookingDetailDrawer({
   return (
     <DetailDrawer open onClose={onClose} title={title}>
       {loading ? (
-        <LoadingState />
+        <LoadingState message={t('page.loading')} />
       ) : error ? (
         <ErrorState message={t('detail.loadError')} />
       ) : !booking ? (
