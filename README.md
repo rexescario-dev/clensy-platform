@@ -28,7 +28,7 @@ flowchart LR
 
 ## Run locally
 
-1. **Create the two environment files** from the example. The root `.env` configures Docker Compose; `apps/api/.env` configures the API, on the host and in the `api` container. Both are runtime configuration: no `.env` file is ever copied into an image, and Compose passes `apps/api/.env` to the `api` container when it starts it.
+1. **Create the two environment files** from the example. The root `.env` configures Docker Compose; `apps/api/.env` configures the API, on the host and in the `api` container. Both are runtime configuration: no `.env` file is ever copied into an image. Compose reads `apps/api/.env` when it creates the `api` container, not each time the container starts, so `docker compose restart` keeps the old values; after editing the file, run `docker compose up -d api` to recreate the container with the new ones.
 
    ```bash
    cp .env.example .env
