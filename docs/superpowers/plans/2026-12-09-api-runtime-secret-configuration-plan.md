@@ -411,7 +411,9 @@ Documentation scope:
 Updated artifacts:
 - README.md ← N7-1 (M7 record); verified by F10
 - docs/getting-started/local-development.md ← N7-1 and N7-5 (M7 record); verified by F10 and F12
-- this plan ← M8, M9, final verification, M7 re-review and M10 records
+- this plan ← M8, M9, final verification and evidence-remediation records (corrected after the M7 re-review, NB-2: this line
+  first also named the M7 re-review and M10 records, which were written later, below)
+- README.md step 1 ← M7 re-review NB-3 (d8c59f7): "no file named .env", variants such as .env.local not excluded
 
 Editorial changes:
 - none beyond the content changes below
@@ -476,3 +478,129 @@ Plan Task 4 repeated on the final code head, with project `c226m9` (directory: a
 - **The whole set.** The M6 `MANIFEST.sha256` still verifies 19/19, unchanged. The new files have their own `MANIFEST-m8-m9.sha256`.
 
 **New resources (not in the Closeout inventory, which predates them):** Compose project `c226m9`. Its containers `c226m9-api-1`, `c226m9-migrate-1` and `c226m9-postgres-1` are stopped. It also has network `c226m9_default` and volume `c226m9_clensy_postgres_data`, which holds fake data in databases `c226` and `c226_test`. Images `c226m9-api`, `c226m9-web` and `c226m9-migrate` were also created. Under the Global Constraints, none is removed without a separate named owner approval, and images are kept (a separate task).
+
+### M7 re-review after M8/M9 — Approved for merge (2026-12-09)
+
+- **Verdict:** **Approved for merge**. No blocking findings.
+- **Subject:** `211eba1..b4ec829`, with focus on `7c0abea..b4ec829` (`024bc12`, `ccb69c3`, `b4ec829`).
+- **Review basis: an independent review.** A fresh agent context on the most capable model did the review. It had not implemented any of the change or seen the earlier reviews, and it worked read-only. It was given the Accepted spec, the plan with all its records, the branch diff and both evidence sets, and was told to check the files rather than the records' claims. Requested by the owner (2026-12-09).
+- **Verified by the reviewer:**
+  - **Compose change.** Comment-only: the diff without comment lines is empty, and the reviewer's own `config` render of `7c0abea` and `b4ec829` was identical apart from paths. Every new comment is true, and none matches a seeder-guard pattern.
+  - **Docs.** README and `local-development.md` agree with each other and with F10 and F12.
+  - **Evidence.** Both manifests verify: 19/19 and 18/18. Every final-verification row is supported. The e2e JSON shows 65/65 suites and 733/733 tests passed, matching the 65 spec files. The reviewer reproduced the N7-3 cause: Jest 30 with redirected output prints no `PASS` headers. The redaction note is accurate.
+  - **Leak scan.** Re-run over all 39 evidence files: 0 for every real value and fragment, and 0 JWTs.
+  - **Scope and history.** Scope is as listed; there are no trailers; the plan diff `7c0abea..b4ec829` removes 0 lines, so the M6 and M7 records are unchanged. No Docker resource was created or changed.
+- **Findings and resolution:**
+  - NB-1: Slice Completion Reports for M8 and M9 were missing. **Resolved:** added below.
+  - NB-2: the M9 record's "Updated artifacts" named records that did not yet exist. **Resolved:** corrected in place, with a note.
+  - NB-3: README step 1's "no `.env` file" could be read as covering `.env.*`. **Resolved:** `d8c59f7` says "no file named `.env`, at any depth … variants such as `.env.local` are not excluded". The compose comments were kept, as the reviewer allowed.
+- **Outside #226 (pre-existing, not a finding):** the test-only fallback secret is used whenever `NODE_ENV=test`, and the `api` container's `NODE_ENV` comes from the root `.env` (`docker-compose.yml`, `NODE_ENV: ${NODE_ENV:-development}`). A root `.env` with `NODE_ENV=test` would therefore start the container with the test placeholder secret. This predates the slice and is application code (`token.service.ts`, `jwt.strategy.ts`). It is reported to the owner as a candidate for a separate issue, not changed here.
+- **Head after resolution:** `d8c59f7` (docs) plus this record. The reviewer's focused confirmation of the three resolutions is recorded below.
+
+### M10 — Workflow validation: does not apply; owner-requested run Accepted (2026-12-09)
+
+Under spec §2.12, M10 applies only when a slice changes workflow assets. `git diff --name-only 211eba1..HEAD -- docs/workflows workflow.yaml .claude` is empty, so M10 is not required for #226. The owner asked for M10 to be run (2026-12-09), so the checklist was run read-only against the installed assets and recorded here.
+
+```text
+Decision: Accepted
+Subject: workflow prompt library (installed assets, unchanged by #226)
+Governing specification: docs/workflows/specs/agent-workflow-design.md
+
+Asset inventory:
+- M1 conventions/prompt-library.md (+ conventions/reporting-conventions.md, conventions/configuration-change.md)
+- M2 prompts/specification.md, M3 prompts/design-review.md, M4 prompts/implementation-planning.md,
+  M5 prompts/plan-review.md, M6 prompts/implementation-execution.md, M7 prompts/code-review.md,
+  M8 prompts/refactoring.md, M9 prompts/documentation-execution.md, M10 prompts/workflow-validation.md
+- README.md (stage map M1–M10), specs/agent-workflow-design.md (process specification)
+
+Checks:
+- Every stage M1–M10 has output + asset: yes (spec §2.1/§2.2; README stage map lists all ten)
+- No orphan assets: yes (14 files, each mapped above)
+- Each prompt names its stage and references the governing spec: yes (9/9)
+- M6 MUST NOT begin before M5 Accept: stated in spec and in implementation-execution.md:13-19
+- Cross-references: 74 relative links in docs/workflows, 0 broken
+- Providers: workflow.yaml issueTracker/sourceControl/pullRequests = github, used throughout this slice
+- Configuration-change checks (C8, C9): not applicable — no live setting outside the repository
+- Executability: this slice ran M2–M9 from these assets without invented stage instructions
+
+Blocking findings:
+- None
+
+Non-blocking observations:
+- The workflow defines no explicit "re-review after M8/M9" step; this slice ran one at the owner's request under the
+  M7 prompt. Project policy, if wanted, belongs in CLAUDE.md, not docs/workflows (installer-managed).
+
+Gate: Workflow validated
+```
+
+### Slice Completion Report (M8)
+
+| Field | Result |
+| --- | --- |
+| Slice | #226 API runtime secret configuration |
+| Tracking | https://github.com/rexescario-dev/clensy-platform/issues/226 |
+| M4 | Plan **Accepted** |
+| M5 | Review **Accepted** |
+| M6 | **Complete** |
+| M7 | **Approved** |
+| M8 | **Complete** |
+| M9 | Pending |
+| Branch | `fix/226-jwt-secret-runtime-config` (local only, not pushed) |
+| PR | None (not authorized) |
+| Status | **Ready for M9** |
+
+#### Shipped
+
+- The `api` service comments in `docker-compose.yml` now state which `.env` each value comes from and that the `environment:` entries override `apps/api/.env`. Comment-only (`024bc12`).
+
+#### Validation
+
+| Check | Result |
+| --- | --- |
+| Tests | **Passed** — e2e 733/733 incl. `e2e-static-guards` 55/55, on `ccb69c3` |
+| Typecheck | N/A — no TypeScript changed |
+| Lint | **Passed** — `api` eslint |
+| Build | **Passed** — clean bare build from `ccb69c3` |
+| Package validation | **Passed** — rendered `docker compose config` byte-identical before and after; mutation control differs |
+
+#### Next Gate
+
+**M9 — Documentation**
+
+### Slice Completion Report (M9)
+
+| Field | Result |
+| --- | --- |
+| Slice | #226 API runtime secret configuration |
+| Tracking | https://github.com/rexescario-dev/clensy-platform/issues/226 |
+| M4 | Plan **Accepted** |
+| M5 | Review **Accepted** |
+| M6 | **Complete** |
+| M7 | **Approved** (re-review after M8/M9: **Approved**) |
+| M8 | **Complete** |
+| M9 | **Complete** |
+| M10 | Does not apply (no workflow asset changed); owner-requested run **Accepted** |
+| Branch | `fix/226-jwt-secret-runtime-config` (local only, not pushed) |
+| PR | None (not authorized) |
+| Status | **Ready for PR** (on the owner's request) |
+
+#### Shipped
+
+- No file named `.env`, at any depth, enters the Docker build context or any API or web image; `.env.*` variants still do.
+- The `api` container receives `apps/api/.env` at runtime through a required Compose `env_file`; `environment:` overrides still win.
+- The docs state that Compose reads the file when it creates the container. `restart` keeps the old values, and `up -d api` picks up changes. The docs also list which commands need the file, `pull` included.
+- Evidence gaps N7-2 and N7-3 are closed with complete e2e logs, per-suite JSON and a value-level secret scan.
+
+#### Validation
+
+| Check | Result |
+| --- | --- |
+| Tests | **Passed** — unit 1426/1426; API e2e 733/733, 65/65 suites (two runs, `ccb69c3`) |
+| Typecheck | N/A — no TypeScript changed |
+| Lint | **Passed** — `api` eslint |
+| Build | **Passed** — clean `docker compose build` of api, web and migrate from `ccb69c3` |
+| Package validation | **Passed** — final verification F01–F17 (context, layers, runtime hash, overrides, token lifetime, restart vs recreate, missing secret and file, leak scan) |
+
+#### Next Gate
+
+**PR and merge preflight** — only on the owner's request. CI's required checks (spec §7.9, CI part) are deferred to that stage.
