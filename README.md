@@ -28,7 +28,7 @@ flowchart LR
 
 ## Run locally
 
-1. **Create the two environment files** from the example. The root `.env` configures Docker Compose; `apps/api/.env` configures the API.
+1. **Create the two environment files** from the example. The root `.env` configures Docker Compose; `apps/api/.env` configures the API, on the host and in the `api` container. Both are runtime configuration: no file named `.env`, at any depth, is ever copied into an image (variants such as `.env.local` are not excluded). Compose reads `apps/api/.env` when it creates the `api` container, not each time the container starts, so `docker compose restart` keeps the old values; after editing the file, run `docker compose up -d api` to recreate the container with the new ones.
 
    ```bash
    cp .env.example .env
@@ -37,6 +37,7 @@ flowchart LR
 
 2. **Fill in `apps/api/.env`:**
    - `JWT_SECRET`: required, or the API will not start. Generate one with `openssl rand -base64 32`.
+   - Keep each line as `KEY=value`, with the value unquoted and free of `$`, `#`, spaces and quotes, or in single quotes. Compose expands `$` in this file, so other forms can give the container a different value than the host sees.
    - `ADMIN_SEED_EMAIL` and `ADMIN_SEED_PASSWORD`: choose a local login. The seed creates a Tenant Owner with these.
 
 3. **Start Postgres, run migrations, then start the API and the web app.** Compose starts them in that order.
@@ -83,7 +84,8 @@ Expected output: `{"data":{"__typename":"Query"}}`.
 
 | Problem | Fix |
 | --- | --- |
-| `api` keeps restarting with `JWT_SECRET must be set` | Set `JWT_SECRET` in `apps/api/.env`, then `docker compose up -d --build`. |
+| `api` keeps restarting with `JWT_SECRET must be set` | Set `JWT_SECRET` in `apps/api/.env`, then `docker compose up -d api`. No rebuild is needed. |
+| `docker compose up` fails with `env file …/apps/api/.env not found` | Create `apps/api/.env` (step 1 above). |
 | `port is already allocated` or `address already in use` for 3000 or 3001 | Another process or Compose stack uses the port. Stop it (`docker ps`, `lsof -i :3000`); these two ports cannot be changed from `.env`. |
 | Postgres cannot bind port 5432 | Another Postgres is running. Change `DB_PORT` in both `.env` files. |
 | Login fails | Set `ADMIN_SEED_EMAIL`/`ADMIN_SEED_PASSWORD` in `apps/api/.env` and run `pnpm db:seed`. |

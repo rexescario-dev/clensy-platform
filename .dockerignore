@@ -11,5 +11,5 @@ public
 coverage
 **/coverage
 .git
-.env
+**/.env
 *.log

@@ -40,6 +40,13 @@ services:
     restart: unless-stopped
     ports:
       - '3000:3000'
+    # Runtime configuration (#226): JWT_SECRET, JWT_EXPIRES_IN and the rest of
+    # apps/api/.env reach the container here, never through the image
+    # (.dockerignore excludes every .env). The environment: entries below
+    # take precedence over this file. Required: `docker compose up` refuses
+    # to start when it is missing.
+    env_file:
+      - apps/api/.env
     environment:
       # Container-network address, not the host-mapped ${DB_PORT} — api reaches
       # postgres via the service name, always on its internal 5432.
@@ -48,13 +55,15 @@ services:
       DB_USERNAME: ${DB_USERNAME}
       DB_PASSWORD: ${DB_PASSWORD}
       DB_NAME: ${DB_NAME}
-      # .env is dockerignored — pass through so the container sees the host value.
+      # The three below come from the root .env (or the shell), which Compose
+      # reads for ${…} substitution when it runs. They are not in the image
+      # (.dockerignore keeps every .env out of the build context), and as
+      # environment: entries they override the same keys in apps/api/.env.
       APP_DEBUG: ${APP_DEBUG:-}
-      # Same reason: main.ts's CORS origin check otherwise always falls back
-      # to its http://localhost:3001 default, regardless of .env.
+      # Read by main.ts's CORS origin check; http://localhost:3001 by default.
       WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:3001}
       # The image defaults to production (Dockerfile); the local stack keeps
-      # GraphiQL and Swagger unless .env sets NODE_ENV=production (#109).
+      # GraphiQL and Swagger unless the root .env sets NODE_ENV=production (#109).
       NODE_ENV: ${NODE_ENV:-development}
     depends_on:
       postgres:
