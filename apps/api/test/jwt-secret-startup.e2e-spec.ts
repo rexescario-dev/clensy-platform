@@ -1,4 +1,5 @@
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -104,6 +105,19 @@ async function startChild(
 }
 
 describe('API startup without JWT_SECRET, outside Jest, NODE_ENV=test', () => {
+  // Positive control for the zero-connection assertions below: a TCP
+  // connection to the listener is counted, so a count of 0 means that no
+  // child connected, not that the listener cannot see connections.
+  it('the counting listener counts a connection (control)', async () => {
+    const before = listener.count();
+    await new Promise<void>((resolveClosed, rejectConnect) => {
+      const socket = connect(listener.port, listener.host);
+      socket.once('error', rejectConnect);
+      socket.once('close', () => resolveClosed());
+    });
+    expect(listener.count() - before).toBe(1);
+  });
+
   describe.each([
     ['unset', undefined],
     ['empty', ''],
