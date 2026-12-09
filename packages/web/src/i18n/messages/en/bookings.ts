@@ -53,6 +53,7 @@ export const bookings = {
   empty: 'No bookings.',
   error: 'Unable to load bookings.',
   page: {
+    loading: 'Loading…',
     title: 'Bookings',
   },
   scheduledAt: 'Scheduled at',
