@@ -355,3 +355,56 @@ The owner asked for every M7 observation to be resolved. The Accepted Scope row 
 | R3 | "It cannot pass by accident" in the comment leaves a theoretical gap: a connection opened just before `process.exit` might be accepted after the child exits | Informational; the reviewer requires no change. The realistic regression, TypeORM retrying, is counted (M6 failing-first). The wording is kept, to avoid another code change after review. |
 
 Observations 5 (M9) and 8 (CI on a PR) stay open.
+
+### M9 — Complete (2026-12-09)
+
+```text
+Decision: Complete
+Shipped: #262, JWT_SECRET required under every NODE_ENV, with one Jest run secret per invocation
+  (spec 479dc3e, plan 7105a1b, M6 Complete, M7 Approved twice, M8 Complete)
+Scope (exact paths):
+  - docs/development/testing-and-ci.md (line 32)
+  - docs/architecture/auth-and-tenancy.md (line 51)
+  - apps/api/README.md (configuration paragraph)
+  - docs/superpowers/README.md (design-record index)
+  - this plan (Gate outcomes)
+Content updates:
+  - testing-and-ci.md: "auth services fall back to a test-only secret" replaced. There is no fallback;
+    Jest's globalSetup generates one secret per run, shared by every worker; an exported JWT_SECRET is
+    used instead, and apps/api/.env's is not. Cause: spec §2 (documentation that becomes false), §4.2,
+    §4.3; commits 049baf9, 9c83292.
+  - auth-and-tenancy.md: "except in tests" removed. JWT_SECRET is required in every environment,
+    NODE_ENV=test included. Cause: spec §4.1; commit 9c83292.
+  - apps/api/README.md: "required outside tests" corrected the same way. Found by the M9 inventory
+    (a repository-wide search for test-fallback wording), not listed in spec §2. It is the same false
+    sentence, so it is in M9 scope.
+  - docs/superpowers/README.md: the spec added to the "Platform and API" index (Accepted), as for #263.
+Editorial updates: none
+Verification:
+  - Links checked: the new index link resolves to the spec file
+  - Heading hierarchy checked: no heading added or changed in the edited docs; Gate outcomes headings
+    in this plan are at the same level as the earlier records
+  - Status consistency checked: spec Accepted (rev 2), plan Accepted (rev 2), M6 Complete, M7 Approved
+    (two independent reviews), M8 Complete
+  - Duplicates / outdated refs checked: a repository-wide search (outside docs/superpowers records)
+    finds no "test-only secret", "except in tests", "outside tests" or "built-in JWT fallback";
+    local-development.md and README.md already say JWT_SECRET is required, and remain accurate
+  - Terminology checked: "run secret" and "Jest global setup" match spec §3 and §4.2
+Gate: Documentation complete. Code, behaviour and contracts are unchanged by this stage. Commit f435c1b.
+```
+
+**M7 for the M9 commit: self-review** (docs-only, permitted by `CLAUDE.md`). `f435c1b` changes four Markdown files and no code. Every changed sentence matches the shipped behaviour as verified in M6 and the two M7 reviews:
+- no fallback secret under any `NODE_ENV`;
+- one generated secret per Jest run, shared by every worker;
+- an exported value is kept;
+- `apps/api/.env` is not used by tests.
+
+No finding.
+
+### M10 — N/A (2026-12-09)
+
+M10 does not apply. Process spec §2.12 says M10 applies only when a slice changes workflow assets. `git diff --name-only 0adf111..HEAD` lists nothing under `docs/workflows/`, `workflow.yaml` or `.claude/`.
+
+### Open items (2026-12-09)
+
+- **M7 observation 8 / plan Task 6 Step 5:** `API e2e` and `Release gate` must pass on the slice's pull request (spec §4.4). This needs the owner's approval of a push and a PR. Every check passes locally, including the auth and secret-related suites on Node 20.
