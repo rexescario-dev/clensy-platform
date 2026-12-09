@@ -40,6 +40,13 @@ services:
     restart: unless-stopped
     ports:
       - '3000:3000'
+    # Runtime configuration (#226): JWT_SECRET, JWT_EXPIRES_IN and the rest of
+    # apps/api/.env reach the container here, never through the image
+    # (.dockerignore excludes every .env). The environment: entries below
+    # take precedence over this file. Required: `docker compose up` refuses
+    # to start when it is missing.
+    env_file:
+      - apps/api/.env
     environment:
       # Container-network address, not the host-mapped ${DB_PORT} — api reaches
       # postgres via the service name, always on its internal 5432.
