@@ -5,7 +5,11 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ADMIN_IDENTITY_LOOKUP } from '../application/admin-identity-lookup.port';
 import { AdminScope } from '../domain/admin-scope';
 import { Role } from '../domain/role';
+import { NODE_ENV_CASES, withNodeEnv } from '../../../../test/support/node-env';
 import { JwtStrategy } from '../infrastructure/jwt.strategy';
+
+const MISSING_SECRET_MESSAGE =
+  'JWT_SECRET must be set — platform/auth JwtStrategy refuses to start without it.';
 
 describe('JwtStrategy', () => {
   let strategy: JwtStrategy;
@@ -68,9 +72,6 @@ describe('JwtStrategy', () => {
   });
 });
 
-const MISSING_SECRET_MESSAGE =
-  'JWT_SECRET must be set — platform/auth JwtStrategy refuses to start without it.';
-
 // #262 spec §4.5 item 1: a missing or empty JWT_SECRET is refused under
 // every NODE_ENV, `test` included, with the existing message.
 describe('JwtStrategy JWT_SECRET requirement', () => {
@@ -92,37 +93,14 @@ describe('JwtStrategy JWT_SECRET requirement', () => {
       ],
     }).compile();
 
-  describe.each([
-    ['test', 'test'],
-    ['development', 'development'],
-    ['production', 'production'],
-    ['unset', undefined],
-  ])('with NODE_ENV %s', (_label, nodeEnv) => {
-    const withNodeEnv = async (run: () => Promise<void>): Promise<void> => {
-      const original = process.env.NODE_ENV;
-      if (nodeEnv === undefined) {
-        delete process.env.NODE_ENV;
-      } else {
-        process.env.NODE_ENV = nodeEnv;
-      }
-      try {
-        await run();
-      } finally {
-        if (original === undefined) {
-          delete process.env.NODE_ENV;
-        } else {
-          process.env.NODE_ENV = original;
-        }
-      }
-    };
-
+  describe.each(NODE_ENV_CASES)('with NODE_ENV %s', (_label, nodeEnv) => {
     it.each([
       ['unset', undefined],
       ['empty', ''],
     ])(
       'refuses to start when JWT_SECRET is %s',
       async (_secretLabel, secret) => {
-        await withNodeEnv(async () => {
+        await withNodeEnv(nodeEnv, async () => {
           await expect(buildModule(secret)).rejects.toThrow(
             MISSING_SECRET_MESSAGE,
           );
@@ -131,7 +109,7 @@ describe('JwtStrategy JWT_SECRET requirement', () => {
     );
 
     it('starts with a non-empty JWT_SECRET', async () => {
-      await withNodeEnv(async () => {
+      await withNodeEnv(nodeEnv, async () => {
         const moduleRef = await buildModule(randomBytes(32).toString('hex'));
         expect(moduleRef.get(JwtStrategy)).toBeInstanceOf(JwtStrategy);
       });

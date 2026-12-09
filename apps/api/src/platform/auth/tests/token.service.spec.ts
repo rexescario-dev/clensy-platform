@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { ConfigService } from '@nestjs/config';
 import { JwtModule, JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
+import { NODE_ENV_CASES, withNodeEnv } from '../../../../test/support/node-env';
 import { TokenService } from '../infrastructure/token.service';
 
 // Not listed among the brief's explicit "Files (new)" test files, but the
@@ -30,37 +31,14 @@ describe('TokenService', () => {
 
   // #262 spec §4.5 item 1: a missing or empty JWT_SECRET is refused under
   // every NODE_ENV, `test` included, with the existing message.
-  describe.each([
-    ['test', 'test'],
-    ['development', 'development'],
-    ['production', 'production'],
-    ['unset', undefined],
-  ])('with NODE_ENV %s', (_label, nodeEnv) => {
-    const withNodeEnv = async (run: () => Promise<void>): Promise<void> => {
-      const original = process.env.NODE_ENV;
-      if (nodeEnv === undefined) {
-        delete process.env.NODE_ENV;
-      } else {
-        process.env.NODE_ENV = nodeEnv;
-      }
-      try {
-        await run();
-      } finally {
-        if (original === undefined) {
-          delete process.env.NODE_ENV;
-        } else {
-          process.env.NODE_ENV = original;
-        }
-      }
-    };
-
+  describe.each(NODE_ENV_CASES)('with NODE_ENV %s', (_label, nodeEnv) => {
     it.each([
       ['unset', undefined],
       ['empty', ''],
     ])(
       'refuses to start when JWT_SECRET is %s',
       async (_secretLabel, secret) => {
-        await withNodeEnv(async () => {
+        await withNodeEnv(nodeEnv, async () => {
           const configStub = buildConfigStub({ JWT_SECRET: secret });
           await expect(buildModule(configStub)).rejects.toThrow(
             MISSING_SECRET_MESSAGE,
@@ -70,7 +48,7 @@ describe('TokenService', () => {
     );
 
     it('starts with a non-empty JWT_SECRET', async () => {
-      await withNodeEnv(async () => {
+      await withNodeEnv(nodeEnv, async () => {
         const configStub = buildConfigStub({
           JWT_SECRET: randomBytes(32).toString('hex'),
         });

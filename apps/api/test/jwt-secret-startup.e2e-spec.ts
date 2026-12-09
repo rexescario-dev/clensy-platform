@@ -21,9 +21,15 @@ import { type ChildRun, runChild } from './support/run-child';
 //   defaults (invariant 8).
 //
 // Child a is the real entrypoint (src/main.ts). It always reports
-// TokenService's message: JwtStrategy waits on the database-backed
-// ADMIN_IDENTITY_LOOKUP and TokenService does not, so the order is
-// structural, not a race. Children b and c start one class each.
+// TokenService's message, and makes no database connection, for two
+// reasons, neither of them timing:
+// - TokenService needs no database, while JwtStrategy waits on the
+//   database-backed ADMIN_IDENTITY_LOOKUP, so TokenService fails first;
+// - Nest's startup error handler (ExceptionsZone) exits the process
+//   synchronously on that failure, before TypeORM's asynchronous
+//   DataSource initialisation reaches connect.
+// If a future change breaks either, the zero-connection assertion fails;
+// it cannot pass by accident. Children b and c start one class each.
 
 const CHILD_TIMEOUT_MS = 60_000;
 const TEST_TIMEOUT_MS = 90_000;
