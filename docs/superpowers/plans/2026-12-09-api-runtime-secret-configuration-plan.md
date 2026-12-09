@@ -523,9 +523,9 @@ Checks:
 - Stage responsibilities do not overlap (§2.10 item 3): yes. One question per stage (spec §2.1). The author/review pairs
   (M2/M3, M4/M5, M6/M7) each say in their non-goals or preconditions not to do the other's work (for example
   design-review.md: no re-authoring under M2 rules). M8 excludes docs (M9), and M9 excludes M10
-- Artifacts trace to Accepted predecessors (§2.10 item 4): yes. M4–M9 each require the Accepted spec (and the plan from
-  M6 on) to be cited: design-review 2, plan-review 14, implementation-execution 19, code-review 12, refactoring 6,
-  documentation-execution 5 mentions
+- Artifacts trace to Accepted predecessors (§2.10 item 4): yes. implementation-planning, plan-review,
+  implementation-execution, code-review, refactoring and documentation-execution each list the Accepted spec in their
+  Preconditions (and the plan from M6 on)
 - M6 MUST NOT begin before M5 Accept: stated in spec and in implementation-execution.md:13-19
 - Cross-references: 74 relative links in docs/workflows, 0 broken
 - Providers: workflow.yaml issueTracker/sourceControl/pullRequests = github, used throughout this slice
@@ -628,3 +628,4 @@ Gate: Workflow validated
   - N-1: the re-review record overstated the reviewer's independence ("not seen the earlier reviews"). It now says the reviewer had not seen the earlier reviewers' reports, only the gate records in this plan.
   - N-2: the re-review record pointed to this confirmation before it existed. It now points here.
   - N-3: the M10 record lacked §2.10 items 2–4. A line was added for each, checked against the prompts' Preconditions, non-goals and citation requirements.
+- **Third check (`3f0ed58..7ee945d`), same reviewer:** **Approved for merge carries over to `7ee945d`**. It confirmed that N-1, N-2 and N-3 are resolved, that §2.10 items 2–4 hold against the prompts, that this section summarises its second report accurately, and that only the plan changed. One more non-blocking finding, N-4: the item-4 line listed design-review (M3, which reviews a Draft) instead of implementation-planning (M4), and gave per-prompt counts from an unstated grep. **Resolved** by replacing that line with the reviewer's suggested wording, without the counts, in the commit that adds this bullet. The change is records-only and was applied exactly as the reviewer suggested; it was not sent back for another review.
