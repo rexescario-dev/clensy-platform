@@ -17,13 +17,17 @@ Two files, both gitignored, both created from [`.env.example`](../../.env.exampl
 | File | Read by | Must contain |
 | --- | --- | --- |
 | `.env` (root) | `docker compose`, for `${…}` substitution in `docker-compose.yml` | `DB_USERNAME`, `DB_PASSWORD`, `DB_NAME`, `DB_PORT`. Optional: `APP_DEBUG`, `WEB_ORIGIN`, `NODE_ENV`. |
-| `apps/api/.env` | The API (Nest `ConfigModule`), the TypeORM CLI and both seed scripts; e2e reads its connection values but never `DB_NAME` | `JWT_SECRET` (required; the API refuses to start without it), `JWT_EXPIRES_IN`, the same `DB_*` values. Optional: `ADMIN_SEED_EMAIL`, `ADMIN_SEED_PASSWORD`. |
+| `apps/api/.env` | The API (Nest `ConfigModule`) on the host, the `api` container (through Compose `env_file`), the TypeORM CLI and both seed scripts; e2e reads its connection values but never `DB_NAME` | `JWT_SECRET` (required; the API refuses to start without it), `JWT_EXPIRES_IN`, the same `DB_*` values. Optional: `ADMIN_SEED_EMAIL`, `ADMIN_SEED_PASSWORD`. |
 
-How `apps/api/.env` reaches the container: `.dockerignore` excludes only the root `.env`, so `apps/api/.env` is copied into the API image at build time. `docker-compose.yml` then overrides `DB_HOST`/`DB_PORT` with the container-network address (`postgres:5432`), and environment variables win over the file. **Rebuild the image (`--build`) after changing `apps/api/.env`.**
+How `apps/api/.env` reaches the container: as runtime configuration, never as image content. `.dockerignore` excludes every file named `.env`, at any depth, so no `.env` file is in the build context or in any image. When Compose creates the `api` container, it loads `apps/api/.env` into the container's environment (`env_file` in `docker-compose.yml`). The `api` service's `environment:` entries win over the file: `DB_HOST` and `DB_PORT` (the container-network address `postgres:5432`), `DB_USERNAME`, `DB_PASSWORD` and `DB_NAME` (from the root `.env`), and `APP_DEBUG`, `WEB_ORIGIN` and `NODE_ENV`. The container needs `JWT_SECRET` (required) and takes `JWT_EXPIRES_IN` (default `8h`) from the file.
+
+- **After editing `apps/api/.env`,** recreate the container: `docker compose up -d api`. No rebuild is needed.
+- **The file must exist.** Without it, `docker compose up`, `create`, `run`, `config` and `build <service>` stop with `env file …/apps/api/.env not found`. `docker compose build` with no service names, `ps`, `logs` and `down` still work (run without `-f`).
+- **Syntax.** Compose reads this file with its own parser, which expands `$`. Keep each line as `KEY=value`, with the value unquoted and free of `$`, `#`, spaces and quotes, or in single quotes; blank lines and `#` comment lines are fine. Within that form, the host-run API and the container see the same values. `openssl rand -base64 32` produces a value that fits.
 
 On the host, `DB_HOST=localhost` and `DB_PORT` (the host-mapped port) in `apps/api/.env` are what `pnpm db:seed` and the migration commands use.
 
-`apps/web` needs no file for local use: `NEXT_PUBLIC_API_URL` defaults to `http://localhost:3000/graphql` (see [`apps/web/.env.example`](../../apps/web/.env.example)). That URL is reached by the browser, so it is the host-mapped port, not the container network.
+`apps/web` needs no file for local use: `NEXT_PUBLIC_API_URL` defaults to `http://localhost:3000/graphql` (see [`apps/web/.env.example`](../../apps/web/.env.example)). That URL is reached by the browser, so it is the host-mapped port, not the container network. The `web` image does not see `apps/web/.env`, which is excluded from the build like every `.env`; a value it needs at build time goes in another `.env.*` file, such as `apps/web/.env.local`.
 
 Never commit either `.env` file, and never put real credentials in `.env.example`.
 
@@ -102,7 +106,7 @@ Failures, which write nothing and exit non-zero:
 
 The Compose `postgres` server holds two databases: **`clensy`**, the development database that Compose, the API, the migrations and both seeders use, and **`clensy_test`**, which the API e2e suites use. The e2e run creates and migrates `clensy_test` on its first run, so no setup step is needed. `docker compose down -v` deletes both; the next e2e run recreates `clensy_test`, and `docker compose up` (the `migrate` service) plus the seeders recreate `clensy`.
 
-**Do not export `DB_NAME` in your shell.** e2e takes its database name only from the launch environment, never from a file, and fails with an error if that name is not a **Test database**: one that matches `^(?=.{6,63}$)[a-z][a-z0-9_]*_test$` (lowercase ASCII letters, digits and underscores, starting with a letter, ending in `_test`, 6 to 63 bytes). Compose and the host tools would follow an exported `DB_NAME=clensy_test` into the test database, where e2e then deletes their data. To see what Compose will use: `docker compose config | grep DB_NAME`.
+**Do not export `DB_NAME` in your shell.** e2e takes its database name only from the launch environment, never from a file, and fails with an error if that name is not a **Test database**: one that matches `^(?=.{6,63}$)[a-z][a-z0-9_]*_test$` (lowercase ASCII letters, digits and underscores, starting with a letter, ending in `_test`, 6 to 63 bytes). Compose and the host tools would follow an exported `DB_NAME=clensy_test` into the test database, where e2e then deletes their data. To see what Compose will use: `docker compose config | grep DB_NAME` (it needs `apps/api/.env` to exist). Keep the `grep`: the full `docker compose config` output includes `JWT_SECRET`, so do not paste or share it.
 
 | Actor | Where | Database name from | Host:port | Database |
 | --- | --- | --- | --- | --- |
@@ -181,7 +185,8 @@ Then open http://localhost:3001/login and sign in with the `ADMIN_SEED_*` creden
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| `api` keeps restarting; logs say `JWT_SECRET must be set` | `apps/api/.env` missing, or `JWT_SECRET` empty, when the image was built | Set `JWT_SECRET` in `apps/api/.env` (for example `openssl rand -base64 32`), then `docker compose up -d --build`. |
+| `api` keeps restarting; logs say `JWT_SECRET must be set` | `JWT_SECRET` missing or empty in `apps/api/.env` | Set `JWT_SECRET` in `apps/api/.env` (for example `openssl rand -base64 32`), then `docker compose up -d api`. No rebuild is needed. |
+| `docker compose up` (or `config`) fails with `env file …/apps/api/.env not found` | `apps/api/.env` does not exist | Create it from [`.env.example`](../../.env.example) (see [environment files](#environment-files)). |
 | `docker compose up` fails with `port is already allocated` / `address already in use` on 3000 or 3001 | Another process or Compose stack holds the port (for example a second checkout's stack) | Stop it: `docker ps`, `lsof -i :3000`. These ports are fixed; see [ports](#start-the-stack). |
 | `postgres` fails to bind its port | Something else already uses `DB_PORT` (often a local Postgres on 5432) | Change `DB_PORT` in both `.env` and `apps/api/.env`. |
 | `api` and `web` never start; `migrate` exited non-zero | A migration refused to run against existing data | `docker compose logs migrate`; the migration's own pre-check message names the rows. See [database migrations](../development/database-migrations.md). |
