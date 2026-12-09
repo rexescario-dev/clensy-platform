@@ -48,7 +48,7 @@ sequenceDiagram
 
 - **Login.** The `login` mutation checks the email and password (bcrypt) and issues a JWT whose only claim is `sub` (the admin id). The API sets it as the `clensy_admin_session` cookie: `HttpOnly`, `Secure`, `SameSite=Lax`, `Max-Age` from `JWT_EXPIRES_IN` (default `8h`). `logout` clears it.
 - **Every request.** `AuthGuard` (Passport `jwt` strategy) reads the cookie, never an `Authorization` header, verifies it, and re-loads the admin. A disabled or deleted account is rejected on its next request even though its token has not expired. A login whose stored scope and tenant disagree is refused.
-- **Secret.** `JWT_SECRET` is required; `TokenService` and `JwtStrategy` refuse to start without it, except in tests.
+- **Secret.** `JWT_SECRET` is required in every environment, `NODE_ENV=test` included; `TokenService` and `JwtStrategy` refuse to start without it. There is no fallback secret. Test runs get a generated one from the Jest global setup.
 - **Web app.** The browser holds no token: the cookie is HttpOnly, and Apollo Client sends it with `credentials: 'include'`. The API allows exactly one CORS origin, `WEB_ORIGIN`. `apps/web/middleware.ts` redirects `/app/*` to `/login` when the cookie is absent, and the web `SessionGuard` sends the user to `/login` when the API answers `UNAUTHENTICATED`. These are UX only.
 
 ## Authorization
