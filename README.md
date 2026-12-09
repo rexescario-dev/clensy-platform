@@ -24,7 +24,7 @@ flowchart LR
 
 - Docker with Compose v2
 - Node.js 20 and pnpm 10.30.3 (run `corepack enable`; the version is pinned in `package.json`)
-- Free host ports **3000** (API), **3001** (web) and **5432** (Postgres). 3000 and 3001 are fixed in `docker-compose.yml`; the Postgres port is `DB_PORT` in `.env`.
+- Free host ports **3000** (API), **3001** (web) and **5432** (Postgres). 3000 and 3001 are fixed in `docker-compose.yml`; the Postgres port is `DB_PORT` in `.env`. Postgres is published on localhost (`127.0.0.1`) only. With Docker's default firewall rules on Docker Engine 28.0 or later, other machines cannot reach it through that port; on older Docker Engine versions, hosts on the same local network may still be able to. Upgrading to Docker Engine 28.0 or later gives that protection. See [ports](docs/getting-started/local-development.md#start-the-stack).
 
 ## Run locally
 

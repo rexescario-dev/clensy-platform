@@ -49,12 +49,12 @@ flowchart LR
 
 | Service | Image | Host port | Notes |
 | --- | --- | --- | --- |
-| `postgres` | `postgres:16-alpine` | `${DB_PORT}` | Data in the `clensy_postgres_data` volume. |
+| `postgres` | `postgres:16-alpine` | `127.0.0.1:${DB_PORT}` | Data in the `clensy_postgres_data` volume. Localhost only; see **Ports**. |
 | `migrate` | `Dockerfile` | — | Applies pending migrations, then exits. |
 | `api` | `Dockerfile` | 3000 | Runs as `NODE_ENV=development` unless `.env` sets `NODE_ENV=production`. |
 | `web` | `Dockerfile.web` | 3001 | Production Next.js build (`next start`). |
 
-**Ports.** 3000 and 3001 are fixed in `docker-compose.yml`, and the rest of the setup assumes them: the web app calls `http://localhost:3000/graphql` by default and the API allows CORS from `http://localhost:3001` by default. Only the Postgres host port is configurable (`DB_PORT`). If another process or Compose stack holds 3000 or 3001, `docker compose up` fails with `port is already allocated` or `address already in use`; stop that process first. Two checkouts of this repository cannot run their stacks at the same time.
+**Ports.** 3000 and 3001 are fixed in `docker-compose.yml`, and the rest of the setup assumes them: the web app calls `http://localhost:3000/graphql` by default and the API allows CORS from `http://localhost:3001` by default. Only the Postgres host port is configurable (`DB_PORT`). Postgres is published on localhost (`127.0.0.1`) only, never on the machine's other network addresses. With Docker's default firewall rules on Docker Engine 28.0 or later, other machines cannot reach it through that port. On older Docker Engine versions, hosts on the same local network may still be able to reach a port published on localhost. Upgrading to Docker Engine 28.0 or later gives that protection (`docker version --format '{{.Server.Version}}'` shows your version). If another process or Compose stack holds 3000 or 3001, `docker compose up` fails with `port is already allocated` or `address already in use`; stop that process first. Two checkouts of this repository cannot run their stacks at the same time.
 
 The stack runs **built images**, not watch mode. After changing code, run `docker compose up -d --build` again.
 
@@ -191,7 +191,7 @@ Then open http://localhost:3001/login and sign in with the `ADMIN_SEED_*` creden
 | `postgres` fails to bind its port | Something else already uses `DB_PORT` (often a local Postgres on 5432) | Change `DB_PORT` in both `.env` and `apps/api/.env`. |
 | `api` and `web` never start; `migrate` exited non-zero | A migration refused to run against existing data | `docker compose logs migrate`; the migration's own pre-check message names the rows. See [database migrations](../development/database-migrations.md). |
 | Login fails on a fresh database | No admin exists yet | Set `ADMIN_SEED_EMAIL`/`ADMIN_SEED_PASSWORD` in `apps/api/.env` and run `pnpm db:seed`. |
-| `pnpm db:seed` cannot connect | Host-side values in `apps/api/.env` do not match the stack | `DB_HOST=localhost`, `DB_PORT` = the host-mapped port, same credentials as the root `.env`. |
+| `pnpm db:seed` cannot connect | Host-side values in `apps/api/.env` do not match the stack, or `localhost` resolved to IPv6 (`::1`) and the client did not fall back to IPv4 | `DB_HOST=localhost`, `DB_PORT` = the host-mapped port, same credentials as the root `.env`. Postgres is published on IPv4 localhost only. If `localhost` resolves to `::1` first and the tool does not fall back (for example Node.js earlier than 20), set `DB_HOST=127.0.0.1` in `apps/api/.env`. |
 | `pnpm --filter api test:e2e` fails at once with `e2e DB_NAME "…" is not a Test database` | `DB_NAME` is set in the shell to a name that is not a Test database (for example `clensy` after `set -a; . ./.env`) | `unset DB_NAME`, or set it to a Test-database name such as `clensy_test`. e2e never reads `DB_NAME` from a file. |
 | e2e fails at `globalSetup` with `pending migration(s)`, or suites fail on schema after switching branches | `clensy_test` is stale or diverged | Drop it (see [resetting a stale `clensy_test`](#development-and-e2e-databases)); the next run recreates it. |
 | Browser requests fail with CORS errors | The web app runs on a different origin than `WEB_ORIGIN` | Set `WEB_ORIGIN` in the root `.env` to the web origin and recreate `api`. |
