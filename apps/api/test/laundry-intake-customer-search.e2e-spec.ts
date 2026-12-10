@@ -3,7 +3,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import { App } from 'supertest/types';
-import { DataSource } from 'typeorm';
+import { DataSource, In } from 'typeorm';
 import { AppModule } from '../src/app/app.module';
 import { CustomerEntity } from '../src/modules/customers/infrastructure/persistence/customer.entity';
 import { Role } from '../src/platform/auth/domain/role';
@@ -287,54 +287,69 @@ describe('laundry intake customer search (e2e)', () => {
     const namesakes = Array.from({ length: 21 }, (_, index) =>
       row(`a${index + 1}jo-${tag}@example.com`),
     );
-    await repository.insert([...namesakes, row(`jo-${tag}@example.com`)]);
-    const target = await repository.findOneByOrFail({
-      email: `jo-${tag}@example.com`,
-      tenantId: BOOTSTRAP_TENANT_ID,
-    });
+    const rows = [...namesakes, row(`jo-${tag}@example.com`)];
+    // The rows live in the shared bootstrap tenant: remove exactly these.
+    try {
+      await repository.insert(rows);
+      const target = await repository.findOneByOrFail({
+        email: `jo-${tag}@example.com`,
+        tenantId: BOOTSTRAP_TENANT_ID,
+      });
 
-    const exact = await gql(
-      schedulerCookie,
-      SEARCH,
-      exactVariables(`JO-${tag}@EXAMPLE.COM`),
-    );
-    expect(exact.body.errors).toBeUndefined();
-    expect(
-      exact.body.data.customers.nodes.map((n: { id: string }) => n.id),
-    ).toEqual([target.id]);
+      const exact = await gql(
+        schedulerCookie,
+        SEARCH,
+        exactVariables(`JO-${tag}@EXAMPLE.COM`),
+      );
+      expect(exact.body.errors).toBeUndefined();
+      expect(
+        exact.body.data.customers.nodes.map((n: { id: string }) => n.id),
+      ).toEqual([target.id]);
 
-    const contains = await containsIds(
-      schedulerCookie,
-      `jo-${tag}@example.com`,
-    );
-    expect(contains.ids).toHaveLength(20);
-    expect(contains.totalCount).toBe(22);
-  });
-
-  it('an or filter on email or phone never reaches another tenant', async () => {
-    const t2 = await createTestTenant(dataSource);
-    tenantIds.push(t2);
-    const email = `t2-${tag}@example.com`;
-    const phone = `777-${tag}`;
-    await dataSource.getRepository(CustomerEntity).insert({
-      tenantId: t2,
-      email,
-      fullName: `Other Tenant ${tag}`,
-      notes: null,
-      phone,
-    });
-    for (const text of [email, phone]) {
-      expect(await containsIds(schedulerCookie, text)).toEqual({
-        ids: [],
-        totalCount: 0,
+      const contains = await containsIds(
+        schedulerCookie,
+        `jo-${tag}@example.com`,
+      );
+      expect(contains.ids).toHaveLength(20);
+      expect(contains.totalCount).toBe(22);
+    } finally {
+      await repository.delete({
+        email: In(rows.map((r) => r.email)),
+        tenantId: BOOTSTRAP_TENANT_ID,
       });
     }
   });
 
+  // One case per field, so a leak through one does not hide the other.
+  it.each(['email', 'phone'] as const)(
+    'an or filter on %s never reaches another tenant',
+    async (field) => {
+      const t2 = await createTestTenant(dataSource);
+      tenantIds.push(t2);
+      const values = {
+        email: `t2-${tag}@example.com`,
+        phone: `777-${tag}`,
+      };
+      await dataSource.getRepository(CustomerEntity).insert({
+        tenantId: t2,
+        email: values.email,
+        fullName: `Other Tenant ${tag}`,
+        notes: null,
+        phone: values.phone,
+      });
+      expect(await containsIds(schedulerCookie, values[field])).toEqual({
+        ids: [],
+        totalCount: 0,
+      });
+    },
+  );
+
   it('the count runs under the same tenant-scoped filter', async () => {
-    const { queries } = await withCapturedSql(dataSource, () =>
-      containsIds(schedulerCookie, `ana ${tag}`),
+    const { queries, result } = await withCapturedSql(dataSource, () =>
+      containsIds(schedulerCookie, `ana reyes ${tag}`),
     );
+    // Two same-tenant customers match: the SQL below is for a non-empty read.
+    expect(result.totalCount).toBe(2);
     const customerQueries = queries.filter((query) =>
       query.includes('customer_entity'),
     );
