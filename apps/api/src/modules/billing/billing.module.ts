@@ -7,6 +7,7 @@ import { CatalogModule } from '../catalog/catalog.module';
 import { CustomersModule } from '../customers/customers.module';
 import { LaundryModule } from '../laundry/laundry.module';
 import { InvoicePaymentWriter } from './application/services/invoice-payment-writer';
+import { InvoiceVoidWriter } from './application/services/invoice-void-writer';
 import { InvoicesService } from './application/services/invoices.service';
 import { InvoiceEntity } from './infrastructure/persistence/invoice.entity';
 import { InvoiceLineEntity } from './infrastructure/persistence/invoice-line.entity';
@@ -40,6 +41,7 @@ import { InvoiceLineType } from './presentation/graphql/invoice-line.type';
   providers: [
     InvoicesService,
     InvoicePaymentWriter,
+    InvoiceVoidWriter,
     InvoiceReadResolver,
     InvoiceResolver,
   ],

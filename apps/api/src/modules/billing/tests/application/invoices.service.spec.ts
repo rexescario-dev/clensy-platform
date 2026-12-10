@@ -17,6 +17,8 @@ import { InvoicePaymentStatus } from '../../domain/invoice-payment-status';
 import { InvoicePaymentTerms } from '../../domain/invoice-payment-terms';
 import { InvoiceEntity } from '../../infrastructure/persistence/invoice.entity';
 import { InvoicesService } from '../../application/services/invoices.service';
+import { InvoicePaymentWriter } from '../../application/services/invoice-payment-writer';
+import { InvoiceVoidWriter } from '../../application/services/invoice-void-writer';
 
 // Mocked Repository/DataSource unit tests (plan §7 Slice D). The mock
 // `manager` stands in for the transaction EntityManager; `query` answers the
@@ -36,6 +38,8 @@ describe('InvoicesService', () => {
   let servicesService: { getServicesByIds: jest.Mock };
   let addOnsService: { getAddOnsByIds: jest.Mock };
   let auditLogger: { log: jest.Mock };
+  let paymentWriter: { lockForPayment: jest.Mock };
+  let voidWriter: { applyVoid: jest.Mock };
 
   const anOrder = (over = {}) => ({
     id: 'order-1',
@@ -111,6 +115,8 @@ describe('InvoicesService', () => {
         .mockResolvedValue([{ id: 'addon-1', name: 'Starch Finish' }]),
     };
     auditLogger = { log: jest.fn().mockResolvedValue(undefined) };
+    paymentWriter = { lockForPayment: jest.fn().mockResolvedValue(null) };
+    voidWriter = { applyVoid: jest.fn().mockResolvedValue(undefined) };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -124,6 +130,8 @@ describe('InvoicesService', () => {
         { provide: ServicesService, useValue: servicesService },
         { provide: AddOnsService, useValue: addOnsService },
         { provide: AUDIT_LOGGER, useValue: auditLogger },
+        { provide: InvoicePaymentWriter, useValue: paymentWriter },
+        { provide: InvoiceVoidWriter, useValue: voidWriter },
       ],
     }).compile();
 
@@ -426,6 +434,133 @@ describe('InvoicesService', () => {
           : Promise.resolve(entity),
       );
       await expect(service.generateFromOrder(cmd())).rejects.toBe(err);
+    });
+  });
+
+  // Invoice Voiding spec §4.4, §4.6 (#222 plan Task 3).
+  describe('voidInvoice', () => {
+    const voidCmd = (over = {}) => ({
+      actorId: 'actor-1',
+      invoiceId: 'inv-1',
+      tenantId: 't-a',
+      reason: '  Wrong terms  ',
+      ...over,
+    });
+    const locked = (over = {}) => ({
+      id: 'inv-1',
+      tenantId: 't-a',
+      amountPaidMinorUnits: 0,
+      invoiceNumber: 'INV-2026-000042',
+      paymentStatus: InvoicePaymentStatus.UNPAID,
+      ...over,
+    });
+
+    it.each([
+      ['   ', 'A void reason is required'],
+      ['a'.repeat(501), 'The void reason must be at most 500 characters'],
+    ])(
+      'A1/A2: rejects reason %# before opening a transaction',
+      async (reason, message) => {
+        await expect(service.voidInvoice(voidCmd({ reason }))).rejects.toThrow(
+          new BadRequestException(message),
+        );
+        expect(dataSource.transaction).not.toHaveBeenCalled();
+      },
+    );
+
+    it('B1: a missing locked row is NotFoundException', async () => {
+      paymentWriter.lockForPayment.mockResolvedValue(null);
+      await expect(service.voidInvoice(voidCmd())).rejects.toThrow(
+        new NotFoundException('Invoice inv-1 not found'),
+      );
+      expect(voidWriter.applyVoid).not.toHaveBeenCalled();
+    });
+
+    it('B2: an already VOID invoice is rejected with no write and no audit', async () => {
+      paymentWriter.lockForPayment.mockResolvedValue(
+        locked({ paymentStatus: InvoicePaymentStatus.VOID }),
+      );
+      await expect(service.voidInvoice(voidCmd())).rejects.toThrow(
+        new BadRequestException('Invoice is already void'),
+      );
+      expect(voidWriter.applyVoid).not.toHaveBeenCalled();
+      expect(auditLogger.log).not.toHaveBeenCalled();
+    });
+
+    it('B3: an invoice holding money names the amount and says refund first', async () => {
+      paymentWriter.lockForPayment.mockResolvedValue(
+        locked({
+          amountPaidMinorUnits: 400,
+          paymentStatus: InvoicePaymentStatus.PARTIALLY_PAID,
+        }),
+      );
+      await expect(service.voidInvoice(voidCmd())).rejects.toThrow(
+        new BadRequestException(
+          'Invoice still holds ₱4.00 in payments. Refund every payment before voiding it',
+        ),
+      );
+      expect(voidWriter.applyVoid).not.toHaveBeenCalled();
+      expect(auditLogger.log).not.toHaveBeenCalled();
+    });
+
+    it.each([InvoicePaymentStatus.UNPAID, InvoicePaymentStatus.REFUNDED])(
+      'voids a %s invoice holding no money: write, one audit, re-read',
+      async (previousPaymentStatus) => {
+        paymentWriter.lockForPayment.mockResolvedValue(
+          locked({ paymentStatus: previousPaymentStatus }),
+        );
+        const reread = { id: 'inv-1', paymentStatus: 'VOID' };
+        manager.findOneByOrFail.mockResolvedValue(reread);
+
+        await expect(service.voidInvoice(voidCmd())).resolves.toBe(reread);
+
+        expect(paymentWriter.lockForPayment).toHaveBeenCalledWith(
+          manager,
+          'inv-1',
+          't-a',
+        );
+        expect(voidWriter.applyVoid).toHaveBeenCalledWith(
+          manager,
+          { id: 'inv-1', tenantId: 't-a' },
+          { voidedByStaffId: 'actor-1', voidReason: 'Wrong terms' },
+        );
+        expect(auditLogger.log).toHaveBeenCalledTimes(1);
+        expect(auditLogger.log).toHaveBeenCalledWith({
+          actorId: 'actor-1',
+          entityId: 'inv-1',
+          tenantId: 't-a',
+          action: 'invoice.voided',
+          entityType: 'invoice',
+          metadata: {
+            invoiceNumber: 'INV-2026-000042',
+            previousPaymentStatus,
+            reason: 'Wrong terms',
+          },
+          scope: AdminScope.TENANT,
+        });
+        expect(manager.findOneByOrFail).toHaveBeenCalledWith(InvoiceEntity, {
+          id: 'inv-1',
+          tenantId: 't-a',
+        });
+      },
+    );
+
+    it('takes the lock before every check, and writes before the audit', async () => {
+      const order: string[] = [];
+      paymentWriter.lockForPayment.mockImplementation(() => {
+        order.push('lock');
+        return Promise.resolve(locked());
+      });
+      voidWriter.applyVoid.mockImplementation(() => {
+        order.push('write');
+        return Promise.resolve();
+      });
+      auditLogger.log.mockImplementation(() => {
+        order.push('audit');
+        return Promise.resolve();
+      });
+      await service.voidInvoice(voidCmd());
+      expect(order).toEqual(['lock', 'write', 'audit']);
     });
   });
 

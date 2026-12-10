@@ -29,7 +29,11 @@ import { InvoicePaymentTerms } from '../../domain/invoice-payment-terms';
 import { InvoiceEntity } from '../../infrastructure/persistence/invoice.entity';
 import { allocateInvoiceNumber } from '../../infrastructure/persistence/invoice-number-counter';
 import { InvoiceLineEntity } from '../../infrastructure/persistence/invoice-line.entity';
+import { normalizeVoidReason, voidRejection } from '../../domain/invoice-void';
 import { GenerateInvoiceFromOrderCommand } from '../commands/generate-invoice-from-order.command';
+import { VoidInvoiceCommand } from '../commands/void-invoice.command';
+import { InvoicePaymentWriter } from './invoice-payment-writer';
+import { InvoiceVoidWriter } from './invoice-void-writer';
 import { isInvoiceGenerationConflict } from './invoice-generation-conflict';
 import { tenantAuditTags } from '../../../../platform/audit/application/audit-tags';
 
@@ -50,6 +54,12 @@ const EXCLUDED_STATUSES: ReadonlySet<LaundryOrderStatus> = new Set([
   LaundryOrderStatus.REFUNDED,
 ]);
 
+// Integer-only peso formatting for the B3 message (#222 planning decision
+// c; the payments `formatPesos` shape). B3 fires only when net paid > 0.
+function formatPesos(minorUnits: number): string {
+  return `₱${Math.trunc(minorUnits / 100)}.${String(minorUnits % 100).padStart(2, '0')}`;
+}
+
 @Injectable()
 export class InvoicesService {
   constructor(
@@ -60,6 +70,8 @@ export class InvoicesService {
     private readonly servicesService: ServicesService,
     private readonly addOnsService: AddOnsService,
     @Inject(AUDIT_LOGGER) private readonly auditLogger: AuditLogger,
+    private readonly paymentWriter: InvoicePaymentWriter,
+    private readonly voidWriter: InvoiceVoidWriter,
   ) {}
 
   // The one-time generation of an immutable invoice from a priced laundry
@@ -178,6 +190,71 @@ export class InvoicesService {
       return null;
     }
     return this.invoiceRepository.findOneBy({ id, tenantId });
+  }
+
+  // Voids an invoice that holds no money (Invoice Voiding spec §4.4, §4.6).
+  // The reason checks (A1, A2) run before the transaction. Everything else
+  // runs under the #39 invoice lock (`lockForPayment`), so a payment or
+  // refund and a void on the same invoice serialize: the row checks (B1–B3)
+  // read the locked row, the write and the `invoice.voided` audit commit or
+  // roll back together, and the order (`modules/laundry`) is never touched.
+  // First failure wins; there is no idempotency key — a repeat is B2.
+  async voidInvoice(command: VoidInvoiceCommand): Promise<Invoice> {
+    const normalized = normalizeVoidReason(command.reason);
+    if (!normalized.ok) {
+      throw new BadRequestException(
+        normalized.error === 'empty'
+          ? 'A void reason is required'
+          : 'The void reason must be at most 500 characters',
+      );
+    }
+    const { reason } = normalized;
+
+    return this.dataSource.transaction((manager) =>
+      runAuditInTransaction(manager, async () => {
+        const invoice = await this.paymentWriter.lockForPayment(
+          manager,
+          command.invoiceId,
+          command.tenantId,
+        );
+        if (!invoice) {
+          throw new NotFoundException(`Invoice ${command.invoiceId} not found`);
+        }
+        const rejection = voidRejection(invoice);
+        if (rejection === 'alreadyVoid') {
+          throw new BadRequestException('Invoice is already void');
+        }
+        if (rejection === 'moneyHeld') {
+          throw new BadRequestException(
+            `Invoice still holds ${formatPesos(invoice.amountPaidMinorUnits)} in payments. Refund every payment before voiding it`,
+          );
+        }
+
+        await this.voidWriter.applyVoid(
+          manager,
+          { id: invoice.id, tenantId: invoice.tenantId },
+          { voidedByStaffId: command.actorId, voidReason: reason },
+        );
+
+        await this.auditLogger.log({
+          actorId: command.actorId,
+          entityId: invoice.id,
+          action: 'invoice.voided',
+          entityType: ENTITY_TYPE,
+          metadata: {
+            invoiceNumber: invoice.invoiceNumber,
+            previousPaymentStatus: invoice.paymentStatus,
+            reason,
+          },
+          ...tenantAuditTags(invoice.tenantId),
+        });
+
+        return manager.findOneByOrFail(InvoiceEntity, {
+          id: invoice.id,
+          tenantId: invoice.tenantId,
+        });
+      }),
+    );
   }
 
   private assertEligible(order: OrderForInvoicing): void {
