@@ -226,97 +226,108 @@ function walkPlan(node: PlanNode, indexes: Set<string>, types: Set<string>) {
       try {
         if (tenantId) await removeTestTenants(dataSource, [tenantId]);
       } finally {
-        await app.close();
+        await app?.close();
       }
     });
 
     it('keeps every customer-search statement under 100 ms at p95', async () => {
-      for (const text of TEXTS) {
-        const pattern = { iLike: `%${escapeLike(text)}%` };
-        const contains = await capture(CONTAINS, {
-          f: {
-            or: [{ fullName: pattern }, { phone: pattern }, { email: pattern }],
-          },
-          p: { limit: 20 },
-          s: [
-            { direction: 'ASC', field: 'fullName' },
-            { direction: 'ASC', field: 'id' },
-          ],
-        });
-        const exact = await capture(EXACT, {
-          f: { email: { iLike: escapeLike(text) } },
-          p: { limit: 1 },
-        });
-        reads.push(
-          {
-            read: 'contains',
-            roundTripMs: contains.ms,
-            statementCount: contains.sqls.length,
+      // Whatever was measured is written even when a statement fails
+      // mid-loop; an incomplete run is marked and its bar is not asserted.
+      let complete = false;
+      try {
+        for (const text of TEXTS) {
+          const pattern = { iLike: `%${escapeLike(text)}%` };
+          const contains = await capture(CONTAINS, {
+            f: {
+              or: [
+                { fullName: pattern },
+                { phone: pattern },
+                { email: pattern },
+              ],
+            },
+            p: { limit: 20 },
+            s: [
+              { direction: 'ASC', field: 'fullName' },
+              { direction: 'ASC', field: 'id' },
+            ],
+          });
+          const exact = await capture(EXACT, {
+            f: { email: { iLike: escapeLike(text) } },
+            p: { limit: 1 },
+          });
+          reads.push(
+            {
+              read: 'contains',
+              roundTripMs: contains.ms,
+              statementCount: contains.sqls.length,
+              text,
+            },
+            {
+              read: 'exact',
+              roundTripMs: exact.ms,
+              statementCount: exact.sqls.length,
+              text,
+            },
+          );
+          // 3 statements per text: contains nodes, contains count, exact nodes.
+          expect(contains.sqls).toHaveLength(2);
+          expect(exact.sqls).toHaveLength(1);
+          const count = contains.sqls.filter((s) => /count\(/i.test(s.sql));
+          const nodes = contains.sqls.filter((s) => !/count\(/i.test(s.sql));
+          expect(count).toHaveLength(1);
+          expect(nodes).toHaveLength(1);
+          await measure(
             text,
-          },
-          {
-            read: 'exact',
-            roundTripMs: exact.ms,
-            statementCount: exact.sqls.length,
+            'contains-nodes',
+            nodes[0].sql,
+            nodes[0].parameters,
+          );
+          await measure(
             text,
-          },
+            'contains-count',
+            count[0].sql,
+            count[0].parameters,
+          );
+          await measure(
+            text,
+            'exact-nodes',
+            exact.sqls[0].sql,
+            exact.sqls[0].parameters,
+          );
+        }
+        complete = true;
+      } finally {
+        const counts = await dataSource.query(
+          `SELECT (SELECT count(*)::int FROM "customer_entity" WHERE "tenantId" = $1) AS tenant,
+                  (SELECT count(*)::int FROM "customer_entity") AS total`,
+          [tenantId],
         );
-        // 3 statements per text: contains nodes, contains count, exact nodes.
-        expect(contains.sqls).toHaveLength(2);
-        expect(exact.sqls).toHaveLength(1);
-        const count = contains.sqls.filter((s) => /count\(/i.test(s.sql));
-        const nodes = contains.sqls.filter((s) => !/count\(/i.test(s.sql));
-        expect(count).toHaveLength(1);
-        expect(nodes).toHaveLength(1);
-        await measure(
-          text,
-          'contains-nodes',
-          nodes[0].sql,
-          nodes[0].parameters,
-        );
-        await measure(
-          text,
-          'contains-count',
-          count[0].sql,
-          count[0].parameters,
-        );
-        await measure(
-          text,
-          'exact-nodes',
-          exact.sqls[0].sql,
-          exact.sqls[0].parameters,
-        );
-      }
+        tenantRows = counts[0].tenant;
+        totalRows = counts[0].total;
 
-      const counts = await dataSource.query(
-        `SELECT (SELECT count(*)::int FROM "customer_entity" WHERE "tenantId" = $1) AS tenant,
-                (SELECT count(*)::int FROM "customer_entity") AS total`,
-        [tenantId],
-      );
-      tenantRows = counts[0].tenant;
-      totalRows = counts[0].total;
-
-      const perSearch = TEXTS.map((text) => ({
-        text,
-        p95SumMs: statements
-          .filter((s) => s.text === text)
-          .reduce((sum, s) => sum + s.p95Ms, 0),
-      }));
-      const report = {
-        tenantId,
-        barMs: BAR_MS,
-        graphqlRoundTripDiagnostic: reads,
-        percentileMethod: 'nearest-rank over the runs',
-        perSearchP95SumDiagnostic: perSearch,
-        runsPerStatement: RUNS,
-        statements,
-        tenantCustomerRows: tenantRows,
-        totalCustomerRows: totalRows,
-      };
-      const out = process.env.CUSTOMER_SEARCH_PERF_OUT;
-      if (out) {
-        mkdirSync(dirname(out), { recursive: true });
-        writeFileSync(out, JSON.stringify(report, null, 2));
+        const perSearch = TEXTS.map((text) => ({
+          text,
+          p95SumMs: statements
+            .filter((s) => s.text === text)
+            .reduce((sum, s) => sum + s.p95Ms, 0),
+        }));
+        const report = {
+          tenantId,
+          barMs: BAR_MS,
+          ...(complete ? {} : { incomplete: true }),
+          graphqlRoundTripDiagnostic: reads,
+          percentileMethod: 'nearest-rank over the runs',
+          perSearchP95SumDiagnostic: perSearch,
+          runsPerStatement: RUNS,
+          statements,
+          tenantCustomerRows: tenantRows,
+          totalCustomerRows: totalRows,
+        };
+        const out = process.env.CUSTOMER_SEARCH_PERF_OUT;
+        if (out) {
+          mkdirSync(dirname(out), { recursive: true });
+          writeFileSync(out, JSON.stringify(report, null, 2));
+        }
       }
 
       expect(tenantRows).toBeGreaterThanOrEqual(10_000);
