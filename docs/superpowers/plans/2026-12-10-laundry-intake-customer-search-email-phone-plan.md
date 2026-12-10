@@ -1,0 +1,400 @@
+# Laundry Intake Customer Search by Name, Phone and Email — Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+| Field | Value |
+| --- | --- |
+| **Status** | **Accepted** — 2026-12-10 (M5 round 2, independent reviewer), revision 2. See [Gate outcomes](#gate-outcomes). M6 may begin. |
+| **Tracking** | [#182](https://github.com/rexescario-dev/clensy-platform/issues/182), under [#154](https://github.com/rexescario-dev/clensy-platform/issues/154) |
+| **Specification** | [Laundry Orders & Operational Lifecycle](../specs/2026-09-06-laundry-orders-lifecycle-design.md), **Amendment #182 (§9), Accepted 2026-12-10**. The owner confirmed all ten §9.11 author calls. Where this plan and the Accepted specification disagree, **the specification wins** and this plan must be revised. |
+| **Relies on (Accepted)** | Lifecycle §8.4.4 (Amendment #164); [Paginated GraphQL collections](../specs/2026-08-28-paginated-graphql-collections-design.md); [Multi-Tenant Architecture](../specs/2026-09-23-multi-tenant-architecture-design.md) §4.2, §4.4, §4.5; [Customers & Properties](../specs/2026-08-15-customers-properties-design.md) §4.1, §4.7. The #160 plan ([2026-10-13-laundry-intake-modal-plan.md](2026-10-13-laundry-intake-modal-plan.md)) is the shipped baseline this changes. |
+| **Branch / worktree** | `spec/182-customer-search-email-phone` in `.worktrees/182-customer-search`. One PR for #182 carries the Accepted amendment, this plan and the implementation. |
+| **Packages** | `apps/api`, `packages/client`, `packages/web`, `apps/web` |
+
+**Goal:** The intake customer picker searches name, phone and email. An exact email is pinned first, every row shows the email, and the dialog shows the selected customer's email. All of this runs on the existing `customers` connection.
+
+**Architecture:** `CustomerType` makes `email` and `phone` filterable. The web hook sends two reads of the root `customers` connection for every non-empty text: an OR contains read (20 rows plus `totalCount`) and an exact-email read (1 row, a lean operation without `totalCount`). A pure merge function pins the exact match, removes the duplicate, caps the list at 20 and computes `truncated`. The shared combobox gains an optional hint and an optional selection line, both wired into `aria-describedby`.
+
+**Tech Stack:** NestJS + `@ptc-org/nestjs-query` 9.5.0 (TypeORM, Postgres), GraphQL codegen (`typescript-operations`, `typescript-react-apollo`), React / Next.js, Tailwind 4, Jest e2e (`apps/api`), Vitest (`packages/*`, `apps/web`).
+
+**Spec:** `docs/superpowers/specs/2026-09-06-laundry-orders-lifecycle-design.md` §9 (read with §8.4.4).
+
+## Global Constraints
+
+Copied from the Accepted amendment. Every task's requirements include this section.
+
+- Search stays on the root `customers` offset connection. No custom resolver, no new query field, no second collection type (§9.5.1, §9.6 row B).
+- Only `email` and `phone` are added to `CustomerType`'s filterable fields. No other field (§9.5.1).
+- No column, index or migration (§9.5.7, owner direction).
+- No load-more or second page. Each search shows at most 20 options (§9.5.4).
+- The contains read: `or: [fullName, phone, email]`, each `iLike '%' + escapeLikePattern(T) + '%'`, `paging.limit` 20, sort `fullName ASC, id ASC` (§9.5.2).
+- The exact read runs for every non-empty T (no `@` test): `email: { iLike: escapeLikePattern(T) }` with no wildcards, `paging.limit` 1 (§9.5.3).
+- T is the trimmed input. An empty T sends no read. The debounce stays 300 ms (§9.3, §9.4).
+- One term only. No whitespace splitting. No digit-only phone matching (§9.5.2 rules 1 and 3; §9.10).
+- Options appear only when both reads have settled for the current T. `loading` while either is in flight, `error` if either fails, never options from an older T (§9.5.3).
+- `truncated = containsTotalCount > options.length` (§9.5.4).
+- Row line 2: `phone · email`; `email` alone when phone is `''`; `phone` alone when email is `''`. The ` · ` separator is `aria-hidden`. Long emails wrap and never overflow or show an ellipsis (§9.5.5).
+- Copy (en), exact:
+  - `create.customer.more` = `More customers match. Type more of the name, phone or email to narrow the search.`
+  - `create.customer.hint` = `Search by name, phone or email.`
+  - `create.customer.selected` = `Selected:` (the email follows as separate text, because `t()` has no interpolation; §9.5.5)
+- Selected line: shown under the input while a selection is held and the selected email is non-empty. It is cleared with the selection on any edit. Error, hint and selected line coexist in the input's `aria-describedby` (§9.5.5).
+- Catalog pickers that pass no hint or selection render exactly as today (§9.5.5).
+- Roles and tenant scope of `customers` are unchanged. No tenant id from the client (§9.5.6).
+- The documented residual stays: an empty or whitespace-padded stored email is outside the guarantee (§9.5.3, §9.11 call 10). Nothing in this plan fixes or tests it away.
+- Performance bar: each SQL statement a search sends has a database execution time under **100 ms at p95** over at least 20 runs, against one tenant with at least 10,000 customers. Each statement is measured on its own. The per-search sum is reported as diagnostic information (§9.5.7).
+
+## Review Focus
+
+These are input classes the spec implies but that are easy to miss. Each is pinned by a test in the task named.
+
+1. **A text with `%`, `_` or `\`** (for example `50%`) must match literally in both reads, not as a wildcard. Pinned in Task 2 (API: `%`, `_` and `\`) and Task 4 (variables).
+2. **An exact match that falls outside the 20-row contains page** must still be first, with 19 others after it and `truncated` true. Pinned in Task 4 (merge) and Task 2 (API data shape).
+3. **The two reads settling in either order, or one failing.** No options may show until both settle for the same T. Pinned in Task 4 (hook).
+4. **A long unbroken email** (`a-very-long-local-part-without-breaks@example-domain.example`) must wrap inside the popup. Pinned in Task 6 (class assertion) and the Task 8 browser check.
+5. **Editing after a selection** must clear the selected-email line together with the selection, and a catalog picker must not gain an empty `aria-describedby`. Pinned in Tasks 5 and 7.
+
+---
+
+## Planning decisions for M5 to confirm
+
+These are planning choices only. None is product semantics.
+
+1. **The exact read uses a lean operation**, `CustomersByExactEmail`, that does not select `totalCount`. nestjs-query runs a COUNT only when `totalCount` is selected, so a search sends three SQL statements, not four. The spec leaves this to M4 (§9.5.3).
+2. **Performance evidence is an opt-in e2e spec** (`CUSTOMER_SEARCH_PERF=1`), skipped otherwise, so CI is not slowed or made flaky by timing assertions. It seeds a dedicated test tenant with 10,000 customers by one SQL `INSERT … SELECT generate_series`. It captures the exact SQL the GraphQL reads send (only statements on `customer_entity`), runs `EXPLAIN (ANALYZE, FORMAT JSON)` on each statement 20 times per text, and asserts p95 `Execution Time` < 100 ms. It writes a JSON report to `$CUSTOMER_SEARCH_PERF_OUT`.
+3. **The combobox gains two optional props**, `hint?: string` (rendered under the label) and `selection?: ReactNode` (rendered under the input). `aria-describedby` is the space-joined ids of whichever of hint, selection and error are present, in that order, or absent when none is.
+4. **The A1 relation-read check runs first** (Task 1), before the fields are added, because the spec says a failure returns the amendment to M2 (§9.5.6).
+5. **The performance task runs before any web work** (Task 3), because missing the bar also returns to M2 (§9.5.7).
+
+## File map
+
+| File | Change | Task |
+| --- | --- | --- |
+| `apps/api/test/relation-field-authorization.e2e-spec.ts` | Modify: A1 reads and relation filters by customer `email` / `phone` | 1, 2 |
+| `apps/api/src/modules/customers/presentation/graphql/customer.type.ts` | Modify: `@FilterableField()` on `email`, `phone` | 2 |
+| `apps/api/test/laundry-intake-customer-search.e2e-spec.ts` | Modify: matching, exact read, tenant isolation, COUNT scope, schema fields | 2 |
+| `apps/api/test/customer-search.performance.e2e-spec.ts` | Create: opt-in performance evidence | 3 |
+| `packages/client/src/operations/customers.graphql` | Modify: add `CustomersByExactEmail` | 4 |
+| `packages/client/src/generated/graphql.ts` | Regenerate (`pnpm --filter @clensy/client codegen`) | 4 |
+| `apps/web/lib/use-laundry-customer-search.ts` | Modify: two variable builders, pure merge, two reads | 4 |
+| `apps/web/lib/use-laundry-customer-search.test.ts` | Modify: variables and merge | 4 |
+| `apps/web/lib/use-laundry-customer-search.hook.test.tsx` | Modify: mock both hooks; settle and stale rules | 4 |
+| `apps/web/lib/laundry-list-page.test.tsx` | Modify: the `@clensy/client` mock exports `useCustomersByExactEmailQuery` | 4 |
+| `packages/web/src/laundry/laundry-search-combobox.tsx` (+ `.test.tsx`) | Modify: `hint`, `selection`, `aria-describedby` | 5 |
+| `apps/web/lib/laundry-search-combobox.interaction.test.tsx` | Modify: described-by interaction | 5 |
+| `packages/web/src/laundry/laundry-customer-picker.tsx` (+ `.test.tsx`) | Modify: row format, wrap, hint, `selectedEmail` | 6 |
+| `packages/web/src/i18n/messages/en/laundry.ts` | Modify: `more`; add `hint`, `selected` | 6 |
+| `apps/web/lib/laundry-customer-picker.interaction.test.tsx` | Modify: row and accessible-name assertions | 6 |
+| `apps/web/components/laundry/create-laundry-order-dialog.tsx` | Modify: hold the selected option; pass `selectedEmail` | 7 |
+| `apps/web/lib/laundry-list-page.interaction.test.tsx` | Modify: mock and variables (4); row text and copy (6); selected line (7) | 4, 6, 7 |
+| This plan | Gate records | 8 |
+
+**Untouched:** `apps/web/lib/laundry-order-list-query.ts` (the order list keeps a name-only search, §9.3), the catalog pickers' own files, `/app/customers`, every migration, `CustomersService`.
+
+---
+
+### Task 1: A1 relation-read check (characterization) — type `code`
+
+Spec §9.5.6 and §9.7 test 4 (read half). No production change.
+
+**Files:** Modify `apps/api/test/relation-field-authorization.e2e-spec.ts`.
+
+**Interfaces:** Consumes `world.a.{bookingId, invoiceId, laundryOrderId, customerId}` and `world.a.cookies[Role.FINANCE]` from `buildGateWorld`. Produces nothing for later tasks.
+
+- [ ] **Step 1: Add `it.each` over the three roots** named `FINANCE reads %s.customer email and phone through the root operation`, for `booking(id)`, `invoice(id)` and `laundryOrder(id)`. Each selects `{ id customer { id email phone } }`. Expected values are read from `customer_entity` for `world.a.customerId` through `dataSource`. Assert no `errors`, and that `customer` equals `{ id, email, phone }` of that row.
+- [ ] **Step 2: Run.** `pnpm --filter api test:e2e relation-field-authorization`. Expected: PASS. A failure here means A1 is false: **stop, do not start Task 2**, and return the amendment to M2 with the output (§9.5.6).
+- [ ] **Step 3: Characterization break run** (see [Characterization tests](#characterization-tests)).
+- [ ] **Step 4: Commit.** `test(182): pin FINANCE reads of customer email and phone through relations`
+
+### Task 2: Filterable `email` and `phone` on `Customer` — type `code`
+
+Spec §9.5.1, §9.5.2, §9.5.3 (API side), §9.5.6; §9.7 tests 1–5.
+
+**Files:** Modify `customer.type.ts`, `laundry-intake-customer-search.e2e-spec.ts`, `relation-field-authorization.e2e-spec.ts`, `apps/api/src/platform/auth/tests/tenant-read.authorizer.spec.ts`.
+
+**Interfaces:** Produces the `CustomerFilter.email` and `CustomerFilter.phone` (`StringFieldComparison`) inputs, which Task 4 relies on. As a side effect, it adds the same fields to `BookingFilterCustomerFilter`, `InvoiceFilterCustomerFilter` and `LaundryOrderFilterCustomerFilter`, which only Step 2's tests use.
+
+- [ ] **Step 1: Write the failing e2e tests** in `laundry-intake-customer-search.e2e-spec.ts`. The shared helper `containsVariables(text)` builds the §9.5.2 `or` filter, and `exactVariables(text)` builds `{ email: { iLike: escapeLike(text) } }` with `limit: 1`. `escapeLike` mirrors `escapeLikePattern`: replace `[\\%_]` with a backslash prefix. New tests:
+  - `matches a name, a stored phone and an email fragment, ignoring case`: for each of `ANA REYES ${tag}`, a phone fragment and `ANA-FIRST-${tag}`, the ids contain the expected customer. The fixture phones are made run-unique: `customer()` takes the phone `555-${tag}-01`, and the phone fragment searched is `${tag}-01`, so rows from earlier runs in the persistent E2E database cannot push the tagged customer off the 20-row page.
+  - `matches %, _ and \ literally`: customers named `50% Off ${tag}` and `A\B ${tag}`. Text `50% Off ${tag}` finds the first, `A\B ${tag}` finds the second, and `5_% Off ${tag}` and `A%B ${tag}` find nothing.
+  - `exact email pins one customer past more than 20 contains matches`: insert through `dataSource.getRepository(CustomerEntity).insert` in `BOOTSTRAP_TENANT_ID` 21 namesakes `Jo Lim ${tag}` with phone `555-1`. Their emails are `a${i}jo-${tag}@example.com` (i = 1…21) plus the target `jo-${tag}@example.com`. Then:
+    - the exact read for `JO-${tag}@EXAMPLE.COM` returns exactly the target;
+    - the contains read for `jo-${tag}@example.com` returns 20 nodes and `totalCount` 22, so the target is counted.
+  - `an or filter on email or phone never reaches another tenant`: `createTestTenant` gives T2, with one customer (unique email and phone) and a T1 `SCHEDULER`. The T1 scheduler's contains read on T2's email and on T2's phone returns `nodes: []`, `totalCount: 0`. `removeTestTenants` runs in `afterAll`.
+  - `the count runs under the same tenant-scoped filter`: wrap one contains read in `withCapturedSql` and keep only statements that mention `customer_entity`. The per-request admin lookup is excluded. Assert that the `COUNT(` statement and the node `SELECT` both contain the tenant predicate (`"tenantId" =`) and all three `ILIKE` predicates.
+  - **A principal without a tenant** (§9.7 test 3, last sentence) is covered by existing tests, not a new one. `apps/api/src/platform/auth/tests/tenant-read.authorizer.spec.ts` pins `tenantFilterFor(null)` → `{ id: { is: null } }`. That is the filter the merged `and` applies, so no row can match. An e2e test cannot reach it through `customers`: the only tenantless principal, `SUPER_ADMIN`, is not in the `customers` roles and gets `FORBIDDEN`. Task 2 adds the unit case `tenantFilterFor(null) combined with an or filter on email and phone still matches no id` to that spec file. It merges with `mergeFilter(clientOr, tenantFilterFor(null))` from `@ptc-org/nestjs-query-core`, the composition the resolver uses, then evaluates the result with `applyFilter` against a sample customer whose email and phone satisfy the `or` branch, and expects `false`. Comparing only the structure is not enough. It is labelled as a characterization test.
+  - `CustomerFilter exposes exactly its allowlist`: introspect `__type(name: "CustomerFilter") { inputFields { name } }`. The sorted names equal `['and','createdAt','email','fullName','id','or','phone']`.
+- [ ] **Step 2: Write the failing relation-filter tests** in `relation-field-authorization.e2e-spec.ts`: `relation filters by customer email and phone stay in the tenant`. At the start of that test, with a comment saying it modifies the shared fixture, set world.a's customer phone to a run-unique value (`555-${randomUUID().slice(0, 8)}`) directly through `dataSource`, because every gate-world customer shares `555-0100` (`release-gate/two-tenant-world.ts:108`). Then `world.b`'s FINANCE filters `bookings`, `invoices` and `laundryOrders` by `customer: { email: { eq: <world.a customer email> } }`, then by `phone: { eq: <that phone> }`. The returned ids contain none of world.a's `bookingId`, `invoiceId` or `laundryOrderId`. `world.a`'s FINANCE with the same filters gets ids that **include** its own `bookingId`, `invoiceId` and `laundryOrderId`; other rows for the same customer may also appear.
+- [ ] **Step 3: Run and see them fail.** `pnpm --filter api test:e2e laundry-intake-customer-search relation-field-authorization`. Expected: FAIL with GraphQL validation errors (`Field "email" is not defined by type "CustomerFilter"` and the relation-filter equivalents).
+- [ ] **Step 4: Implement.** In `CustomerType`, change `@Field()` to `@FilterableField()` on `email` and `phone`. Nothing else.
+- [ ] **Step 5: Run.** Run the two e2e files, then `pnpm --filter api test:e2e paginated-collections-allowlist` and `pnpm --filter api test tenant-read.authorizer`. Booting `AppModule` in the e2e run regenerates `apps/api/src/schema.gql` (`autoSchemaFile`). `nest build` does not. Expected: all PASS, and `schema.gql` now lists `email` and `phone` on `CustomerFilter`. Then `pnpm --filter api lint` and `pnpm --filter api build`; expected: no errors.
+- [ ] **Step 6: Characterization break run** for the isolation tests (see [Characterization tests](#characterization-tests)).
+- [ ] **Step 7: Commit.** `feat(182): make customer email and phone filterable`
+
+### Task 3: Performance evidence at 10,000 customers — type `code`
+
+Spec §9.5.7; §9.11 call 9.
+
+**Files:** Create `apps/api/test/customer-search.performance.e2e-spec.ts`.
+
+**Interfaces:** Consumes the Task 2 filter shape. It sends exactly the GraphQL operations Task 4 will send: contains read `nodes { id fullName email phone } totalCount`, exact read `nodes { id fullName email phone }`.
+
+- [ ] **Step 1: Write the spec**, wrapped in `(process.env.CUSTOMER_SEARCH_PERF === '1' ? describe : describe.skip)('customer search performance (opt-in)', …)`, with a timeout of `600_000`.
+  - **Seed:** `createTestTenant`, then one SQL insert of 10,000 customers for that tenant. Row `n` is `fullName` `Perf Customer ${n}`, `email` `perf-${n}@example.com` and `phone` `555-${n}`. Rows 1–30 are instead named `Ana Reyes` with phone `555-1`. Add a `SCHEDULER` in that tenant, then `ANALYZE customer_entity`.
+  - **Texts:** `ana`, `ana reyes`, `perf customer 4`, `555-1`, `@example.com`, `perf-4321@example.com`, `zz-no-match`.
+  - **Capture:** for each text, send the contains read and the exact read as the scheduler inside `withCapturedSql`. Keep only statements that mention `customer_entity`; the per-request admin lookup of the JWT strategy is excluded. Split each statement from its JSON parameters at ` -- PARAMETERS: `. Expect 3 statements per text: contains nodes, contains count, exact nodes. The contains read uses the shipped `Customers` operation's selection (`totalCount`, `pageInfo { hasNextPage hasPreviousPage }`, `nodes { id fullName email phone }`). `pageInfo` adds no SQL. The exact read uses `CustomersByExactEmail`'s selection.
+  - **Measure:** run `EXPLAIN (ANALYZE, FORMAT JSON) <sql>` with those parameters 20 times per statement. Record:
+    - each `Execution Time`, with p50 and p95 per statement and text;
+    - the per-search p95 sum, as diagnostic information;
+    - the **full JSON plan** of the first run of every statement and text (§9.5.7 “record the query plan”);
+    - the index the planner chose, if any;
+    - the tenant’s `customer_entity` row count, and the table’s total row count.
+  - **Assert:** every statement's p95 < 100.
+  - **Report:** write JSON to `process.env.CUSTOMER_SEARCH_PERF_OUT` when set. Also record the GraphQL round-trip time of each read as diagnostic.
+  - **Cleanup:** the tenant id is assigned before seeding, so `afterAll` always calls `removeTestTenants` on it, even after a partial seed or a failed assertion. The tenant id is written into the report.
+- [ ] **Step 2: Confirm it is skipped by default.** `pnpm --filter api test:e2e customer-search.performance`. Expected: 1 skipped suite, 0 failures.
+- [ ] **Step 3: Run it.** `CUSTOMER_SEARCH_PERF=1 CUSTOMER_SEARCH_PERF_OUT=$EV/perf-182.json pnpm --filter api test:e2e customer-search.performance`. Expected: PASS, and the report has 21 statement entries (7 texts × 3 statements), each with timings and a full plan. If any p95 ≥ 100 ms: **stop; return to M2 with the report** (§9.5.7). Do not add an index.
+- [ ] **Step 4: Commit** the spec file only; the report goes to the evidence archive. `test(182): opt-in performance evidence for customer search`
+
+### Task 4: Two reads, merge and pin in the web hook — type `code`
+
+Spec §9.5.2–§9.5.4; §9.7 tests 6–7.
+
+**Files:** Modify `packages/client/src/operations/customers.graphql`, regenerate `packages/client/src/generated/graphql.ts`, and modify `apps/web/lib/use-laundry-customer-search.ts`, both of its test files, `apps/web/lib/laundry-list-page.test.tsx` and `apps/web/lib/laundry-list-page.interaction.test.tsx`.
+
+**Interfaces:**
+- Produces `query CustomersByExactEmail($filter: CustomerFilter!, $paging: OffsetPaging) { customers(filter: $filter, paging: $paging) { nodes { id fullName email phone } } }` and the generated `useCustomersByExactEmailQuery`.
+- Produces, in `use-laundry-customer-search.ts`:
+  - `laundryCustomerSearchVariables(text: string): CustomersQueryVariables`: the contains read;
+  - `laundryCustomerExactEmailVariables(text: string): CustomersByExactEmailQueryVariables`;
+  - `mergeLaundryCustomerResults(exact: readonly LaundryCustomerOption[], contains: readonly LaundryCustomerOption[], containsTotalCount: number): { options: LaundryCustomerOption[]; truncated: boolean }`;
+  - `useLaundryCustomerSearch(query: string): LaundryCustomerSearch`, with the return shape unchanged.
+
+- [ ] **Step 1: Write the failing pure tests** in `use-laundry-customer-search.test.ts`.
+  - `laundryCustomerSearchVariables('50%_\\')` produces `filter.or` of three `iLike: '%50\\%\\_\\\\%'` comparisons on `fullName`, `phone` and `email`, with limit 20 and sort `fullName ASC`, `id ASC`.
+  - `laundryCustomerExactEmailVariables('Ana@X.com')` produces `{ filter: { email: { iLike: 'Ana@X.com' } }, paging: { limit: 1 } }`.
+  - `laundryCustomerExactEmailVariables('a_b')` escapes to `a\\_b`.
+  - `mergeLaundryCustomerResults`:
+    - no exact match: contains as given, and `truncated` is `total > length`;
+    - an exact match inside the page: it moves first, with no duplicate and the length unchanged;
+    - an exact match outside a full 20-row page: it is first, followed by the first 19 contains rows, length 20 and `truncated` true for a total of 31;
+    - an exact match with an empty contains page (both reads ran but the data changed between them): the exact match alone, `truncated` false.
+- [ ] **Step 2: Write the failing hook tests** in `.hook.test.tsx`. Mock both `useCustomersQuery` and `useCustomersByExactEmailQuery`, with responses keyed by `JSON.stringify(variables.filter)`.
+  - Both settled: pinned-first options and `ready`.
+  - Contains settled, exact in flight: `loading` with no options. And the reverse.
+  - Exact fails: `error`. Contains fails: `error`.
+  - Both skipped for an empty input.
+  - A T change after both settled shows `loading` until both settle for the new T.
+  - A text without `@` still sends the exact read.
+- [ ] **Step 2b: Update the page-level mocks**, which would otherwise fail as soon as the dialog calls the new hook:
+  - In `apps/web/lib/laundry-list-page.test.tsx`, the `@clensy/client` mock also exports `useCustomersByExactEmailQuery: () => ({ data: { customers: { nodes: [] } } })`.
+  - In `apps/web/lib/laundry-list-page.interaction.test.tsx`, the mock exports `useCustomersByExactEmailQuery`. It keys contains responses on the first `or` entry’s `fullName.iLike` (lines 82–105) and exact responses on `email.iLike`. An exact filter with no stored response returns a settled empty result (`loading: false`, `nodes: []`), not `loading: true`, so searches do not stay `loading`. The `CustomerQueryOptions` type (line 25), the variables assertion (line 483) and the `searched()` helper (line 541) all use the §9.5.2 `or` filter shape.
+- [ ] **Step 3: Run and see them fail.** `pnpm --filter web test use-laundry-customer-search`. Expected: FAIL (missing exports and the new filter shape).
+- [ ] **Step 4: Implement.**
+  - Add the operation and run `pnpm --filter @clensy/client codegen` against the `schema.gql` the Task 2 e2e run regenerated.
+  - Implement the variable builders and the merge.
+  - In the hook, call both query hooks with `fetchPolicy: 'network-only'` and the same `skip`. The existing settle and stale guards apply to both reads: `loading` unless both are settled for `searched === text`, and `error` if either has an error.
+- [ ] **Step 5: Run.** `pnpm --filter web test`, `pnpm --filter @clensy/client build` and `pnpm --filter web lint`. Expected: PASS, including both `laundry-list-page` files after Step 2b, with no type or lint errors.
+- [ ] **Step 6: Commit.** `feat(182): search name, phone and email and pin an exact email`
+
+### Task 5: Combobox hint and selection line — type `code`
+
+Spec §9.5.5 (shared combobox bullet); §9.7 test 9 (described-by and catalog parts).
+
+**Files:** Modify `packages/web/src/laundry/laundry-search-combobox.tsx`, its `.test.tsx`, and `apps/web/lib/laundry-search-combobox.interaction.test.tsx`.
+
+**Interfaces:** Produces the `LaundrySearchComboboxProps` additions `hint?: string` (a `<p id={`${id}-hint`}>` under the label) and `selection?: ReactNode` (a `<p id={`${id}-selection`}>` under the input, rendered only when non-null). `aria-describedby` is the ids of the hint, the selection and the error, in that order, joined by spaces, or `undefined` when none is present.
+
+- [ ] **Step 1: Write the failing tests.**
+  - With a `hint` only, `aria-describedby` equals `x-hint` and the hint text renders after the label.
+  - With hint, selection and error, it equals `x-hint x-selection x-error`.
+  - **Characterization:** with none of them, there is no `aria-describedby` attribute and the markup matches today's. This passes before the change. See [Characterization tests](#characterization-tests).
+  - Interaction test: the selection node changes and `aria-describedby` follows it.
+- [ ] **Step 2: Run and see them fail.** `pnpm --filter @clensy/web test laundry-search-combobox` and `pnpm --filter web test laundry-search-combobox`. Expected: FAIL for every new test except the characterization test.
+- [ ] **Step 3: Implement** the two props and the composed `aria-describedby`.
+- [ ] **Step 4: Run.** `pnpm --filter @clensy/web test`, `pnpm --filter web test`, then the `lint` and `build` of `@clensy/web`. Expected: PASS. In particular, every catalog picker test passes unchanged.
+- [ ] **Step 5: Commit.** `feat(182): optional hint and selection line on the laundry search combobox`
+
+### Task 6: Picker rows, wrap, copy and selected email — type `code`
+
+Spec §9.5.5; §9.7 tests 8–9.
+
+**Files:** Modify `laundry-customer-picker.tsx` and its `.test.tsx`, `en/laundry.ts`, `apps/web/lib/laundry-customer-picker.interaction.test.tsx`, and `apps/web/lib/laundry-list-page.interaction.test.tsx` (row text and copy).
+
+**Interfaces:**
+- Consumes Task 5's `hint` and `selection`.
+- Produces `LaundryCustomerPickerProps.selectedEmail?: string`. When it is non-empty, the picker passes `selection={<>{t('create.customer.selected')} {selectedEmail}</>}`.
+
+- [ ] **Step 1: Write the failing tests.**
+  - Row with phone `555-0101` and email `ana@example.com`: line 2 renders `555-0101`, a plain space, an `aria-hidden="true"` `·`, a plain space, then `ana@example.com`. Line 2’s text without the hidden node is `555-0101  ana@example.com`, so phone and email read as separate words.
+  - **Characterization:** with phone `''`, line 2 is the email alone, with no separator. With email `''`, line 2 is the phone alone, with no separator. Today's `phone !== '' ? phone : email` already does both.
+  - Two namesakes with the same phone render different line-2 text.
+  - The email span carries `wrap-anywhere`, and no `truncate` or `text-ellipsis` class is present.
+  - The hint renders `Search by name, phone or email.`.
+  - With `truncated`, the more line renders `More customers match. Type more of the name, phone or email to narrow the search.`.
+  - `selectedEmail="ana@example.com"` renders `Selected: ana@example.com` under the input. `selectedEmail=""` renders no selection line.
+  - **Characterization:** an absent `selectedEmail` renders no selection line.
+  - In `apps/web/lib/laundry-list-page.interaction.test.tsx`, update both row-text assertions (lines 497–499 and line 560) to the new line 2. `textContent` includes the `aria-hidden` `·`, so these expectations include it; only accessible-name assertions leave it out. and the “more” copy (lines 561, 563) to the new text.
+- [ ] **Step 2: Run and see them fail.** `pnpm --filter @clensy/web test laundry-customer-picker`, `pnpm --filter web test laundry-customer-picker` and `pnpm --filter web test laundry-list-page`. Expected: FAIL for every new or updated test except the characterization tests.
+- [ ] **Step 3: Implement** the row, the classes, the copy keys and the `hint` / `selectedEmail` wiring, using the exact copy in Global Constraints.
+- [ ] **Step 4: Run** both packages' `test`, `lint` and `build`. Expected: PASS.
+- [ ] **Step 5: Commit.** `feat(182): show email on every customer row and the selected email`
+
+### Task 7: Dialog holds the selected customer — type `code`
+
+Spec §9.5.5 (selected line), the Accepted §8.4.4 selection-clearing rule, and §9.7 tests 9–10.
+
+**Files:** Modify `apps/web/components/laundry/create-laundry-order-dialog.tsx` and `apps/web/lib/laundry-list-page.interaction.test.tsx`.
+
+**Interfaces:** Consumes Task 6's `selectedEmail`, and Task 4's hook, whose return shape is unchanged.
+
+- [ ] **Step 1: Write the failing interaction tests.**
+  - Typing a name, then choosing a namesake, shows `Selected: <that namesake's email>`.
+  - The next keystroke removes the line and clears the selection; the form's required error shows on submit.
+  - **Characterization:** the laundry order list's search still sends a name-only filter.
+  - **Characterization:** an empty input sends no customer read, on either query hook.
+- [ ] **Step 2: Run and see them fail.** `pnpm --filter web test laundry-list-page`. Expected: FAIL on the selected-line tests; the characterization tests pass.
+- [ ] **Step 3: Implement.** Keep the selected `LaundryCustomerOption | null` in dialog state. Set it in `onSelect`, clear it where the query edit clears `field`, and pass `selectedEmail={selected?.email}`.
+- [ ] **Step 4: Run** `pnpm --filter web test`, `lint` and `build`. Expected: PASS.
+- [ ] **Step 5: Commit.** `feat(182): show the selected customer's email in the intake dialog`
+
+### Task 8: Full verification, browser check, M6 record — type `docs/process`
+
+Verification replaces TDD here.
+
+- [ ] **Step 1:** Repository root: `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm test`, `pnpm build`. Then `pnpm --filter api test:e2e` (the full suite; the performance spec is skipped). Expected: all PASS. Record the counts.
+- [ ] **Step 2:** Re-run Task 3 with `CUSTOMER_SEARCH_PERF=1` on the final head. Archive the JSON report.
+- [ ] **Step 3: Browser check** at 1280 px and 375 px, as a SCHEDULER, on the dev stack, with fixtures that include namesakes sharing a phone and one long unbroken email.
+  - The rows differ by email.
+  - A complete email typed in upper case pins its customer first.
+  - The long email wraps inside the popup.
+  - The hint shows; after a selection, the selected line shows, then clears on edit.
+  - Screen-reader names via the accessibility tree: no "middle dot", and the email is present.
+  - Escape and the arrow keys behave as in #160.
+- [ ] **Step 4:** Append the M6 execution record and the Slice Completion Report (see `docs/workflows/conventions/reporting-conventions.md`) to this plan. Commit `docs(182): record M6`.
+
+---
+
+## Characterization tests
+
+Each break is made in the working tree only, outside the committed change. It is run, its output is archived to `$EV`, then the break is reverted and the file is checked byte-identical with `git diff --exit-code`. Nothing from a break run is committed. M6 chooses the source edit that produces the named behavior.
+
+| Group | Behavior deliberately broken | Tests expected to fail |
+| --- | --- | --- |
+| Task 1: A1 relation reads | The `customer` relation on bookings, invoices and laundry orders stops resolving for FINANCE (for example, it is forbidden or resolves null). | The three `FINANCE reads %s.customer email and phone through the root operation` cases. |
+| Task 2: tenant isolation | The root `customers` read stops applying the tenant read authorizer. | `an or filter on email or phone never reaches another tenant` and `the count runs under the same tenant-scoped filter`. |
+| Task 2: tenantless principal | `tenantFilterFor(null)` returns an empty filter instead of `{ id: { is: null } }`. | `tenantFilterFor(null) combined with an or filter on email and phone still matches no id` (and the existing `null` cases in that spec). |
+| Task 5: no hint, no selection | The combobox always sets `aria-describedby`, even when there is no hint, selection or error. | `with none of them, there is no aria-describedby …` |
+| Task 6: one contact field empty | Line 2 always renders both fields with the separator. | The phone-`''` and email-`''` row tests. |
+| Task 6: absent `selectedEmail` | The picker renders a selection line whenever the prop is absent. | `an absent selectedEmail renders no selection line`. |
+| Task 7: unchanged order-list search | The order list's search also matches customer email. | The order-list name-only assertion in `laundry-list-page.interaction.test.tsx`. |
+| Task 7: empty input | An empty input sends the customer reads (it is not skipped). | `an empty input sends no customer read, on either query hook`. |
+
+## Traceability
+
+| Spec (§9) | Tasks |
+| --- | --- |
+| 9.5.1 Filter allowlist | 2 |
+| 9.5.2 Matching (one term, case, phone as stored, literal) | 2, 4 |
+| 9.5.3 Exact pin on every T; settle, error and stale rules; guarantee; residual | 2, 4 (residual: preserved, no task, see Deferred) |
+| 9.5.4 Count, `truncated`, 20 cap, race accepted | 2, 4 |
+| 9.5.5 Rows, separator, wrap, accessible name, selected line, shared combobox, copy | 5, 6, 7 |
+| 9.5.6 Tenant isolation, roles, A1 | 1, 2 |
+| 9.5.7 Performance evidence and bar | 3, 8 |
+| 9.7 tests 1–10 | 1: T2. 2: T2. 3: T2 (tenantless principal: the existing `tenant-read.authorizer.spec.ts` cases plus T2's added unit case; see Task 2 Step 1). 4: T1, T2. 5: T2. 6: T4. 7: T4. 8: T6. 9: T5–T7. 10: T7. |
+
+## Deferred / out of scope
+
+From §9.10, all unchanged by this plan:
+- digit-only phone matching;
+- multi-term search;
+- any index or trigram support;
+- email or phone search outside the intake picker;
+- `CHECK` constraints against empty or padded emails (the residual stays as documented);
+- inline customer creation.
+
+## Execution / scheduling risks
+
+- The worktree has no `node_modules` or generated `apps/api/src/schema.gql`. The schema is written when `AppModule` boots (Task 2's e2e run), so that run must happen before Task 4's codegen.
+- Tasks 1 and 3 can stop the slice and send it back to M2. They are placed first so that no web work is wasted.
+- The e2e suite runs with `maxWorkers: 1` against the configured E2E target database. The performance seed adds 10,000 rows to a test tenant and `removeTestTenants` deletes them. `afterAll` removes the tenant even after a partial seed. If the process is killed before `afterAll`, nothing removes it automatically. The report and the console log carry the tenant id. Such a tenant is reported at closeout and removed only as a separate, owner-approved task.
+
+## Closeout inventory
+
+Evidence archive: `/home/rex/Project/ContextForge/repositories/clensy-platform/evidence/182/` (`$EV`).
+
+| Resource | Created by this slice | Fate after merge | Authorization | Evidence archive |
+| --- | --- | --- | --- | --- |
+| Branch `spec/182-customer-search-email-phone` (local) | Yes | Remove | Automatic, after its worktree is removed (`git branch -d`) | — |
+| Branch `spec/182-customer-search-email-phone` (remote, once pushed) | Yes | Remove | Explicit owner approval at closeout, naming the branch and its tip | — |
+| Worktree `.worktrees/182-customer-search` | Yes | Remove | Automatic once clean and the evidence is archived | `$EV` |
+| `node_modules`, `dist`, generated `apps/api/src/schema.gql` in the worktree | Yes | Remove with the worktree | Regenerable | — |
+| `$EV` contents: performance JSON reports, characterization break outputs, browser-check notes and screenshots | Yes | Archive | Automatic (local copy, `sha256sum` manifest) | `$EV` |
+| Performance test tenant and its 10,000 customers (`test-tenant-<uuid>` in the E2E target database) | Yes, by the test | Removed by the test (`removeTestTenants` in `afterAll`) | Automatic. If one is left behind by a killed run: report it at closeout by tenant id, and remove it only as a separate owner-approved task | The tenant id is in the report in `$EV` |
+| `.superpowers/sdd/2026-12-10-laundry-intake-customer-search-email-phone-plan/` (subagent-driven-development ledger, if created) | Yes | Archive, then remove with the worktree | Automatic (local copy, `sha256sum` manifest) | `$EV` |
+| E2E target database (`clensy_test` or the configured target) | No (shared) | Keep | Never dropped in a slice closeout | — |
+
+The slice creates no Docker container, image, network or volume.
+
+## M5 round 1 resolution
+
+M5 round 1 (independent reviewer, 2026-12-10) returned revision 1 with five blocking findings. None is a specification gap.
+
+| # | Finding | Resolution |
+| --- | --- | --- |
+| 1 | `laundry-list-page.test.tsx` and `laundry-list-page.interaction.test.tsx` mock `@clensy/client` without the new hook, and assert the old variables, row text and copy. Tasks 4 and 6 would not pass. | Task 4 Step 2b updates both mocks and the variables assertion. Task 6 updates the row text and copy. Both files are in the File map. |
+| 2 | The phone isolation test could not pass, because every gate customer has phone `555-0100`. The same-tenant check also assumed a single row. | Task 2 Step 2 sets a run-unique phone on world.a's customer. Cross-tenant checks assert that none of world.a's ids appear. The same-tenant check asserts its ids are included. |
+| 3 | §9.7 test 3’s tenantless principal had no coverage. | Mapped to the existing `tenant-read.authorizer.spec.ts`, plus one added unit case. An e2e test is impossible because `SUPER_ADMIN` is forbidden on `customers`. See Task 2 Step 1 and Traceability. |
+| 4 | §9.5.7 requires the query plan to be recorded. | Task 3 records the full JSON plan of each statement and text. |
+| 5 | Tests pinning already-correct behavior were not labelled. | They are labelled in Tasks 2, 5, 6 and 7, with break entries in [Characterization tests](#characterization-tests). |
+
+Non-blocking notes folded in:
+- the capture keeps only `customer_entity` statements;
+- the schema is regenerated by booting `AppModule`, not by `nest build`;
+- the orphaned-tenant claim is corrected, and the tenant id is recorded;
+- an `.superpowers/sdd/…` inventory row is added;
+- the Task 2 phone fixtures are run-unique;
+- line 2 uses plain spaces around the hidden separator;
+- the API test covers `\`;
+- the Task 2 Interfaces wording is fixed;
+- the Task 3 selection matches the shipped operation;
+- the report records the row counts and the chosen index.
+
+## Gate outcomes
+
+### M5 Plan Review
+
+```text
+Decision: Accepted
+Subject (plan): docs/superpowers/plans/2026-12-10-laundry-intake-customer-search-email-phone-plan.md (revision 2)
+Accepted specification: docs/superpowers/specs/2026-09-06-laundry-orders-lifecycle-design.md §9 (Amendment #182, Accepted 2026-12-10), read with §8.4.4
+Delivery goal: The intake customer picker searches name, phone and email on the existing root `customers` connection, pins an exact email first, shows the email on every row and shows the selected customer's email. No new endpoint, migration or load-more.
+Review summary: Round 1 returned revision 1 with five blockers (see M5 round 1 resolution). Round 2 found all five resolved, all owner requirements kept, and no new product semantics.
+Findings: None (no plan blockers)
+Traceability: adequate (coverage and deferrals checked; §9.7 test 3's tenantless part is mapped to unit coverage, with the reason)
+Gate: Proceed to M6. No implementation activity before this Accept.
+Authority: Plan governs sequencing/execution; specification governs product semantics.
+```
+
+Reviewer: a fresh, independent agent on the most capable model. It did not write the specification or the plan. Two rounds, 2026-12-10.
+
+Round 2 non-blocking notes, folded in as precision with no change in scope:
+1. More lines of `laundry-list-page.interaction.test.tsx` to update: line 25, line 541, line 560, and the settled-empty default for the exact mock (Task 4 Step 2b, Task 6).
+2. The tenantless unit case evaluates the merged filter with `applyFilter`, not only its structure (Task 2 Step 1).
+3. The shared-fixture phone change is made at the start of its test and commented (Task 2 Step 2).
+4. Row `textContent` expectations include the hidden `·` (Task 6).
+
+The M6 record must state that §9.7 test 3's tenantless part is covered at unit level, and why.
+
+### Slice Completion Report (M5)
+
+| Field | Value |
+| --- | --- |
+| **Stage** | M5 Plan Review |
+| **Status** | Ready for M6 |
+| **Specification** | Amendment #182, Accepted 2026-12-10 (M3: two rounds, independent reviewer; owner confirmed all ten §9.11 calls) |
+| **Plan** | Revision 2, Accepted 2026-12-10 (M5: two rounds, independent reviewer) |
+| **Shipped** | None. Specification and plan only. No production code, test or configuration has changed. |
+| **Validation** | N/A at M5. No tests run. All verification is planned in Tasks 1–8. |
+| **Open risks** | Task 1 (A1) or Task 3 (performance bar) can return the amendment to M2. A tenant left behind by a killed performance run needs a separate, owner-approved removal. |
+| **Next gate** | M6 Implementation, on the owner's go-ahead. |
