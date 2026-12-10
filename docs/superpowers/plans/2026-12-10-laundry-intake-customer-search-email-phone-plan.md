@@ -486,3 +486,79 @@ Reports: `$EV/perf-182-task3.json`, `$EV/perf-182-final.json`. Both test tenants
 #### Next Gate
 
 **M7 — Code Review**
+
+### M7 Code Review
+
+```text
+Decision: Approved for merge
+Subject: branch spec/182-customer-search-email-phone, bcf92ad..bcc22c2 (approved head A = bcc22c2; no PR yet)
+Accepted specification: docs/superpowers/specs/2026-09-06-laundry-orders-lifecycle-design.md §9 (Amendment #182), read with §8.4.4
+Accepted implementation plan: docs/superpowers/plans/2026-12-10-laundry-intake-customer-search-email-phone-plan.md (revision 2)
+
+Plan tasks reviewed:
+- Task 1 A1 FINANCE relation reads (f16c0b9): ✓
+- Task 2 filterable email/phone (cd3a5e1): ✓
+- Task 3 performance evidence (22ea0c5): ✓
+- Task 4 exact-email op, merge, two-read hook (02cbf98): ✓
+- Task 5 combobox hint/selection (21062bb): ✓
+- Task 6 rows, wrap, copy, selectedEmail (a023e51, 71a5e79): ✓
+- Task 7 dialog holds the selection (23580fe): ✓
+- Task 8 verification, browser check, M6 record (bcc22c2): ✓
+
+Verification evidence:
+- $EV/task8-test.txt, task8-lint.txt, task8-build.txt, task8-e2e.txt (70 suites / 782 passed, 1 skipped: the opt-in performance spec)
+- $EV/task2-red.txt, task2-green.txt; every characterization break run (each assigned test failed because of its break)
+- $EV/perf-182-final.json (max p95 16.37 ms vs 100 ms; tenantId predicate in all 21 statements)
+- $EV/task8-browser-check.md and screenshots (1280 and 375 px)
+
+Review summary: Tenant isolation holds for nodes, COUNT and relation filters; A1 proven for FINANCE. The hook's settle/error/stale rules, exact pin, de-duplication, 20 cap and `truncated` match §9.5.3–§9.5.4. Copy, separator, wrap and selected line match §9.5.5. No endpoint, migration, index or load-more; the order-list search stays name-only.
+Blocking findings: None (no merge blockers)
+
+Non-blocking observations:
+1. Important: no automated assertion of an option's accessible name (§9.7 test 8). The plan's File map assigned it to apps/web/lib/laundry-customer-picker.interaction.test.tsx, which is untouched. Covered today by the exact line-2 markup test and the Task 8 browser a11y-tree check. Recommended: a test-only follow-up.
+2. Minor: laundry-intake-customer-search.e2e-spec.ts:326, the phone branch of the isolation loop is not separately break-proven.
+3. Minor: :336, the count test's text matches 0 rows (the SQL-predicate assertion still holds).
+4. Minor: the exact-pin e2e inserts 22 tag-unique customers into the bootstrap tenant, following the file's existing pattern.
+5. Minor: use-laundry-customer-search.ts:65, comment not reflowed.
+6. Minor: customer-search.performance.e2e-spec.ts:229 `app.close()` if beforeAll failed early; report not written on a mid-loop failure (:319).
+7. Minor: tenant-read.authorizer.spec.ts:76 `as never` cast.
+All parked M6 minors and controller rulings were triaged; none must be fixed before merge.
+
+Gate: Merge per human/project norms, after the CLAUDE.md merge preflight. M8/M9 may follow when appropriate.
+```
+
+Reviewer: a fresh, independent agent on the most capable model (Opus), which did not write the specification, the plan or the code; read-only. Per CLAUDE.md "M7 code review: who reviews". It also served as the subagent-driven-development final whole-branch review. This record is a docs-only commit after the approved head `bcc22c2`.
+
+### Slice Completion Report (M7)
+
+| Field | Result |
+| --- | --- |
+| Slice | #182 Customer search by name, phone and email |
+| Tracking | https://github.com/rexescario-dev/clensy-platform/issues/182 |
+| M4 | Plan **Accepted** |
+| M5 | Review **Accepted** |
+| M6 | **Complete** |
+| M7 | **Approved** (independent reviewer, head `bcc22c2`) |
+| M8 | Pending |
+| M9 | Pending |
+| Branch | `spec/182-customer-search-email-phone` |
+| PR | None yet (push and PR not authorized) |
+| Status | **Ready for M8** |
+
+#### Shipped
+
+- As in the M6 report; no change since.
+
+#### Validation
+
+| Check | Result |
+| --- | --- |
+| Tests | **Passed** |
+| Typecheck | **Passed** |
+| Lint | **Passed** |
+| Build | **Passed** |
+| Package validation | N/A |
+
+#### Next Gate
+
+**M8 — Refactoring**
