@@ -17,6 +17,9 @@ export interface LaundrySearchComboboxProps<T extends { id: string }> {
   copy: LaundrySearchComboboxCopy;
   disabled?: boolean;
   error?: string;
+  // Optional help text under the label and an optional line under the input
+  // (the selected customer's email, #182). Both describe the input.
+  hint?: string;
   inputRef?: Ref<HTMLInputElement>;
   onBlur?: () => void;
   onFocus?: () => void;
@@ -29,6 +32,7 @@ export interface LaundrySearchComboboxProps<T extends { id: string }> {
   options: readonly T[];
   query: string;
   renderOption: (option: T) => ReactNode;
+  selection?: ReactNode;
   status: LaundrySearchStatus;
   truncated?: boolean;
 }
@@ -69,6 +73,7 @@ export function LaundrySearchCombobox<T extends { id: string }>({
   copy,
   disabled,
   error,
+  hint,
   inputRef,
   onBlur,
   onFocus,
@@ -78,6 +83,7 @@ export function LaundrySearchCombobox<T extends { id: string }>({
   options,
   query,
   renderOption,
+  selection,
   status,
   truncated = false,
 }: LaundrySearchComboboxProps<T>) {
@@ -85,7 +91,13 @@ export function LaundrySearchCombobox<T extends { id: string }>({
   const [activeId, setActiveId] = useState<string | null>(null);
   const listboxId = `${id}-listbox`;
   const errorId = `${id}-error`;
+  const hintId = `${id}-hint`;
+  const selectionId = `${id}-selection`;
   const statusId = `${id}-status`;
+  const hasSelection = selection !== null && selection !== undefined && selection !== false;
+  const describedBy =
+    [hint ? hintId : null, hasSelection ? selectionId : null, error ? errorId : null].filter(Boolean).join(' ') ||
+    undefined;
   const expanded = open && status !== 'idle';
   const announcement = searchAnnouncement(status, copy, options.length === 0, truncated);
   const rendered = status === 'ready' ? options : [];
@@ -147,6 +159,11 @@ export function LaundrySearchCombobox<T extends { id: string }>({
       <label htmlFor={id} className="text-sm font-medium text-slate-700">
         {copy.label}
       </label>
+      {hint ? (
+        <p id={hintId} className="text-sm text-slate-500">
+          {hint}
+        </p>
+      ) : null}
       <input
         ref={inputRef}
         id={id}
@@ -158,7 +175,7 @@ export function LaundrySearchCombobox<T extends { id: string }>({
         aria-expanded={expanded}
         aria-activedescendant={active >= 0 ? `${id}-option-${rendered[active].id}` : undefined}
         aria-invalid={error ? true : undefined}
-        aria-describedby={error ? errorId : undefined}
+        aria-describedby={describedBy}
         disabled={disabled}
         value={query}
         onChange={(event) => {
@@ -177,6 +194,11 @@ export function LaundrySearchCombobox<T extends { id: string }>({
         }}
         className={`${INPUT_CLASSES} ${error ? 'border-red-500' : 'border-slate-300'}`}
       />
+      {hasSelection ? (
+        <p id={selectionId} className="text-sm text-slate-500">
+          {selection}
+        </p>
+      ) : null}
       <div
         hidden={!expanded}
         // Keeps focus in the input, so blur does not close the list before a

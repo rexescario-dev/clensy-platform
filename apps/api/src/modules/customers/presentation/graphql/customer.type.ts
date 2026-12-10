@@ -63,10 +63,10 @@ export class CustomerType {
   @FilterableField()
   fullName!: string;
 
-  @Field()
+  @FilterableField()
   email!: string;
 
-  @Field()
+  @FilterableField()
   phone!: string;
 
   @Field(() => String, { nullable: true })

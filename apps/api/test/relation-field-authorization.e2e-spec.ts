@@ -7,6 +7,7 @@ import {
   RESOLVER_PROPERTY_METADATA,
 } from '@nestjs/graphql';
 import { Test } from '@nestjs/testing';
+import { randomUUID } from 'crypto';
 import cookieParser from 'cookie-parser';
 import { getNamedType, GraphQLObjectType, isObjectType } from 'graphql';
 import request from 'supertest';
@@ -200,6 +201,37 @@ describe('Relation-field authorization (#106, RFC §4.2)', () => {
     });
   });
 
+  // #182 A1 (characterization): FINANCE already reads the customer's email
+  // and phone through the relation on each root operation.
+  it.each([
+    ['booking', 'bookingId'],
+    ['invoice', 'invoiceId'],
+    ['laundryOrder', 'laundryOrderId'],
+  ] as const)(
+    'FINANCE reads %s.customer email and phone through the root operation',
+    async (root, idKey) => {
+      const rows = await dataSource.query<
+        { email: string | null; id: string; phone: string | null }[]
+      >(`SELECT id, email, phone FROM customer_entity WHERE id = $1`, [
+        world.a.customerId,
+      ]);
+      expect(rows).toHaveLength(1);
+      const body = await gql(
+        world.a.cookies[Role.FINANCE],
+        `query ($id: ID!) { ${root}(id: $id) { id customer { id email phone } } }`,
+        { id: world.a[idKey] },
+      );
+      expect(body.errors).toBeUndefined();
+      expect(
+        (body.data?.[root] as { customer: unknown } | undefined)?.customer,
+      ).toEqual({
+        id: rows[0].id,
+        email: rows[0].email,
+        phone: rows[0].phone,
+      });
+    },
+  );
+
   // Required verification 3 (rule 1).
   it('CUSTOMER_SUPPORT reads booking.team through the booking root operation', async () => {
     const body = await gql(
@@ -342,6 +374,54 @@ describe('Relation-field authorization (#106, RFC §4.2)', () => {
     );
     expect(jobs.errors).toBeUndefined();
     expect(jobs.data?.jobs).toEqual({ nodes: [] });
+  });
+
+  // #182: customer email and phone become filterable, so the relation
+  // filters on bookings, invoices and laundry orders must stay in the tenant.
+  it('relation filters by customer email and phone stay in the tenant', async () => {
+    // Modifies the shared gate-world fixture: every gate-world customer shares
+    // phone 555-0100, so give world.a's customer a run-unique phone.
+    const phone = `555-${randomUUID().slice(0, 8)}`;
+    await dataSource.query(
+      `UPDATE customer_entity SET phone = $1 WHERE id = $2`,
+      [phone, world.a.customerId],
+    );
+    const rows = await dataSource.query<{ email: string }[]>(
+      `SELECT email FROM customer_entity WHERE id = $1`,
+      [world.a.customerId],
+    );
+    const email = rows[0].email;
+    const roots = [
+      ['bookings', 'bookingId'],
+      ['invoices', 'invoiceId'],
+      ['laundryOrders', 'laundryOrderId'],
+    ] as const;
+    const customerFilters = [
+      { email: { eq: email } },
+      { phone: { eq: phone } },
+    ];
+    for (const [root, idKey] of roots) {
+      const query = `query ($f: ${root === 'bookings' ? 'BookingFilter' : root === 'invoices' ? 'InvoiceFilter' : 'LaundryOrderFilter'}) { ${root}(filter: $f) { nodes { id } } }`;
+      for (const customer of customerFilters) {
+        const other = await gql(world.b.cookies[Role.FINANCE], query, {
+          f: { customer },
+        });
+        expect(other.errors).toBeUndefined();
+        const otherIds = (
+          other.data?.[root] as { nodes: { id: string }[] }
+        ).nodes.map((node) => node.id);
+        expect(otherIds).not.toContain(world.a[idKey]);
+
+        const own = await gql(world.a.cookies[Role.FINANCE], query, {
+          f: { customer },
+        });
+        expect(own.errors).toBeUndefined();
+        const ownIds = (
+          own.data?.[root] as { nodes: { id: string }[] }
+        ).nodes.map((node) => node.id);
+        expect(ownIds).toContain(world.a[idKey]);
+      }
+    }
   });
 
   // Required verification 6 (rule 7): relation reach does not widen root

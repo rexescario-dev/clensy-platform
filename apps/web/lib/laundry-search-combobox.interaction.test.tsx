@@ -5,7 +5,7 @@ import {
   type LaundrySearchComboboxCopy,
   type LaundrySearchStatus,
 } from '@clensy/web';
-import { act, useState } from 'react';
+import { act, useState, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -43,7 +43,11 @@ function Harness({
   options = OPTIONS,
   status = 'ready',
   truncated,
+  hint,
+  selection,
 }: {
+  hint?: string;
+  selection?: ReactNode;
   openOnFocus?: boolean;
   options?: Option[];
   status?: LaundrySearchStatus;
@@ -59,6 +63,8 @@ function Harness({
         options={options}
         status={status}
         truncated={truncated}
+        hint={hint}
+        selection={selection}
         openOnFocus={openOnFocus}
         onFocus={onFocus}
         onBlur={onBlur}
@@ -292,5 +298,23 @@ describe('LaundrySearchCombobox interactions', () => {
     expect(region.textContent).toBe('');
     expect(statusRegion()).toBe(region);
     expect(container.querySelectorAll('[role="status"]')).toHaveLength(1);
+  });
+
+  it('aria-describedby follows the hint and the selection as the selection appears, changes and goes', () => {
+    act(() => root.render(<Harness hint="Search." />));
+    expect(field().getAttribute('aria-describedby')).toBe('svc-hint');
+    act(() => root.render(<Harness hint="Search." selection="Selected: a@x.io" />));
+    expect(field().getAttribute('aria-describedby')).toBe('svc-hint svc-selection');
+    expect(container.querySelector('#svc-selection')!.textContent).toBe('Selected: a@x.io');
+    act(() => root.render(<Harness hint="Search." selection="Selected: b@x.io" />));
+    expect(container.querySelector('#svc-selection')!.textContent).toBe('Selected: b@x.io');
+    act(() => root.render(<Harness hint="Search." selection={null} />));
+    expect(container.querySelector('#svc-selection')).toBeNull();
+    expect(field().getAttribute('aria-describedby')).toBe('svc-hint');
+  });
+
+  it('a catalog picker with neither prop has no aria-describedby', () => {
+    act(() => root.render(<Harness />));
+    expect(field().hasAttribute('aria-describedby')).toBe(false);
   });
 });

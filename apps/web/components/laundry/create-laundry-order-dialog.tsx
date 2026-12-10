@@ -6,6 +6,7 @@ import { clensyResolver, normalizeApiValidationErrors, type Rules } from '@clens
 import {
   LaundryCustomerPicker,
   LaundryFulfillmentFieldset,
+  type LaundryCustomerOption,
   useClensyTranslations,
   type LaundryFulfillmentType,
 } from '@clensy/web';
@@ -56,6 +57,7 @@ export function CreateLaundryOrderDialog({ onClose, onCreated, open, showAddCust
     }),
   });
   const [customerQuery, setCustomerQuery] = useState('');
+  const [selectedCustomer, setSelectedCustomer] = useState<LaundryCustomerOption | null>(null);
   const [formError, setFormError] = useState<string | undefined>(undefined);
   const search = useLaundryCustomerSearch(customerQuery);
   const inFlight = useRef(false);
@@ -131,16 +133,19 @@ export function CreateLaundryOrderDialog({ onClose, onCreated, open, showAddCust
             status={search.status}
             truncated={search.truncated}
             error={fieldState.error?.message}
+            selectedEmail={selectedCustomer?.email}
             // A user edit drops any selection: the input must name the
             // customer the order is created for (picker selection contract).
             onQueryChange={(text) => {
               setCustomerQuery(text);
+              setSelectedCustomer(null);
               if (field.value !== '') field.onChange('');
             }}
             // The chosen name is shown without going through
             // `onQueryChange`, so it does not clear the selection.
             onSelect={(option) => {
               setCustomerQuery(option.fullName);
+              setSelectedCustomer(option);
               field.onChange(option.id);
             }}
           />

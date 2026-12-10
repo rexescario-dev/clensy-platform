@@ -36,6 +36,7 @@ vi.mock('@clensy/client', () => {
     useCurrentAdminQuery: () => ({
       data: page.role === undefined ? undefined : { currentAdmin: { role: page.role } },
     }),
+    useCustomersByExactEmailQuery: () => ({ data: { customers: { nodes: [] } } }),
     useCustomersQuery: () => ({ data: { customers: { nodes: [] } } }),
     useLaundryOrdersQuery: (options: unknown) => {
       page.ordersQueryOptions.push(options);

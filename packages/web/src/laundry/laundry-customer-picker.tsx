@@ -21,6 +21,7 @@ export interface LaundryCustomerPickerProps {
   onSelect: (option: LaundryCustomerOption) => void;
   options: readonly LaundryCustomerOption[];
   query: string;
+  selectedEmail?: string;
   status: LaundryCustomerSearchStatus;
   truncated?: boolean;
 }
@@ -28,11 +29,19 @@ export interface LaundryCustomerPickerProps {
 // The laundry intake customer search (#160). The combobox behavior lives in
 // LaundrySearchCombobox (#158); this wrapper supplies the customer copy and
 // option text.
-export function LaundryCustomerPicker(props: LaundryCustomerPickerProps) {
+export function LaundryCustomerPicker({ selectedEmail, ...props }: LaundryCustomerPickerProps) {
   const t = useClensyTranslations('laundry');
   return (
     <LaundrySearchCombobox
       {...props}
+      hint={t('create.customer.hint')}
+      selection={
+        selectedEmail ? (
+          <>
+            {t('create.customer.selected')} {selectedEmail}
+          </>
+        ) : undefined
+      }
       copy={{
         empty: t('create.customer.empty'),
         error: t('create.customer.error'),
@@ -43,7 +52,16 @@ export function LaundryCustomerPicker(props: LaundryCustomerPickerProps) {
       renderOption={(option) => (
         <>
           <span className="block text-sm text-slate-900">{option.fullName}</span>
-          <span className="block text-sm text-slate-500">{option.phone !== '' ? option.phone : option.email}</span>
+          <span className="block text-sm text-slate-500">
+            {option.phone}
+            {option.phone !== '' && option.email !== '' ? (
+              <>
+                {' '}
+                <span aria-hidden="true">·</span>{' '}
+              </>
+            ) : null}
+            {option.email !== '' ? <span className="wrap-anywhere">{option.email}</span> : null}
+          </span>
         </>
       )}
     />
