@@ -170,6 +170,8 @@ If a step fails for a reason outside this slice's files, stop and report it. Do 
 | `.worktrees/231-payment-dialog-stale-error/node_modules` and other build output | Yes | Remove with the worktree | Regenerable | — |
 | Slice evidence `.superpowers/sdd/2026-12-10-payment-dialog-stale-error-plan/` in the worktree (M6 step logs, fail-first and rule-2 runs) | Yes | Archive | Automatic (local copy, `sha256sum` manifest) | `/home/rex/Project/ContextForge/repositories/clensy-platform/evidence/231/` |
 | M5 throwaway copy `/tmp/claude-1000/s/085816852311/scratchpad/m5/repo` (a `git archive` of `bcf92ad` with its own local `.git` and `node_modules`; not a git worktree of this repository) | Yes (M5 reviewer) | Remove; its results are recorded in the M5 history row | Regenerable; goes with the scratchpad | — |
+| M7 throwaway copy `/tmp/claude-1000/s/085816852311/scratchpad/m7/repo` (a `git archive` of `6f0b67a` with its own `node_modules`; not a git worktree), with `scratchpad/m7/scripts/probe.py` and `scratchpad/m7/install.log` | Yes (M7 reviewer) | Remove; its results are recorded in the M7 record | Regenerable; goes with the scratchpad | — |
+| M6 `pnpm` shim `/tmp/claude-1000/s/085816852311/scratchpad/m6shim/pnpm` | Yes (M6) | Remove with the scratchpad | Regenerable | — |
 
 No database, container, image or volume is created.
 
@@ -179,4 +181,50 @@ No database, container, image or volume is created.
 
 ## Gate outcomes
 
-*(M6–M10 records are appended here.)*
+### M6 — Implementation (2026-12-10)
+
+**Executor:** the session that authored the plan (native execution). **Authorization:** the owner's M5 decision (Tasks 0–2, local commits only, then M7). **Base:** `bcf92ad`.
+
+**Evidence:** command output for every step is in the slice evidence folder `.superpowers/sdd/2026-12-10-payment-dialog-stale-error-plan/` (ignored). It is archived to `/home/rex/Project/ContextForge/repositories/clensy-platform/evidence/231/` at closeout (Closeout inventory).
+
+| Task | Commit | Result |
+| --- | --- | --- |
+| 0 | `70cc38c` | The spec's M3 decision rows and this plan (revision 3, Accepted). Exactly two files. |
+| 0A | — | Step 1 safeguard held: the branch was `docs/231-payment-dialog-stale-server-error` at `70cc38c`, `git status --short` was empty, no other worktree, and the target was absent. `git switch main`; the worktree was added; install exit 0, lockfile unchanged. Baseline: 4 files, 198 tests. |
+| 1 | `6f0b67a` | **Fail-first:** exactly the 8 new tests failed, each on `expect(alertText()).toBeNull()` (received the `REFUND_ERROR` text for T1 and T2, `Server says no.` for T3–T5); 38 passed. **After the fix:** 46/46. **Rule-2 check** (outside the commit; the submit-start clear moved back after validation): exactly T5 failed; the revert was confirmed by `sha256sum --check` OK; rerun 46/46. Related files: 206 passed. The test diff only appends after the last `describe` (94 lines added, 0 removed). Exactly two files. |
+| 2 | — | `web` `tsc --noEmit` exit 0. `turbo run lint --force` 6/6. `turbo run test --force` 10/10: validation 79, client 15, ui 124, `@clensy/web` 436, api 1481, web 2832 (73 files). `git diff --stat bcf92ad..HEAD`: the two Scope files, the spec and this plan. Panel hunks only in `handleSubmit` and the four `onChange` handlers. The hook and `packages/` are unchanged. |
+
+**Rulings:**
+- The Step 5 revert was done by a script, not by hand. `sha256sum --check` gives the same guarantee.
+- `turbo` needed a corepack `pnpm` shim on PATH (the Risks fallback).
+
+### M7 — Code review (2026-12-10)
+
+**Reviewer:** a fresh independent agent on the most capable model. It did not implement the change and was neither the M3 nor the M5 reviewer (CLAUDE.md: application code changed). **Subject:** `bcf92ad..6f0b67a` (`0b7fc57` spec, `70cc38c` M3 record and plan, `6f0b67a` fix and tests). The review record is `m7-review.md` in the slice evidence folder.
+
+**Decision: Approved for merge.** No blocking findings. Approved head `A` = `6f0b67ab20303cb114f4e7bf458abd17d68f10f4`; merge base `M` = `bcf92ad`.
+
+- **Plan tasks:** 0, 0A, 1 and 2 all ✓. Each commit holds only its planned files. No `Co-Authored-By` or "Generated" lines.
+- **Spec conformance:** §4.1–§4.6 and §5 T1–T5 hold. Issue #231's acceptance criteria are met. Both M6 rulings are accepted.
+- **Re-runs in the worktree:** four related files 206/206; `web` `tsc` exit 0; eslint on both changed files exit 0; hook and `packages/` unchanged. The committed panel file's hash equals the Step 4 hash.
+- **Independent fail-first** in a throwaway copy: the same 8 tests failed on the same assertion.
+- **Mutation probes** (throwaway copy only):
+  - each removed `onChange` clear fails its own T1 row (reference also fails T3);
+  - rule 1 only fails exactly T5, and so does removing the submit-start clear;
+  - moving the clear before the in-flight guard fails nothing, as spec §4.2 allows;
+  - rendering `serverError` without `failed` fails 9 tests.
+- **Non-blocking:**
+  - **R1-1** (low): no test shows that an edit hides a lock-refusal reason (spec §4.4, §7.2). It is covered structurally by the shared flag. A possible test-only follow-up is for the owner to decide.
+  - **R1-2** (low): this section was empty. Addressed by these records; archiving the evidence is a closeout item.
+  - **R1-3** (info): the survivor probe above is not a test gap.
+  - **R1-4** (info): `0b7fc57`'s message mentions the M3 acceptance that `70cc38c` recorded. No change needed.
+
+### Gate status
+
+| Gate | Result |
+| --- | --- |
+| M2/M3 | Spec Accepted (revision 2; owner, 2026-12-10) |
+| M4/M5 | Plan Accepted (revision 3; owner, 2026-12-10) |
+| M6 | Complete |
+| M7 | Approved (independent; `6f0b67a`) |
+| M8–M10 | Not yet run |
