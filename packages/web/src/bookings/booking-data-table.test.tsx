@@ -213,6 +213,20 @@ describe('BookingDataTable', () => {
     expect(html).toContain('SOME_FUTURE_STATUS');
   });
 
+  // #247 amendment A1 (spec 2026-12-10-jobs-status-labels §4.6): a status
+  // named like an inherited property is not an entry of the variant map, so
+  // it takes the unknown-status fallback instead of reaching `t` and throwing.
+  it('falls back to an outline Badge with the raw status for a status named like an inherited property', () => {
+    const html = renderToStaticMarkup(
+      <BookingDataTable
+        bookings={[{ ...booking, status: 'constructor' as never }]}
+        formatPrice={() => '₱0.00'}
+        pagination={pagination}
+      />,
+    );
+    expect(html).toMatch(/<span data-slot="badge" data-variant="outline"[^>]*>constructor</);
+  });
+
   it('renders a mobile card with a booking reference, customer, date, and status for each booking', () => {
     const html = renderToStaticMarkup(
       <BookingDataTable bookings={[booking]} formatPrice={(m) => `₱${(m / 100).toFixed(2)}`} pagination={pagination} />,
