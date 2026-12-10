@@ -219,6 +219,17 @@ No database, container, image or volume is created.
   - **R1-3** (info): the survivor probe above is not a test gap.
   - **R1-4** (info): `0b7fc57`'s message mentions the M3 acceptance that `70cc38c` recorded. No change needed.
 
+### M7 round 1 findings: resolution (2026-12-10)
+
+The owner asked for every M7 round 1 finding to be resolved, and then for M7 to be repeated and M8 to run. The change is one added test. No production code, spec requirement or plan task changed. The test is a **characterization test**: it pins behaviour that `6f0b67a` already has.
+
+| Finding | Resolution |
+| --- | --- |
+| R1-1 | Commit `ef52556` adds `record: editing a field hides a lock-refusal reason; the next submit rechecks the lock` to the #231 `describe`. It is test-only: 24 lines added, no existing line changed. **Behaviour pinned:** after a page-lock refusal, an edit hides the lock reason; the next submit, while the lock is still held, shows the reason again and sends nothing; after the lock is released, the submit sends. **Break run** (outside the commit): the dialog kept showing the lock-refusal reason after an edit, made by also showing the alert whenever the hook's error is the lock message. Expected and observed: exactly this test failed, at its `expect(alertText()).toBeNull()` after the edit (received the lock message); 46 passed. The file was restored with `git checkout --`, and `sha256sum --check` was OK. After restoring: panel file 47/47; four related files 207; `web` `tsc --noEmit` exit 0; `web` lint exit 0; `web` suite 2833 in 73 files. Logs: `f1-*` in the slice evidence folder. |
+| R1-2 | Resolved by `6565148` (the M6 and M7 records). Archiving the evidence folder stays a closeout item (Closeout inventory). |
+| R1-3 | Information only. Spec §4.2 allows that order, so no change is needed. |
+| R1-4 | Information only. A commit message cannot be changed without rewriting history, which this workflow never does, so no change. |
+
 ### Gate status
 
 | Gate | Result |
