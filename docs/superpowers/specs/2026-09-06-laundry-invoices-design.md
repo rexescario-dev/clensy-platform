@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| **Status** | Accepted — 2026-09-06. [Amendment #39](#9-amendment-39--payment-recording) Accepted — 2026-11-02; where §9 replaces a sentence in §§1–8, §9 governs. [Amendment #222](#10-amendment-222--invoice-voiding-and-replacement) Accepted — 2026-12-09; where §10 replaces a sentence in §§1–9, §10 governs. [Amendment #42](#11-amendment-42--logistics-fee-lines) **Draft** — 2026-12-11 (logistics fee lines); the remainder stays Accepted. |
+| **Status** | Accepted — 2026-09-06. [Amendment #39](#9-amendment-39--payment-recording) Accepted — 2026-11-02; where §9 replaces a sentence in §§1–8, §9 governs. [Amendment #222](#10-amendment-222--invoice-voiding-and-replacement) Accepted — 2026-12-09; where §10 replaces a sentence in §§1–9, §10 governs. [Amendment #42](#11-amendment-42--logistics-fee-lines) **Draft** — 2026-12-11 (logistics fee lines); the remainder stays Accepted. Once Amendment #42 is Accepted, where §11 replaces a sentence in §§1–10, §11 governs. |
 | **Kind** | Architecture RFC (product behavior/contracts for this slice, not a process specification) |
 | **Date** | 2026-09-06 |
 | **Revision note** | M3 round 1 (reviewer: project owner) returned the Draft with ten corrections plus commentary — not a redesign: whole-invoice-immutability wording split into an immutable commercial snapshot vs. the #39-mutable `amountPaidMinorUnits` / `paymentStatus` (§1, §3, §4.4, §4.8); thesis reworded to "`PRICED` or any later status" (§1); `customerId` reframed as a stable association, not a customer-identity snapshot (§3, §5); an explicit non-empty-`order.lines` eligibility guard so zero-line invoices are structurally impossible (§4.3); unresolvable catalog id → `BadRequestException` before the write transaction (§4.4); `uq_invoice_laundry_order` → `ConflictException` vs. `uq_invoice_number` → propagated integrity error (§4.6, §4.8); invoice reads guarded by `AuthGuard` + `VIEW_ROLES` at every entry point (§4.7); `0 <= amountPaid <= total` stated as an application/domain invariant, not a DB `CHECK` (§4.5); `VOID` annotated as an invoice-lifecycle state, not a payment outcome (§3); the future-correction-document concern demoted to a secondary benefit (§4.4, §5). M3 round 2 resolved the two decisions round 1 had deferred (see M3 decision). |
@@ -465,10 +465,16 @@ The commercial snapshot of an existing invoice, numbering (numbers are never reu
 4. **Order lock at generation** (§4.6). Inside its transaction, generation locks the laundry order row before reading fees, so it serializes with a fee change (#42 §4.8).
 5. **Eligibility** (§3, §4.3). `AWAITING_COLLECTION` is added to the statuses that can never be invoiced. It is also unpriced, so check 1 already refuses it.
 6. **Replacement** (Amendment #222). A replacement invoice copies the order's current fees, which may differ from the void invoice's only if a fee was changed after the void.
-7. **Remainder sentences this amendment supersedes.** Where any of the following still say what is listed, items 1–6 govern:
+7. **Generation runs inside its transaction** (§4.4, §4.6). Today the order read, eligibility, catalog name resolution and totals run before the write transaction opens. They now all run inside it, after the order lock: read the order, check eligibility, check that no active invoice exists, resolve catalog names, read the fees, build the lines, compute the totals, then write. Every refusal (not found, ineligible, active invoice exists, unresolvable catalog id, which is still `400`) is thrown inside the transaction, which rolls back. Nothing is written, and no invoice number is consumed because the per-tenant counter rolls back with it (#222). The error types and messages are unchanged.
+8. **Line order** (§4.7, and the paginated-collections allowlist). The `Invoice.lines` default sort becomes `kind ASC, createdAt ASC, id ASC`. Postgres sorts an enum by declaration order, so the order is `ORDER_LINE`, `COLLECTION_FEE`, `RETURN_DELIVERY_FEE`. `kind` is added to `InvoiceLineSortFields`, so the allowlist becomes `['createdAt', 'id', 'kind']`. A client-supplied sort replaces the default, as it does today; the web sends no sort. `kind` is not added to the filter fields.
+9. **Remainder sentences this amendment supersedes.** Where any of the following still say what is listed, items 1–8 govern:
     - §1 thesis: invoice lines are copied from "each `LaundryOrderLine`" only, and "no structural coupling to … logistics (#42)". Lines now also come from logistics fees, read through a contract. The invoice holds no leg id.
     - §4.2: `InvoiceLine` as a copy of a `LaundryOrderLine` only.
     - §8 non-goals: logistics charges.
+    - §4.2 `InvoiceLine` fields and §4.10 migration: the `kind` column and the partial unique index are added (item 1).
+    - §4.4 step 4, and the matching §6 bullet: an unresolvable catalog id fails "before the write transaction opens". It now fails inside the transaction, which rolls back with nothing written (item 7).
+    - §4.6: the pre-transaction reads and the absence of an order lock at generation (items 4 and 7).
+    - §4.7: the `Invoice.lines` default sort `createdAt ASC, id ASC` and `InvoiceLineSortFields` `['createdAt', 'id']` (item 8).
 
 ### 11.2 What it does not change
 

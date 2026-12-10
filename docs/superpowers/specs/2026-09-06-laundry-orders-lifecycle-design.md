@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| **Status** | Accepted — 2026-09-06. [Amendment #164](#8-amendment-164--focused-order-workspace) Accepted — 2026-10-10; where §8.4 replaces a sentence in §§1–7, §8.4 governs. [Amendment #182](#9-amendment-182--customer-search-by-name-phone-and-email) Accepted — 2026-12-10; it adds to §8.4.4’s intake customer selection (§9.5). [Amendment #42](#10-amendment-42--collection-intake-and-logistics-coupling) **Draft** — 2026-12-11 (collection intake, `AWAITING_COLLECTION`, logistics-driven transitions); the remainder stays Accepted. |
+| **Status** | Accepted — 2026-09-06. [Amendment #164](#8-amendment-164--focused-order-workspace) Accepted — 2026-10-10; where §8.4 replaces a sentence in §§1–7, §8.4 governs. [Amendment #182](#9-amendment-182--customer-search-by-name-phone-and-email) Accepted — 2026-12-10; it adds to §8.4.4’s intake customer selection (§9.5). [Amendment #42](#10-amendment-42--collection-intake-and-logistics-coupling) **Draft** — 2026-12-11 (collection intake, `AWAITING_COLLECTION`, logistics-driven transitions); the remainder stays Accepted. Once Amendment #42 is Accepted, where §10 replaces a sentence in §§1–9, §10 governs. |
 | **Kind** | Architecture RFC (product behavior/contracts for this slice, not a process specification) |
 | **Date** | 2026-09-06 |
 | **Tracking** | [#37](https://github.com/rexescario-dev/clensy-platform/issues/37) — milestone M11 (Laundry Orders & Lifecycle); first ticket of the Laundry epic after the #36 prerequisite |
@@ -781,6 +781,14 @@ Owner direction (header row) fixed the outcome. These are the author’s choices
     - §4.3: "15 statuses" and the 15-value enum list.
     - §5 rationale "Customer-only order … laundry is a drop-off": a collection order is still customer-only; its address lives on the leg, not the order.
     - §8.4.4: "delivery does not schedule a route".
+    - §2 and §4.10: "15 values" of `laundry_order_status_enum`; it has 16.
+    - §4.2: `status` "starts at `RECEIVED`"; it starts at `RECEIVED` or `AWAITING_COLLECTION` (item 3).
+    - §4.4 `receiveLaundryOrder` row ("create order at `RECEIVED`"), per item 3; and the `cancelLaundryOrder` row's source set, which gains `AWAITING_COLLECTION` (item 4). `cancelLaundryOrder`'s roles are unchanged.
+    - §4.4 `completeLaundryOrder` row: it gains the guard in item 10.
+    - §4.7: the `ReceiveLaundryOrderInput` shape, per item 8.
+    - §6: "15-state matrix".
+    - §4.9 Actions (kept by §8.4.4): the client action set is "(matrix-legal) ∩ (the order-local branch predicate — only `fulfillmentType`) ∩ (role)", and the client "MUST NOT reimplement any other domain rule". It becomes: (matrix-legal) ∩ (the `fulfillmentType` branch predicate) ∩ (**the open-return-leg predicate**: Complete is not offered from `AWAITING_DELIVERY` while the order has a return-delivery leg that is neither completed nor cancelled) ∩ (role). The open-return-leg predicate is the one added presentation predicate. The client still reimplements no other domain rule, and the server stays authoritative.
+    - §8.4.4 progress "through the §4.3 happy path": for a `COLLECTION` order the path starts at `AWAITING_COLLECTION` (item 11).
 
 ### 10.2 What it does not change
 
