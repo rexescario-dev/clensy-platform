@@ -146,6 +146,20 @@ export class InvoiceType {
   @Field(() => Date, { nullable: true })
   dueDate!: Date | null;
 
+  // Voiding (Invoice Voiding spec §4.2, §4.7): readable by the six view
+  // roles; written only by `voidInvoice` / generation, never by input.
+  @Field(() => Date, { nullable: true })
+  voidedAt!: Date | null;
+
+  @Field(() => ID, { nullable: true })
+  voidedByStaffId!: string | null;
+
+  @Field(() => String, { nullable: true })
+  voidReason!: string | null;
+
+  @Field(() => ID, { nullable: true })
+  replacesInvoiceId!: string | null;
+
   @FilterableField()
   createdAt!: Date;
 

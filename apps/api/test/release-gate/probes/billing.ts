@@ -6,6 +6,7 @@ import { connectionProbe, getByIdProbe } from './shapes';
 const GENERATE = `mutation Gate($input: GenerateInvoiceFromOrderInput!) { generateInvoiceFromOrder(input: $input) { id } }`;
 const RECORD = `mutation Gate($input: RecordInvoicePaymentInput!) { recordInvoicePayment(input: $input) { id } }`;
 const REFUND = `mutation Gate($input: RefundInvoicePaymentInput!) { refundInvoicePayment(input: $input) { id } }`;
+const VOID = `mutation Gate($input: VoidInvoiceInput!) { voidInvoice(input: $input) { id } }`;
 
 export const BILLING_PROBES: readonly Probe[] = [
   getByIdProbe({
@@ -85,6 +86,30 @@ export const BILLING_PROBES: readonly Probe[] = [
     sameTenant: ({ prepared }) =>
       gqlCall('refundInvoicePayment', REFUND, {
         input: refundInput(prepared.paymentId),
+      }),
+  },
+  // Invoice Voiding spec §4.7, §4.8 (#222). The engine prepares a fresh
+  // invoice per role, so the two allowed roles never void the same one.
+  {
+    crossTenant: [
+      {
+        call: ({ foreign }) =>
+          gqlCall('voidInvoice', VOID, {
+            input: { invoiceId: foreign[0], reason: 'Gate void' },
+          }),
+        foreignIds: (_victim, preparedVictim) => [preparedVictim.invoiceId],
+        missing: { kind: 'error', status: 404 },
+        name: 'reference invoiceId belongs to the other tenant',
+      },
+    ],
+    key: 'Mutation.voidInvoice',
+    ok: { id: ({ prepared }) => prepared.invoiceId, kind: 'returnsId' },
+    prepare: async (fixtures, tenant) => ({
+      invoiceId: await fixtures.invoice(tenant),
+    }),
+    sameTenant: ({ prepared }) =>
+      gqlCall('voidInvoice', VOID, {
+        input: { invoiceId: prepared.invoiceId, reason: 'Gate void' },
       }),
   },
 ];

@@ -18,12 +18,15 @@ import { AuthGuard } from '../../../../platform/auth/guards/auth.guard';
 import { InvoicesService } from '../../application/services/invoices.service';
 import { GenerateInvoiceFromOrderInput } from './generate-invoice-from-order.input';
 import { toInvoiceType } from './mappers';
+import { VoidInvoiceInput } from './void-invoice.input';
 import { InvoiceType, VIEW_ROLES } from './invoice.type';
 
-// The custom nullable `invoice(id)` query + the single billing mutation
-// `generateInvoiceFromOrder` (spec §4.7). `generateInvoiceFromOrder` is
-// gated to FINANCE or TENANT_OWNER — no other writer role. `amountDueMinorUnits`
-// is a computed resolve-field here (never a stored column).
+// The custom nullable `invoice(id)` query and the billing mutations
+// `generateInvoiceFromOrder` (spec §4.7) and `voidInvoice` (Invoice Voiding
+// spec §4.7). Both mutations are gated to FINANCE or TENANT_OWNER on the
+// method, never on the class (#39 decision r) — no other writer role.
+// `amountDueMinorUnits` is a computed resolve-field here (never a stored
+// column).
 @Resolver(() => InvoiceType)
 export class InvoiceResolver {
   constructor(private readonly service: InvoicesService) {}
@@ -62,5 +65,21 @@ export class InvoiceResolver {
     // Cross-tenant = missing row (#87 slice decision 7).
     const invoice = await this.service.getInvoice(id, currentUser.tenantId);
     return invoice ? toInvoiceType(invoice) : null;
+  }
+
+  @Mutation(() => InvoiceType)
+  @UseGuards(AuthGuard)
+  @Roles(Role.FINANCE, Role.TENANT_OWNER)
+  async voidInvoice(
+    @Args('input') input: VoidInvoiceInput,
+    @CurrentUser() user: AuthenticatedPrincipal,
+  ): Promise<InvoiceType> {
+    return toInvoiceType(
+      await this.service.voidInvoice({
+        ...input,
+        actorId: user.id,
+        tenantId: requireTenantId(user),
+      }),
+    );
   }
 }

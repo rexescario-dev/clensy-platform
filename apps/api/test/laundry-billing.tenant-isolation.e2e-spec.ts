@@ -454,6 +454,7 @@ describe('Laundry & Billing tenant isolation (e2e)', () => {
         'Payment.invoice',
         ...LAUNDRY_MUTATIONS.map((name) => `Mutation.${name}`),
         'Mutation.generateInvoiceFromOrder',
+        'Mutation.voidInvoice',
       ];
       expect([...found].sort()).toEqual(expected.sort());
       expect(LAUNDRY_MUTATIONS).toHaveLength(15);

@@ -11,6 +11,8 @@ export function toInvoiceType(invoice: Invoice): InvoiceType {
     id: invoice.id,
     customerId: invoice.customerId,
     laundryOrderId: invoice.laundryOrderId,
+    replacesInvoiceId: invoice.replacesInvoiceId,
+    voidedByStaffId: invoice.voidedByStaffId,
     amountPaidMinorUnits: invoice.amountPaidMinorUnits,
     createdAt: invoice.createdAt,
     discountMinorUnits: invoice.discountMinorUnits,
@@ -22,5 +24,7 @@ export function toInvoiceType(invoice: Invoice): InvoiceType {
     subtotalMinorUnits: invoice.subtotalMinorUnits,
     totalMinorUnits: invoice.totalMinorUnits,
     updatedAt: invoice.updatedAt,
+    voidedAt: invoice.voidedAt,
+    voidReason: invoice.voidReason,
   };
 }
