@@ -780,3 +780,40 @@ Logs: `/home/rex/Project/ContextForge/repositories/clensy-platform/evidence/222/
 7. Process: the revision was treated as ordinary M6 rework on an unshipped slice, at the owner's request, followed by a fresh M7. M8 and M9 must be re-recorded against the revised head.
 8. The browser check is still outstanding, including the revision's new UI states.
 
+
+## M8, M9 and M10 on the revised head
+
+Recorded 2026-12-10 against the M7 round 2 approved head `c62fdaa` (code head `fe3f959`). These supersede the earlier M8 record, which named `74327c7`.
+
+### M8 refactoring: N/A
+
+The revision added one dialog prop, one hook ref, one copy key, one test helper, one e2e case and comments. None of them duplicates existing code or leaves a structure worth reshaping. The one known duplication, `formatPesos` in billing, is deliberate (spec §4.1: billing imports nothing from `modules/payments`), and its comment now says so. Nothing in the M7 round 2 observations calls for a refactor. No code changed at M8.
+
+### M9 documentation: Complete
+
+Scope: `docs/superpowers/README.md`, `docs/features/laundry.md` and this plan. `apps/web/README.md` and `docs/development/database-migrations.md` were already updated during M6 (Tasks 2 and 9) and were rechecked unchanged.
+
+| Change | Kind | Cause |
+| --- | --- | --- |
+| `docs/superpowers/README.md`: index the [invoice voiding spec](../specs/2026-12-09-invoice-voiding-design.md) under Business modules, and add Amendment #222 to the laundry invoices row | Content | Spec Accepted (M3 round 2), M7 Approved |
+| `docs/features/laundry.md`: new "Voiding and replacement (#222)" section covering roles, the no-money-held rule, what a void writes, one active invoice per order, replacement linkage and the web surfaces, with links to the spec, amendment, role matrix, web README and migrations | Content | Spec §§4.3–4.10, Amendment #222 |
+| This section | Content | M8–M10 records |
+
+`docs/history/shipped-slices.md` is not updated, because the slice has not merged. It is added at closeout.
+
+Editorial verification:
+- every relative link in the two edited files resolves;
+- the amendment anchor follows the file's existing `#9-amendment-39--…` form;
+- the heading hierarchy is unchanged (`##` sections in the feature guide);
+- the statuses (Accepted spec and amendment) match the specs' Status rows;
+- terms follow the spec (`VOID`, net paid, `replacesInvoiceId`, active invoice).
+
+No product semantics were added.
+
+### M10 workflow validation: N/A
+
+`git diff --name-only 470380ac..HEAD` lists no file under `docs/workflows/`, `.claude/` or `workflow.yaml`.
+
+### Remaining before merge
+
+The browser check (Task 10 Step 3) is still outstanding. Then the push, the PR and the merge-preflight readiness run.

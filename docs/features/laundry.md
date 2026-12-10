@@ -85,6 +85,16 @@ Staff record payments and refunds against an invoice; the binding contract is th
 - **No order coupling.** Recording or refunding a payment does not change the laundry order's status, and order transitions write no payment rows (the order's `PAID` and `REFUNDED` statuses are separate from the invoice's payment status).
 - **Web.** One payments panel shows the figures, status, history (with "Load more") and the Record and Refund dialogs on the order page's Invoice and payment section and in the `/app/billing` invoice drawer; see [`apps/web/README.md`](../../apps/web/README.md#invoice-payments-panel). The schema is in [database migrations](../development/database-migrations.md#1791043200000-createpayments).
 
+## Voiding and replacement (#222)
+
+Staff void an invoice that was issued with the wrong terms, then issue a replacement for the same order. The binding contract is the Accepted [invoice voiding spec](../superpowers/specs/2026-12-09-invoice-voiding-design.md) and Amendment #222 (§10) to the [laundry invoices spec](../superpowers/specs/2026-09-06-laundry-invoices-design.md#10-amendment-222--invoice-voiding-and-replacement). This section records the behavior that is easy to get wrong.
+
+- **Who.** `voidInvoice` is for `TENANT_OWNER` and `FINANCE` ([`role-matrix.ts`](../../apps/api/test/release-gate/role-matrix.ts)). A reason is required: stored trimmed, 1–500 characters.
+- **No money held.** A void is refused unless the invoice's net paid (`amountPaidMinorUnits`) is zero, read under the same invoice lock as payments and refunds. Refund every payment first. `VOID` is terminal.
+- **What it writes.** One transaction sets `paymentStatus = VOID` and the void fields (when, by whom, why) and emits one `invoice.voided` audit event. The laundry order and the payment ledger are not touched.
+- **One active invoice per order.** The old one-invoice-per-order rule now counts only non-`VOID` invoices, so `generateInvoiceFromOrder` can issue a replacement under its usual eligibility rules. The replacement gets a new number, and the server sets its `replacesInvoiceId` to the void invoice. Concurrent generations for the same order are refused as a conflict.
+- **Web.** The order page shows the active invoice, the void history and the Replaces link; the `/app/billing` drawer shows the void details and the Replaces / Replaced by links. See [`apps/web/README.md`](../../apps/web/README.md#invoice-payments-panel). The schema is in [database migrations](../development/database-migrations.md#hand-written-objects-by-migration).
+
 ## Tenancy
 
 Laundry orders, their lines and invoices are tenant-owned (#87). Lines reference services and add-ons through composite tenant FKs, so a tenant cannot price another tenant's order. Invoice numbers are allocated per tenant. See [authentication and tenancy](../architecture/auth-and-tenancy.md).
