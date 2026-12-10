@@ -22,7 +22,14 @@ const ORDER_ID = '3f2a9c1e-0b7d-4e55-9a10-6c2b8d4e7f01';
 type Customer = { id: string; email: string; fullName: string; phone: string };
 type CustomerQueryOptions = {
   skip?: boolean;
-  variables?: { filter?: { fullName?: { iLike?: string } }; paging?: { limit?: number } };
+  variables?: {
+    filter?: { or?: { fullName?: { iLike?: string } }[] };
+    paging?: { limit?: number };
+  };
+};
+type ExactEmailQueryOptions = {
+  skip?: boolean;
+  variables?: { filter?: { email?: { iLike?: string } }; paging?: { limit?: number } };
 };
 type CustomerResult = { error?: Error; nodes: Customer[]; totalCount?: number };
 
@@ -40,6 +47,11 @@ const nav = vi.hoisted(() => ({
   entries: [] as string[],
   // `history.state` per entry, parallel to `entries` (list writes pass `null`).
   entryStates: [] as unknown[],
+  // Every `useCustomersByExactEmailQuery` options object, in render order.
+  exactQueries: [] as ExactEmailQueryOptions[],
+  // Exact-email responses by lower-cased `iLike` pattern. A pattern with no
+  // entry settles empty, so a search does not stay `loading` on this read.
+  exactResults: {} as Record<string, CustomerResult>,
   holdRenders: false,
   index: 0,
   listeners: new Set<() => void>(),
@@ -91,10 +103,18 @@ vi.mock('@clensy/client', () => {
   };
   return {
     useCurrentAdminQuery: () => ({ data: { currentAdmin: { role: nav.role, scope: 'TENANT' } } }),
+    useCustomersByExactEmailQuery: (options: ExactEmailQueryOptions) => {
+      nav.exactQueries.push(options);
+      if (options.skip) return { data: undefined, error: undefined, loading: false };
+      const response = nav.exactResults[options.variables!.filter!.email!.iLike!.toLowerCase()];
+      if (response?.error) return { data: undefined, error: response.error, loading: false };
+      const nodes = response?.nodes ?? [];
+      return { data: { customers: { nodes } }, error: undefined, loading: false };
+    },
     useCustomersQuery: (options: CustomerQueryOptions) => {
       nav.customerQueries.push(options);
       if (options.skip) return { data: undefined, error: undefined, loading: false };
-      const response = nav.customerResults[options.variables!.filter!.fullName!.iLike!.toLowerCase()];
+      const response = nav.customerResults[options.variables!.filter!.or![0]!.fullName!.iLike!.toLowerCase()];
       if (!response) return { data: undefined, error: undefined, loading: true };
       if (response.error) return { data: undefined, error: response.error, loading: false };
       return {
@@ -292,6 +312,8 @@ function runFocusTimer() {
 beforeEach(() => {
   vi.useFakeTimers();
   nav.customerQueries = [];
+  nav.exactQueries = [];
+  nav.exactResults = {};
   nav.customerResults = {
     '%ana%': { nodes: [ANA, ANA_NO_PHONE] },
     '%zz%': { nodes: [] },
@@ -480,7 +502,16 @@ describe('/app/laundry intake modal', () => {
     act(() => vi.advanceTimersByTime(300));
     expect(nav.customerQueries.at(-1)).toMatchObject({
       skip: false,
-      variables: { filter: { fullName: { iLike: '%ana%' } }, paging: { limit: 20 } },
+      variables: {
+        filter: {
+          or: [{ fullName: { iLike: '%ana%' } }, { phone: { iLike: '%ana%' } }, { email: { iLike: '%ana%' } }],
+        },
+        paging: { limit: 20 },
+      },
+    });
+    expect(nav.exactQueries.at(-1)).toMatchObject({
+      skip: false,
+      variables: { filter: { email: { iLike: 'ana' } }, paging: { limit: 1 } },
     });
     for (const options of nav.customerQueries) {
       expect(options.skip === true || options.variables?.paging?.limit === 20).toBe(true);
@@ -538,7 +569,10 @@ describe('/app/laundry intake modal', () => {
     const searched = (pattern: string) =>
       expect(nav.customerQueries.at(-1)).toMatchObject({
         skip: false,
-        variables: { filter: { fullName: { iLike: pattern } }, paging: { limit: 20 } },
+        variables: {
+          filter: { or: [{ fullName: { iLike: pattern } }, { phone: { iLike: pattern } }, { email: { iLike: pattern } }] },
+          paging: { limit: 20 },
+        },
       });
     expect(region.textContent).toBe('');
 
