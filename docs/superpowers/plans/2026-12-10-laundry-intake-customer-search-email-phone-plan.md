@@ -694,7 +694,7 @@ M7: Approved (round 2, `7b4c1ce`). M8: N/A.
 **Checked, no change needed:**
 - `docs/features/laundry.md` only points to `apps/web/README.md` for the screens.
 - No changelog exists.
-- The index's plan count ("89 so far" on this branch's base) is left alone. `main` has since rewritten that line to "91 so far" (#231), so editing it here would conflict. After the merge the count is one short (92 files). Correct it when the branch is updated against `main`, or in the next docs slice.
+- The index's plan count was left alone at first: `main` had rewritten that line to "91 so far" (#231), so an edit before updating would conflict. After the update merge with `main` (`da1387b`), it reads "92 so far", matching the 92 files in `plans/`.
 
 **Editorial verification:**
 - **Links:** a scripted check of every relative link and heading anchor in the four documents, the spec and this plan resolves all 179, with 0 broken.
