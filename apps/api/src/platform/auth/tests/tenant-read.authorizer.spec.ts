@@ -73,7 +73,10 @@ describe('tenantReadAuthorizer', () => {
       phone: '555-1',
     };
     expect(applyFilter(sample, clientOr)).toBe(true);
-    const merged = mergeFilter(clientOr, tenantFilterFor(null) as Filter<Sample>);
+    const merged = mergeFilter(
+      clientOr,
+      tenantFilterFor(null) as Filter<Sample>,
+    );
     expect(applyFilter(sample, merged)).toBe(false);
   });
 });
