@@ -14,6 +14,13 @@ import { InvoicePaymentTerms } from './invoice-payment-terms';
 // by customer without walking through `LaundryOrder`), not a snapshot of
 // the customer's name/contact — those stay live reads.
 //
+// Voiding (#222; Invoice Voiding spec §4.2): `voidedAt`, `voidedByStaffId`
+// and `voidReason` are written once, together with `paymentStatus = VOID`, by
+// the void, and never again; all three are null on a non-void invoice.
+// `replacesInvoiceId` names the void invoice of the same order this invoice
+// replaces; it is set by the server at generation and joins the immutable
+// snapshot.
+//
 // `amountDueMinorUnits` is deliberately NOT a field here: it is
 // `totalMinorUnits - amountPaidMinorUnits`, derived on read.
 //
@@ -34,6 +41,10 @@ export interface Invoice {
   paymentTerms: InvoicePaymentTerms;
   issueDate: Date;
   dueDate: Date | null;
+  voidedAt: Date | null;
+  voidedByStaffId: string | null;
+  voidReason: string | null;
+  replacesInvoiceId: string | null;
   createdAt: Date;
   updatedAt: Date;
 }

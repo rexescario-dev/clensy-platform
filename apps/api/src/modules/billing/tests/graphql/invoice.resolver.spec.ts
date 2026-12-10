@@ -59,7 +59,9 @@ describe('InvoiceResolver', () => {
       id: 'inv-1',
       customerId: 'cust-1',
       laundryOrderId: 'order-1',
+      replacesInvoiceId: null,
       tenantId: 'tenant-1',
+      voidedByStaffId: null,
       amountPaidMinorUnits: 0,
       createdAt: new Date(),
       discountMinorUnits: 0,
@@ -71,6 +73,8 @@ describe('InvoiceResolver', () => {
       subtotalMinorUnits: 3725,
       totalMinorUnits: 3725,
       updatedAt: new Date(),
+      voidedAt: null,
+      voidReason: null,
     };
 
     beforeEach(() => {

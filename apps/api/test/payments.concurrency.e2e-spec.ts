@@ -77,6 +77,13 @@ import { uniqueEmail } from './helpers/unique-email';
 // `AccessShareLock` and never waits on a lock, so this pins the same
 // statement without relying on truncated text.
 //
+// #222 (deviation recorded in the #222 M6 record): `AddInvoiceVoiding` added
+// four invoice columns, and TypeORM's column list grew past 1024 bytes, so
+// the truncated text no longer reaches `FROM "invoice_entity"` either. The
+// statement is now identified by its start, `SELECT "InvoiceEntity"."id"`
+// (TypeORM's alias for the invoice entity), which truncation never removes,
+// plus the same granted `RowShareLock`.
+//
 // - `refund-race`: exactly one waiter, and its `pg_blocking_pids` contains
 //   the paused pid.
 // - `record-queue` (N = 5): exactly 4 waiters, each with a non-empty
@@ -99,7 +106,7 @@ interface PaymentSaveBarrier {
 const PAYMENT_SAVE_BARRIER_TIMEOUT_MS = 3000;
 const PAYMENT_SAVE_BARRIER_POLL_MS = 20;
 const RECORD_QUEUE_N = 5;
-const INVOICE_LOCK_QUERY = /FROM "invoice_entity"/;
+const INVOICE_LOCK_QUERY = /^SELECT "InvoiceEntity"\."id"/;
 
 // Both `pg_stat_activity` reads the barrier issues.
 const WAIT_STATE_SQL = `SELECT a.pid, a.wait_event_type, a.wait_event,

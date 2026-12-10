@@ -30,7 +30,7 @@ import { InvoiceEntity } from '../../infrastructure/persistence/invoice.entity';
 import { allocateInvoiceNumber } from '../../infrastructure/persistence/invoice-number-counter';
 import { InvoiceLineEntity } from '../../infrastructure/persistence/invoice-line.entity';
 import { GenerateInvoiceFromOrderCommand } from '../commands/generate-invoice-from-order.command';
-import { isPostgresUniqueViolation } from '../../../../platform/database/unique-violation';
+import { isInvoiceGenerationConflict } from './invoice-generation-conflict';
 import { tenantAuditTags } from '../../../../platform/audit/application/audit-tags';
 
 const ENTITY_TYPE = 'invoice';
@@ -257,7 +257,7 @@ export class InvoicesService {
     try {
       await manager.save(invoice);
     } catch (error) {
-      if (isPostgresUniqueViolation(error, 'uq_invoice_laundry_order')) {
+      if (isInvoiceGenerationConflict(error)) {
         throw new ConflictException(
           'An invoice already exists for this laundry order',
         );

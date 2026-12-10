@@ -74,6 +74,13 @@ export async function removeTestTenants(
   // RESTRICT, so orders must go before the catalog). The counter row
   // references the tenant (RESTRICT). By #87's composite FKs a test
   // tenant's order/invoice can only reference that tenant's rows.
+  // #222 planning decision k: `fk_invoice_replaces_invoice` is a
+  // self-reference checked per row (`ON DELETE RESTRICT`), so a chain of
+  // replacements cannot be deleted in one statement. Clear the links first.
+  await dataSource.query(
+    `UPDATE "invoice_entity" SET "replacesInvoiceId" = NULL WHERE "tenantId" = ANY($1) AND "replacesInvoiceId" IS NOT NULL`,
+    [ids],
+  );
   await dataSource.query(
     `DELETE FROM "invoice_entity" WHERE "tenantId" = ANY($1)`,
     [ids],

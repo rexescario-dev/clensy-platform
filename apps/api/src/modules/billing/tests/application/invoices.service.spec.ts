@@ -395,21 +395,28 @@ describe('InvoicesService', () => {
     // callback (and therefore `dataSource.transaction`) rejects with it —
     // which is what makes TypeORM roll the counter increment back before
     // rethrowing (slice decision 9).
-    it('translates a uq_invoice_laundry_order violation to ConflictException inside the transaction', async () => {
-      manager.save.mockImplementation((entity: Record<string, unknown>) =>
-        'invoiceNumber' in entity
-          ? Promise.reject(violation('uq_invoice_laundry_order'))
-          : Promise.resolve(entity),
-      );
-      await expect(service.generateFromOrder(cmd())).rejects.toThrow(
-        ConflictException,
-      );
-      const transactionResult = dataSource.transaction.mock.results[0] as {
-        value: Promise<unknown>;
-      };
-      await expect(transactionResult.value).rejects.toThrow(ConflictException);
-      expect(auditLogger.log).not.toHaveBeenCalled();
-    });
+    // Invoice Voiding §4.6 guarantee 4, §4.8: both generation indexes map to
+    // a conflict.
+    it.each(['uq_invoice_active_laundry_order', 'uq_invoice_replaces_invoice'])(
+      'translates a %s violation to ConflictException inside the transaction',
+      async (constraint) => {
+        manager.save.mockImplementation((entity: Record<string, unknown>) =>
+          'invoiceNumber' in entity
+            ? Promise.reject(violation(constraint))
+            : Promise.resolve(entity),
+        );
+        await expect(service.generateFromOrder(cmd())).rejects.toThrow(
+          ConflictException,
+        );
+        const transactionResult = dataSource.transaction.mock.results[0] as {
+          value: Promise<unknown>;
+        };
+        await expect(transactionResult.value).rejects.toThrow(
+          ConflictException,
+        );
+        expect(auditLogger.log).not.toHaveBeenCalled();
+      },
+    );
 
     it('rethrows a uq_invoice_tenant_number violation unchanged', async () => {
       const err = violation('uq_invoice_tenant_number');
