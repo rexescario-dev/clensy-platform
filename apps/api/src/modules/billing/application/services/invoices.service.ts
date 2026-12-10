@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, Repository } from 'typeorm';
+import { DataSource, EntityManager, Not, Repository } from 'typeorm';
 import { AUDIT_LOGGER } from '../../../../platform/audit/application/audit-logger.port';
 import type { AuditLogger } from '../../../../platform/audit/application/audit-logger.port';
 import { runAuditInTransaction } from '../../../../platform/audit/infrastructure/audit-logger.service';
@@ -74,18 +74,26 @@ export class InvoicesService {
     private readonly voidWriter: InvoiceVoidWriter,
   ) {}
 
-  // The one-time generation of an immutable invoice from a priced laundry
-  // order (spec §4.3, §4.4, §4.6). All eligibility and catalog-resolution
-  // checks run BEFORE the write transaction; `uq_invoice_laundry_order` —
-  // not the pre-check — is the concurrency correctness mechanism.
+  // The generation of an immutable invoice from a priced laundry order
+  // (spec §4.3, §4.4, §4.6). All eligibility and catalog-resolution checks
+  // run BEFORE the write transaction. "Already invoiced" means an ACTIVE
+  // (non-VOID) invoice exists (Invoice Voiding spec §4.5); the partial
+  // unique index `uq_invoice_active_laundry_order` — not the pre-check — is
+  // the concurrency correctness mechanism for one active invoice per order.
+  //
+  // Replacement (Invoice Voiding spec §4.5, §4.6 guarantees 4–6): after the
+  // in-transaction active check, and never before it, the server reads the
+  // order's void invoice that no invoice replaces yet and links the new
+  // invoice to it (`replacesInvoiceId`). `uq_invoice_replaces_invoice` makes
+  // a second replacement of the same void invoice lose, like the active
+  // index; both map to `ConflictException` (`isInvoiceGenerationConflict`).
   //
   // Tenancy (#87 slice decisions 6, 9, 11): the order is read in the
   // caller's tenant; the invoice, its number and its audit event take the
   // scoped order row's tenant. Allocation, the invoice/line saves and the
-  // audit run on the one transaction manager, and a
-  // `uq_invoice_laundry_order` loser's `ConflictException` is raised inside
-  // the callback, so TypeORM rolls the counter increment back before the
-  // caller sees it.
+  // audit run on the one transaction manager, and a conflict loser's
+  // `ConflictException` is raised inside the callback, so TypeORM rolls the
+  // counter increment back before the caller sees it.
   async generateFromOrder(
     command: GenerateInvoiceFromOrderCommand,
   ): Promise<Invoice> {
@@ -105,6 +113,7 @@ export class InvoicesService {
     const existing = await this.invoiceRepository.findOneBy({
       laundryOrderId: order.id,
       tenantId: order.tenantId,
+      paymentStatus: Not(InvoicePaymentStatus.VOID),
     });
     if (existing) {
       throw new ConflictException(
@@ -128,12 +137,18 @@ export class InvoicesService {
         const raced = await manager.findOneBy(InvoiceEntity, {
           laundryOrderId: order.id,
           tenantId: order.tenantId,
+          paymentStatus: Not(InvoicePaymentStatus.VOID),
         });
         if (raced) {
           throw new ConflictException(
             'An invoice already exists for this laundry order',
           );
         }
+        const replacesInvoiceId = await this.findReplaceablePredecessor(
+          manager,
+          order.tenantId,
+          order.id,
+        );
 
         const invoiceNumber = formatInvoiceNumber(
           await allocateInvoiceNumber(manager, order.tenantId),
@@ -143,6 +158,7 @@ export class InvoicesService {
         const invoice = manager.create(InvoiceEntity, {
           customerId: order.customerId,
           laundryOrderId: order.id,
+          replacesInvoiceId,
           tenantId: order.tenantId,
           amountPaidMinorUnits: 0,
           discountMinorUnits: 0,
@@ -169,6 +185,9 @@ export class InvoicesService {
           entityId: invoice.id,
           action: 'invoice.generated',
           entityType: ENTITY_TYPE,
+          ...(replacesInvoiceId === null
+            ? {}
+            : { metadata: { replacesInvoiceId } }),
           ...tenantAuditTags(invoice.tenantId),
         });
 
@@ -325,6 +344,29 @@ export class InvoicesService {
       }
       return { amountMinorUnits, description, quantity, rateMinorUnits, unit };
     });
+  }
+
+  // The order's void invoice that no invoice replaces yet (#222 planning
+  // decision d). Each replacement names the newest void invoice and only
+  // one invoice can name it, so at most one such row exists; more than one
+  // is an integrity failure, never resolved by picking one.
+  private async findReplaceablePredecessor(
+    manager: EntityManager,
+    tenantId: string,
+    laundryOrderId: string,
+  ): Promise<string | null> {
+    const rows: { id: string }[] = await manager.query(
+      `SELECT i."id" FROM "invoice_entity" i
+        WHERE i."tenantId" = $1 AND i."laundryOrderId" = $2 AND i."paymentStatus" = 'VOID'
+          AND NOT EXISTS (SELECT 1 FROM "invoice_entity" r WHERE r."replacesInvoiceId" = i."id")`,
+      [tenantId, laundryOrderId],
+    );
+    if (rows.length > 1) {
+      throw new Error(
+        `Laundry order ${laundryOrderId} has ${rows.length} unreplaced void invoices; expected at most one predecessor`,
+      );
+    }
+    return rows[0]?.id ?? null;
   }
 
   private async saveInvoice(
