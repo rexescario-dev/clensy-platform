@@ -4,6 +4,8 @@ export type { LoginFormProps, LoginFormValues } from './auth/login-form';
 export { BookingDataTable } from './bookings/booking-data-table';
 export type { Booking, BookingStatus, BookingDataTableProps } from './bookings/booking-data-table';
 export { BOOKING_STATUS_LABEL_KEYS } from './bookings/booking-status-labels';
+export { JOB_STATUS_LABEL_KEYS } from './jobs/job-status-labels';
+export type { JobStatus } from './jobs/job-status-labels';
 
 export { ClensyI18nProvider, useClensyI18nContext } from './i18n/i18n-context';
 export type { ClensyI18nProviderProps } from './i18n/i18n-context';
