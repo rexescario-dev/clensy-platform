@@ -39,9 +39,11 @@ function formatDate(value: unknown): string {
 }
 
 // An overpaid invoice's due is negative (#39 spec §4.10): it reads
-// "Overpaid by ₱x", never a bare negative amount.
-function formatAmountDue(amountDueMinorUnits: number, t: Translate): string {
-  const due = amountDueView(amountDueMinorUnits);
+// "Overpaid by ₱x", never a bare negative amount. A void invoice shows no
+// amount due (#222; Invoice Voiding spec §4.10).
+function formatAmountDue(amountDueMinorUnits: number, paymentStatus: InvoicePaymentStatus, t: Translate): string {
+  const due = amountDueView(amountDueMinorUnits, paymentStatus);
+  if (due.kind === 'none') return '—';
   return due.kind === 'overpaid'
     ? t('payments.overpaidBy').replace('{amount}', formatMinorUnits(due.minorUnits))
     : formatMinorUnits(due.minorUnits);
@@ -76,7 +78,7 @@ function BillingPageContent() {
     {
       header: 'Amount due',
       key: 'due',
-      render: (r) => formatAmountDue(r.amountDueMinorUnits, t),
+      render: (r) => formatAmountDue(r.amountDueMinorUnits, r.paymentStatus, t),
     },
     {
       header: 'Payment',
@@ -213,7 +215,7 @@ function InvoiceDetailDrawer({
           </dd>
           <dt className="text-slate-500">Amount due</dt>
           <dd className="text-slate-900">
-            {formatAmountDue(invoice.amountDueMinorUnits, t)}
+            {formatAmountDue(invoice.amountDueMinorUnits, invoice.paymentStatus, t)}
           </dd>
         </dl>
 

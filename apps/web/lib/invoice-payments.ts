@@ -12,7 +12,7 @@ export const REFUND_PAYMENT_ROLES: readonly Role[] = ['TENANT_OWNER', 'FINANCE']
 
 export type RecordedBy = { email: string; kind: 'email' } | { kind: 'staff' } | { kind: 'you' };
 
-export type AmountDueView = { kind: 'due'; minorUnits: number } | { kind: 'overpaid'; minorUnits: number };
+export type AmountDueView = { kind: 'due'; minorUnits: number } | { kind: 'none' } | { kind: 'overpaid'; minorUnits: number };
 
 export type ParsedPaymentAmount =
   | { error: 'invalid' | 'overRefundable' | 'tooLarge' | 'zero'; ok: false }
@@ -23,7 +23,10 @@ const PESOS = /^(\d+)(?:\.(\d{1,2}))?$/;
 // must not reach `parseInt`, which would round them.
 const SAFE_DIGITS = String(Number.MAX_SAFE_INTEGER).length - 1;
 
-export function amountDueView(amountDueMinorUnits: number): AmountDueView {
+// A VOID invoice owes nothing (#222; Invoice Voiding spec §4.9): its due
+// still equals its total by the #38 formula, but it is not money owed.
+export function amountDueView(amountDueMinorUnits: number, paymentStatus: InvoicePaymentStatus): AmountDueView {
+  if (paymentStatus === 'VOID') return { kind: 'none' };
   return amountDueMinorUnits < 0
     ? { kind: 'overpaid', minorUnits: -amountDueMinorUnits }
     : { kind: 'due', minorUnits: amountDueMinorUnits };

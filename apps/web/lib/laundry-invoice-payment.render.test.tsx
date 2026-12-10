@@ -50,12 +50,17 @@ vi.mock('@clensy/client', () => ({
 // The Invoice and Order payment cards (#166), rendered statically.
 const INVOICE = {
   id: 'i1',
+  replacesInvoiceId: null,
+  voidedByStaffId: null,
   amountDueMinorUnits: 45000,
   amountPaidMinorUnits: 0,
   invoiceNumber: 'INV-2026-000001',
+  issueDate: '2026-12-01T00:00:00Z',
   paymentStatus: 'UNPAID',
   paymentTerms: 'PAY_ON_DELIVERY',
   totalMinorUnits: 45000,
+  voidedAt: null,
+  voidReason: null,
 } as const;
 
 // A refundable payment row, so a Refund button can render when gating allows it (#232, spec §8.4).

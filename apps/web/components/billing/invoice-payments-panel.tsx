@@ -100,7 +100,7 @@ export function InvoicePaymentsPanel({ invoiceId, lock, onChanged, role, viewerI
   }
 
   const status = invoice.paymentStatus;
-  const due = amountDueView(invoice.amountDueMinorUnits);
+  const due = amountDueView(invoice.amountDueMinorUnits, invoice.paymentStatus);
   const busy = mutations.pending || Boolean(lock?.held);
   const staffEmails = new Map((admins.data?.admins ?? []).map((admin) => [admin.id, admin.email]));
   const byId = new Map(history.payments.map((row) => [row.id, row]));
@@ -131,9 +131,11 @@ export function InvoicePaymentsPanel({ invoiceId, lock, onChanged, role, viewerI
         <Amount label={t('payments.total')}>{formatMinorUnits(invoice.totalMinorUnits)}</Amount>
         <Amount label={t('payments.amountPaid')}>{formatMinorUnits(invoice.amountPaidMinorUnits)}</Amount>
         <Amount label={t('payments.amountDue')} testId="payments-amount-due">
-          {due.kind === 'overpaid'
-            ? t('payments.overpaidBy').replace('{amount}', formatMinorUnits(due.minorUnits))
-            : formatMinorUnits(due.minorUnits)}
+          {due.kind === 'none'
+            ? '—'
+            : due.kind === 'overpaid'
+              ? t('payments.overpaidBy').replace('{amount}', formatMinorUnits(due.minorUnits))
+              : formatMinorUnits(due.minorUnits)}
         </Amount>
       </dl>
       {canRecordPayment(role, status) ? (
