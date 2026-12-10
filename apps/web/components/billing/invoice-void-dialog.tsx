@@ -1,7 +1,7 @@
 'use client';
 import { Button, Modal } from '@clensy/ui';
 import { useClensyTranslations } from '@clensy/web';
-import { useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { validateVoidReason } from '../../lib/invoice-voiding';
 
 export interface InvoiceVoidDialogProps {
@@ -40,6 +40,24 @@ export function InvoiceVoidDialog({
   const countId = `${prefix}-count`;
   const warningId = `${prefix}-warning`;
   const invalidId = `${prefix}-invalid`;
+  const blockedId = `${prefix}-blocked`;
+  const submitRef = useRef<HTMLButtonElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const blockedAndIdle = Boolean(blockedReason) && !submitting;
+  const blockedBy = blockedReason ? blockedId : undefined;
+
+  // Spec revision 3, §4.10 "Blocked void dialog" point 4: becoming blocked
+  // disables the submit, so focus stranded on it (or already fallen to the
+  // page body) moves to Cancel, the remaining action. Once, when the dialog
+  // becomes blocked with no void in flight: the refetch that reveals the money
+  // can land while the flag is still set, and Cancel is disabled until then.
+  useEffect(() => {
+    if (!blockedAndIdle) return;
+    const active = document.activeElement;
+    if (active === null || active === document.body || active === submitRef.current) {
+      cancelRef.current?.focus();
+    }
+  }, [blockedAndIdle]);
 
   // `FormDialog`'s dismissal guard (#180): Escape, the backdrop and Cancel
   // do nothing while the void is in flight.
@@ -98,13 +116,32 @@ export function InvoiceVoidDialog({
               {error}
             </p>
           ) : null}
-          {blockedReason ? <p className="text-sm text-slate-700">{blockedReason}</p> : null}
         </div>
+        {/* Spec revision 3, §4.10 points 1–3: always rendered so the hint is
+            announced when it appears; outside the gap block and without
+            margin while empty, so it changes no layout, and never hidden,
+            which would drop it from the accessibility tree. */}
+        <p id={blockedId} role="status" className="mt-4 text-sm text-slate-700 empty:mt-0">
+          {blockedReason ?? ''}
+        </p>
         <div className="mt-6 flex justify-end gap-3">
-          <Button type="button" variant="secondary" disabled={submitting} onClick={requestClose}>
+          <Button
+            ref={cancelRef}
+            type="button"
+            variant="secondary"
+            disabled={submitting}
+            aria-describedby={blockedBy}
+            onClick={requestClose}
+          >
             {t('voiding.cancel')}
           </Button>
-          <Button type="submit" variant="destructive" disabled={submitting || Boolean(blockedReason)}>
+          <Button
+            ref={submitRef}
+            type="submit"
+            variant="destructive"
+            disabled={submitting || Boolean(blockedReason)}
+            aria-describedby={blockedBy}
+          >
             {t(submitting ? 'voiding.submitting' : 'voiding.submit')}
           </Button>
         </div>

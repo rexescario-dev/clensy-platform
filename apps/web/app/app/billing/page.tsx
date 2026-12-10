@@ -161,6 +161,14 @@ function InvoiceDetailDrawer({
     return Promise.all([refetch(), onPaymentsChanged()]);
   }
 
+  // #222 spec revision 4, §4.10 point 6: every void attempt also reloads the
+  // payments panel's history, which stays mounted when the invoice is voided.
+  const [historyVersion, setHistoryVersion] = useState(0);
+  function settleVoid() {
+    setHistoryVersion((current) => current + 1);
+    return refetchInvoices();
+  }
+
   if (loading) {
     return (
       <DetailDrawer open onClose={onClose} title="Invoice">
@@ -270,11 +278,17 @@ function InvoiceDetailDrawer({
         {invoice.paymentStatus === 'VOID' ? (
           <InvoiceVoidDetails invoice={invoice} role={role} viewerId={viewerId} />
         ) : (
-          <InvoiceVoidAction invoice={invoice} role={role} onSettled={refetchInvoices} />
+          <InvoiceVoidAction invoice={invoice} role={role} onSettled={settleVoid} />
         )}
 
         {/* Below the amount block (#39 spec §4.10, planning decision o). */}
-        <InvoicePaymentsPanel invoiceId={invoice.id} role={role} viewerId={viewerId} onChanged={refetchInvoices} />
+        <InvoicePaymentsPanel
+          historyVersion={historyVersion}
+          invoiceId={invoice.id}
+          role={role}
+          viewerId={viewerId}
+          onChanged={refetchInvoices}
+        />
 
         <div>
           <h3 className="mb-2 text-sm font-semibold text-slate-900">Lines</h3>

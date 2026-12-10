@@ -285,3 +285,315 @@ describe('InvoiceVoidAction (#222 Task 9)', () => {
   });
 });
 
+
+// #222 spec revision 3, §4.10 "Blocked void dialog" (M7 round 2 observation 6;
+// plan amendment 1, Task 11). Money lands while the dialog is open: the server
+// refuses the void, the refetch shows money held, and the dialog stays open.
+describe('InvoiceVoidDialog, blocked (#222 spec revision 3)', () => {
+  const HINT = 'Refund all payments before voiding this invoice.';
+  const HELD = 'Invoice still holds ₱100.00 in payments. Refund every payment before voiding it';
+
+  function region(): HTMLElement {
+    const found = dialog()!.querySelectorAll<HTMLElement>('[role="status"]');
+    expect(found).toHaveLength(1);
+    return found[0]!;
+  }
+
+  function confirm(): HTMLButtonElement {
+    return dialog()!.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+  }
+
+  function cancel(): HTMLButtonElement {
+    return button('Cancel')!;
+  }
+
+  function open() {
+    render('FINANCE', 'UNPAID', 0);
+    act(() => button('Void invoice')!.click());
+    type('Wrong terms');
+  }
+
+  async function failHeld() {
+    submit();
+    await act(async () => {
+      api.voids[0]!.resolve({ errors: [{ message: HELD }] });
+    });
+  }
+
+  function holdMoney() {
+    render('FINANCE', 'PARTIALLY_PAID', 10000);
+  }
+
+  it('opening the dialog renders an empty status region, and the submit has no description from it', () => {
+    open();
+    const status = region();
+    expect(status.textContent).toBe('');
+    expect(status.id).not.toBe('');
+    expect(confirm().getAttribute('aria-describedby')).toBeNull();
+    expect(cancel().getAttribute('aria-describedby')).toBeNull();
+  });
+
+  it('after a failure whose refetch shows money held, the status region announces the hint and describes the disabled submit and Cancel', async () => {
+    open();
+    const atOpen = region();
+    await failHeld();
+    holdMoney();
+    const status = region();
+    expect(status).toBe(atOpen);
+    expect(status.textContent).toBe(HINT);
+    expect(confirm().disabled).toBe(true);
+    expect(confirm().getAttribute('aria-describedby')).toBe(status.id);
+    expect(cancel().disabled).toBe(false);
+    expect(cancel().getAttribute('aria-describedby')).toBe(status.id);
+    expect(dialog()!.querySelectorAll('[role="alert"]')).toHaveLength(1);
+  });
+
+  it('when the dialog becomes blocked with focus on the submit, focus moves to Cancel', async () => {
+    open();
+    act(() => confirm().focus());
+    await failHeld();
+    expect(document.activeElement).toBe(confirm());
+    holdMoney();
+    expect(document.activeElement).toBe(cancel());
+  });
+
+  it('when the dialog becomes blocked with focus on the page body, focus moves to Cancel', async () => {
+    open();
+    act(() => confirm().focus());
+    await failHeld();
+    act(() => confirm().blur());
+    expect(document.activeElement).toBe(document.body);
+    holdMoney();
+    expect(document.activeElement).toBe(cancel());
+  });
+
+  // Characterization: pinned by break (d).
+  it('when the dialog becomes blocked with focus in the reason field, focus stays there', async () => {
+    open();
+    // jsdom has no layout, so the Modal focuses its container on open.
+    const area = document.querySelector('textarea')!;
+    act(() => area.focus());
+    await failHeld();
+    holdMoney();
+    expect(document.activeElement).toBe(area);
+  });
+
+  // Characterization: pinned by break (g). jsdom has no layout, so the focus
+  // trap's focusable list is empty and Tab pins focus to the dialog; the real
+  // Tab order is checked in the browser.
+  it('a blocked dialog: Tab from Cancel keeps focus inside the dialog, Escape closes it, and Cancel closes it', async () => {
+    open();
+    await failHeld();
+    holdMoney();
+    act(() => cancel().focus());
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Tab' }));
+    });
+    expect(dialog()!.contains(document.activeElement)).toBe(true);
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' }));
+    });
+    expect(dialog()).toBeNull();
+
+    act(() => button('Void invoice')!.click());
+    expect(dialog()).toBeNull();
+    render('FINANCE', 'UNPAID', 0);
+    act(() => button('Void invoice')!.click());
+    type('Wrong terms again');
+    submit();
+    await act(async () => {
+      api.voids[1]!.resolve({ errors: [{ message: HELD }] });
+    });
+    holdMoney();
+    act(() => cancel().click());
+    expect(dialog()).toBeNull();
+  });
+
+  // Characterization of the correct implementation: pinned by break (e).
+  it('the focus move happens once', async () => {
+    open();
+    act(() => confirm().focus());
+    await failHeld();
+    holdMoney();
+    expect(document.activeElement).toBe(cancel());
+    act(() => cancel().blur());
+    type('Wrong terms, still');
+    holdMoney();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('the empty status region is not inside the gap container and is not hidden', () => {
+    open();
+    const status = region();
+    expect(status.closest('.gap-4')).toBeNull();
+    expect(status.hasAttribute('hidden')).toBe(false);
+    expect(status.hasAttribute('aria-hidden')).toBe(false);
+    // Spec revision 4, §7 (M7 round 3 observation 1): no class that hides it,
+    // with or without a variant (`hidden`, `invisible`, `empty:hidden`, …).
+    expect(status.className.split(/\s+/).filter((c) => /(^|:)(hidden|invisible)$/.test(c))).toEqual([]);
+    expect(status.className.split(/\s+/)).toContain('empty:mt-0');
+  });
+
+  it('when the refetch shows money held while the void is still in flight, focus moves to Cancel only after it settles', async () => {
+    let settle: (() => void) | undefined;
+    api.settled.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          settle = resolve;
+        }),
+    );
+    open();
+    act(() => confirm().focus());
+    await failHeld();
+    // Apollo applies the refetched data before its promise settles.
+    holdMoney();
+    expect(cancel().disabled).toBe(true);
+    expect(document.activeElement).toBe(confirm());
+    await act(async () => {
+      settle!();
+    });
+    expect(cancel().disabled).toBe(false);
+    expect(document.activeElement).toBe(cancel());
+  });
+
+  it('a blocked dialog unblocks when a refetch shows nothing paid', async () => {
+    open();
+    await failHeld();
+    holdMoney();
+    render('FINANCE', 'REFUNDED', 0);
+    const status = region();
+    expect(status.textContent).toBe('');
+    expect(confirm().disabled).toBe(false);
+    expect(confirm().getAttribute('aria-describedby')).toBeNull();
+    expect(cancel().getAttribute('aria-describedby')).toBeNull();
+    submit();
+    expect(api.voidInvoice).toHaveBeenCalledTimes(2);
+    expect(api.voids[1]!.options).toEqual({ variables: { input: { invoiceId: INVOICE, reason: 'Wrong terms' } } });
+  });
+});
+
+// #222 spec revision 4, §4.10 point 7 (M7 round 3 observation 5; plan
+// amendment 2, Task 15). The Modal returns focus to the Void trigger on close;
+// when that trigger is disabled with the refund-first hint, focus would fall
+// to the page body, so it moves to the hint instead. jsdom's `click()` does
+// not focus, and the Modal records the focused element as its trigger, so
+// each case focuses the trigger before clicking it.
+describe('InvoiceVoidAction, focus on close (#222 spec revision 4)', () => {
+  const HELD = 'Invoice still holds ₱100.00 in payments. Refund every payment before voiding it';
+
+  function trigger(): HTMLButtonElement {
+    return [...document.querySelectorAll('button')].find(
+      (b) => b.textContent === 'Void invoice' && !dialog()?.contains(b),
+    )!;
+  }
+
+  function hint(): HTMLElement | null {
+    const id = trigger().getAttribute('aria-describedby');
+    return id ? document.getElementById(id) : null;
+  }
+
+  function openFromTrigger() {
+    act(() => trigger().focus());
+    act(() => trigger().click());
+  }
+
+  async function openBlocked() {
+    render('FINANCE', 'UNPAID', 0);
+    openFromTrigger();
+    type('Wrong terms');
+    submit();
+    await act(async () => {
+      api.voids[0]!.resolve({ errors: [{ message: HELD }] });
+    });
+    render('FINANCE', 'PARTIALLY_PAID', 10000);
+    expect(dialog()).not.toBeNull();
+  }
+
+  it('closing a blocked dialog with Cancel moves focus to the refund-first hint, which is not in the tab order', async () => {
+    await openBlocked();
+    act(() => button('Cancel')!.click());
+    expect(dialog()).toBeNull();
+    expect(trigger().disabled).toBe(true);
+    expect(hint()).not.toBeNull();
+    expect(document.activeElement).toBe(hint());
+    expect(hint()!.getAttribute('tabindex')).toBe('-1');
+  });
+
+  it('closing a blocked dialog with Escape, or by the backdrop, moves focus to the hint', async () => {
+    await openBlocked();
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' }));
+    });
+    expect(dialog()).toBeNull();
+    expect(document.activeElement).toBe(hint());
+
+    act(() => root.unmount());
+    root = createRoot(container);
+    api.voids.length = 0;
+    await openBlocked();
+    act(() => dialog()!.parentElement!.click());
+    expect(dialog()).toBeNull();
+    expect(document.activeElement).toBe(hint());
+  });
+
+  it('the hint has a keyboard focus indicator', () => {
+    render('FINANCE', 'PAID', 45000);
+    expect(hint()!.className.split(/\s+/).some((c) => c.startsWith('focus-visible:ring'))).toBe(true);
+  });
+
+  // Characterization: ordinary Modal behavior, pinned by break (l).
+  it('closing an unblocked dialog with Cancel returns focus to the enabled trigger', () => {
+    render('FINANCE', 'UNPAID', 0);
+    openFromTrigger();
+    expect(dialog()).not.toBeNull();
+    act(() => button('Cancel')!.click());
+    expect(dialog()).toBeNull();
+    expect(trigger().disabled).toBe(false);
+    expect(document.activeElement).toBe(trigger());
+  });
+
+  // Characterization: pinned by break (k).
+  it('with the trigger disabled only by the page lock, closing moves focus to no hint', () => {
+    const lock = {
+      held: false,
+      isHeld: () => lock.held,
+      release: () => undefined,
+      tryAcquire: () => null,
+    };
+    function renderLocked() {
+      act(() =>
+        root.render(
+          <ToastProvider>
+            <InvoiceVoidAction
+              invoice={{ id: INVOICE, amountPaidMinorUnits: 0, paymentStatus: 'UNPAID' }}
+              lock={lock as never}
+              role="FINANCE"
+              onSettled={api.settled}
+            />
+          </ToastProvider>,
+        ),
+      );
+    }
+    renderLocked();
+    openFromTrigger();
+    lock.held = true;
+    renderLocked();
+    act(() => button('Cancel')!.click());
+    expect(dialog()).toBeNull();
+    expect(trigger().disabled).toBe(true);
+    expect(hint()).toBeNull();
+    // No refund-first hint anywhere (a locked trigger is not a held-money one),
+    // nothing made programmatically focusable, and focus on no paragraph.
+    expect(container.textContent).not.toContain('Refund all payments before voiding this invoice.');
+    expect(container.querySelectorAll('[tabindex="-1"]')).toHaveLength(0);
+    expect(document.activeElement?.tagName).not.toBe('P');
+  });
+
+  // Characterization: pinned by break (k2).
+  it('while the trigger is enabled, no hint is rendered and nothing outside the dialog has tabindex -1', () => {
+    render('FINANCE', 'UNPAID', 0);
+    expect(trigger().disabled).toBe(false);
+    expect(hint()).toBeNull();
+    expect(container.querySelectorAll('[tabindex="-1"]')).toHaveLength(0);
+  });
+});

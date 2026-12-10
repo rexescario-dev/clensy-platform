@@ -65,12 +65,27 @@ export interface LaundryOrderPaymentCardProps {
 export function LaundryInvoiceCard(props: LaundryInvoiceCardProps) {
   const t = useClensyTranslations('laundry');
   const voided = props.voidedInvoices ?? [];
+  // #222 spec revision 4, §4.10 point 6: each void attempt raises the
+  // targeted invoice's history version, so only that invoice's payments
+  // panel reloads its history. Kept per invoice id, so a later void of
+  // another invoice never changes this one's value.
+  const [historyVersions, setHistoryVersions] = useState<Readonly<Record<string, number>>>({});
+  const { invoice, onVoidSettled } = props;
+  const settleVoid =
+    onVoidSettled && invoice
+      ? () => {
+          const id = invoice.id;
+          setHistoryVersions((current) => ({ ...current, [id]: (current[id] ?? 0) + 1 }));
+          return onVoidSettled();
+        }
+      : undefined;
   return (
     <Card title={t('order.invoice.title')}>
-      <InvoiceBody {...props} t={t} />
+      <InvoiceBody {...props} historyVersions={historyVersions} onVoidSettled={settleVoid} t={t} />
       {voided.length > 0 || props.hasMoreInvoices ? (
         <VoidHistory
           hasMore={props.hasMoreInvoices ?? false}
+          historyVersions={historyVersions}
           invoices={voided}
           lock={props.lock}
           role={props.role}
@@ -188,6 +203,7 @@ function InvoiceBody({
   disabled = false,
   failed,
   generating,
+  historyVersions,
   invoice,
   invoiceNumbersById,
   lock,
@@ -198,7 +214,7 @@ function InvoiceBody({
   t,
   view,
   viewerId,
-}: LaundryInvoiceCardProps & { t: Translate }) {
+}: LaundryInvoiceCardProps & { historyVersions: Readonly<Record<string, number>>; t: Translate }) {
   switch (view) {
     case 'error':
       return <p className="mt-3 text-red-600">{t('order.invoice.error')}</p>;
@@ -210,6 +226,7 @@ function InvoiceBody({
           <InvoiceFacts invoice={invoice} invoiceNumbersById={invoiceNumbersById} t={t} />
           {onVoidSettled ? <InvoiceVoidAction invoice={invoice} lock={lock} role={role} onSettled={onVoidSettled} /> : null}
           <InvoicePaymentsPanel
+            historyVersion={historyVersions[invoice.id] ?? 0}
             invoiceId={invoice.id}
             lock={lock}
             role={role}
@@ -276,6 +293,7 @@ function InvoiceFacts({
 // gating hides record and refund on a VOID invoice.
 function VoidHistory({
   hasMore,
+  historyVersions,
   invoices,
   lock,
   onPaymentsChanged,
@@ -284,6 +302,7 @@ function VoidHistory({
   viewerId,
 }: {
   hasMore: boolean;
+  historyVersions: Readonly<Record<string, number>>;
   invoices: readonly Invoice[];
   lock: LaundryMutationLock | undefined;
   onPaymentsChanged: (() => Promise<unknown>) | undefined;
@@ -311,6 +330,7 @@ function VoidHistory({
             </div>
             <InvoiceVoidDetails invoice={invoice} role={role} viewerId={viewerId} />
             <InvoicePaymentsPanel
+              historyVersion={historyVersions[invoice.id] ?? 0}
               invoiceId={invoice.id}
               lock={lock}
               role={role}

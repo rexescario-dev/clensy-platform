@@ -87,7 +87,7 @@ Staff record payments and refunds against an invoice; the binding contract is th
 
 ## Voiding and replacement (#222)
 
-Staff void an invoice that was issued with the wrong terms, then issue a replacement for the same order. The binding contract is the Accepted [invoice voiding spec](../superpowers/specs/2026-12-09-invoice-voiding-design.md) and Amendment #222 (§10) to the [laundry invoices spec](../superpowers/specs/2026-09-06-laundry-invoices-design.md#10-amendment-222--invoice-voiding-and-replacement). This section records the behavior that is easy to get wrong.
+Staff void an invoice that no longer applies: one whose order was cancelled, or one issued with the wrong terms, which they then replace with a new invoice for the same order. The binding contract is the Accepted [invoice voiding spec](../superpowers/specs/2026-12-09-invoice-voiding-design.md) and Amendment #222 (§10) to the [laundry invoices spec](../superpowers/specs/2026-09-06-laundry-invoices-design.md#10-amendment-222--invoice-voiding-and-replacement). This section records the behavior that is easy to get wrong.
 
 - **Who.** `voidInvoice` is for `TENANT_OWNER` and `FINANCE` ([`role-matrix.ts`](../../apps/api/test/release-gate/role-matrix.ts)). A reason is required: stored trimmed, 1–500 characters.
 - **No money held.** A void is refused unless the invoice's net paid (`amountPaidMinorUnits`) is zero, read under the same invoice lock as payments and refunds. Refund every payment first. `VOID` is terminal.

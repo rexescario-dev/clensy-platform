@@ -834,3 +834,482 @@ The database and the `invoice.voided` audit events match. The results, account i
 ### Remaining before merge
 
 The push, the PR and the merge-preflight readiness run.
+
+## Plan amendment 1 (M4 revision 4): spec revision 3
+
+| Field | Value |
+| --- | --- |
+| Status | **Accepted** (M5 round 2), 2026-12-10. The same fresh independent reviewer re-checked M4 revision 4b and found no blockers. It carried two notes into M6: break (g) uses the explicit break, Tab handler moving focus out of the dialog, because no existing `@clensy/ui` test pins Tab containment; and the M7 record goes in a separate docs-only commit on top of the commit whose tree is `T`, which is approved head A. **M5 round 1 Returned for Revision.** Blocking: (1) Task 11's failing-first list was wrong, and characterization cases 5, 6 and 6a had no break runs; (2) no case covered the spec point 4 in-flight ordering. Both are fixed: the corrected Step 2, cases 6c and 6a, and breaks (e)–(g). Non-blocking findings 3–10 are applied: jsdom focus notes, the region identity check by `toBe`, the redundant line dropped, the browser layout and Tab checks, the matcher's `Lock` filter named, a fixed tree `T` for M7, and the Task 14 record steps. Tasks 1–10 and their records above are unchanged and remain Accepted and executed. |
+| Implements | [Spec revision 3](../specs/2026-12-09-invoice-voiding-design.md), **Accepted** 2026-12-10 (M3 round 3, fresh independent reviewer): §4.10 "Blocked void dialog" and the §7 "Revision 3" tests. |
+| Cause | The owner asked (2026-12-10) that the M7 round 2 observations 1, 3 and 6 (see "M7 review record, round 2") be incorporated into #222 and PR #267, with no new issue or PR, no merge, and no commit or push without separate authorization. |
+| Scope guard | This amendment touches the dialog component, two web test files, one comment in one API test file, and this plan. It changes no API, schema, migration, client operation, copy key, business rule or financial rule, and no other component. |
+
+### Task 11: Blocked void dialog accessibility (observation 6)
+
+**Type:** `code` · **Spec:** §4.10 "Blocked void dialog"
+
+**Files:**
+- Modify: `apps/web/components/billing/invoice-void-dialog.tsx`
+- Test: `apps/web/lib/invoice-void-action.render.test.tsx` (the existing dialog suite, which drives the real action, hook and dialog)
+
+**Interfaces:**
+- No prop or export changes. `InvoiceVoidDialogProps` stays as it is.
+- Internal changes:
+  - `blockedId = \`${prefix}-blocked\`` (from the existing `useId` prefix);
+  - refs on the submit and Cancel buttons (React 19 passes `ref` through `Button`'s props).
+
+- [ ] **Step 1: Write the failing tests.**
+  1. `opening the dialog renders an empty status region, and the submit has no description from it`: there is one `[role="status"]` inside the dialog, its `textContent` is `''` and it has an `id`. The submit's `aria-describedby` is null.
+  2. `after a failure whose refetch shows money held, the status region announces the hint and describes the disabled submit and Cancel`:
+     - this uses the existing "money held" flow;
+     - the region's text is "Refund all payments before voiding this invoice.";
+     - the submit's `disabled` is true, and its `aria-describedby` equals the region's `id`;
+     - Cancel is enabled, and its `aria-describedby` equals the region's `id`;
+     - the region is the **same element** as on opening (capture it when the dialog opens and assert with `toBe`; comparing ids would not catch a conditional render, because `useId` is stable);
+     - there is no second `role="alert"`.
+  3. `when the dialog becomes blocked with focus on the submit, focus moves to Cancel`: focus the submit and submit. Resolve the failure, then render money held. `document.activeElement` is Cancel.
+  4. `when the dialog becomes blocked with focus on the page body, focus moves to Cancel`: blur to `document.body` before the refetch lands. Cancel ends up focused.
+  5. `when the dialog becomes blocked with focus in the reason field, focus stays there` (characterization). Focus the textarea explicitly: in jsdom `offsetParent` is null, so the Modal focuses its container on open, not the textarea.
+  6. `a blocked dialog: Tab from Cancel keeps focus inside the dialog, Escape closes it, and Cancel closes it` (characterization). In jsdom, `getFocusableElements` is empty, so this asserts containment only. The real Tab order is checked in the browser (Task 14).
+  6a. `the focus move happens once` (characterization of the correct implementation): after case 3, move focus to `document.body` and re-render while still blocked, with a new reason typed. Focus is not moved back to Cancel.
+  6b. `the empty status region is not inside the gap container and is not hidden`: the region is not a descendant of the `gap-4` block, it has no `hidden` attribute and no `hidden` class, and it is `empty:mt-0`. jsdom computes no layout, so the browser re-check confirms the visual result.
+  6c. `when the refetch shows money held while the void is still in flight, focus moves to Cancel only after it settles`. This is the spec point 4 ordering, using the existing deferred `api.settled` harness, where Apollo applies the refetched data before its promise settles:
+     1. Focus the submit, submit, and resolve the void failure.
+     2. Render money held while the refetch promise is pending, so `submitting` is still true and Cancel is disabled. Focus is still on the submit; it has not moved.
+     3. Settle the refetch. Focus is on Cancel.
+  7. `a blocked dialog unblocks when a refetch shows nothing paid`:
+     - the region becomes empty;
+     - the submit and Cancel lose `aria-describedby`, and the submit is enabled;
+     - submitting sends the second void with the same reason.
+  8. Existing cases keep passing unchanged: validation (blank, 501 and 500 code points), the dismissal guard, the server error alert, and the toasts.
+- [ ] **Step 2: Run** `pnpm --filter web exec vitest run lib/invoice-void-action.render.test.tsx`. Expected: cases 1, 2, 3, 4, 6b, 6c and 7 fail; they need the region, the links or the focus move. Cases 5, 6 and 6a pass already; they are characterization tests, each pinned by a break run in Step 5.
+- [ ] **Step 3: Implement.**
+  - Remove the conditional `<p>`, and render the region always, as described below: `<p id={blockedId} role="status" …>{blockedReason ?? ''}</p>`.
+  - The submit and Cancel both get `aria-describedby={blockedReason ? blockedId : undefined}`.
+  - **Keep the empty region out of the layout without hiding it.** `display: none`, `hidden` and `empty:hidden` would take the region out of the accessibility tree, and a region that reappears is announced no more reliably than one inserted fresh. So place the region after the `flex-col gap-4` block, as a sibling of the button row, with `className="text-sm text-slate-700 mt-4 empty:mt-0"`. An empty `<p>` with no margin has zero height, and it stays in the tree.
+  - **Add one effect keyed on `[blockedAndIdle]`, where `blockedAndIdle = Boolean(blockedReason) && !submitting`.** On its transition to true, it reads `document.activeElement`. If that is the submit button, `document.body` or `null`, it focuses Cancel. It runs only on that transition (spec: once), and nothing else moves focus.
+- [ ] **Step 4: Run** the same file, then `pnpm --filter web test`. Expected: all pass.
+- [ ] **Step 5: Break runs** (outside any commit, restored):
+  - (a) make the region conditional again: cases 1 and 2 fail;
+  - (b) drop the `aria-describedby` from the submit or from Cancel: case 2 fails;
+  - (c) remove the focus effect: cases 3 and 4 fail;
+  - (d) make the effect focus Cancel unconditionally: case 5 fails;
+  - (e) re-run the focus rule on every render (an effect with no dependency list): case 6a fails;
+  - (f) key the effect on `blockedReason` alone, ignoring `submitting`: case 6c fails;
+  - (g) case 6: make `requestClose` return early while blocked: the Escape and Cancel assertions fail. Separately, make the Tab handler move focus out of the dialog: case 6's containment assertion fails (M5 round 2 note 1).
+
+### Task 12: StrictMode coverage for `useVoidInvoice` (observation 1)
+
+**Type:** `test` · **Spec:** §7 "Revision 3", StrictMode
+
+**Files:**
+- Test: `apps/web/lib/use-void-invoice.hook.test.tsx` (the real hook; only `useVoidInvoiceMutation` from `@clensy/client` is stubbed at the network boundary, as the existing cases do)
+
+- [ ] **Step 1: Add a `render` variant that wraps the probe in `<StrictMode>`**, plus three cases:
+  1. `under StrictMode, a failed void while mounted sends one request, refetches once, and shows its message inline only` (the case the break run must catch):
+     - `api.voidInvoice` is called once and `api.refetch` once;
+     - `latest.error` is the server message;
+     - no toast is rendered (`[role="status"]` toasts have no error text).
+  2. `under StrictMode, a successful void sends one request, refetches once, and shows one success toast`: the "Invoice voided." toast appears exactly once.
+  3. `under StrictMode, a failure whose refetch unmounts the hook shows exactly one error toast`:
+     - unmount the probe, but not the `ToastProvider`, before the refetch resolves;
+     - exactly one error toast carries the server message.
+- [ ] **Step 2: Run** `pnpm --filter web exec vitest run lib/use-void-invoice.hook.test.tsx`. Expected: pass. This characterizes code that is already correct, as the M7 round 2 reviewer verified.
+- [ ] **Step 3: Break run W2c** (outside any commit, restored): delete `mounted.current = true;` from the hook's effect. Expected: case 1 fails, because StrictMode's simulated unmount leaves `mounted` false and the message is toasted as well. Restore, and the cases pass.
+
+### Task 13: Lock-wait matcher comment (observation 3)
+
+**Type:** `test` (comment only) · **Spec:** §7 "Revision 3", lock-wait matcher
+
+**Files:**
+- Modify: `apps/api/test/payments.concurrency.e2e-spec.ts`, the barrier comment that ends "never for a plain read or an insert". No code change.
+
+- [ ] **Step 1: Rewrite the comment** so it says all of the following:
+  - The matcher selects backends whose `wait_event_type` is `Lock` (the `WAIT_STATE_SQL` filter) and that hold a granted `RowShareLock` on `invoice_entity` and a `tuple` lock on an `invoice_entity` row.
+  - Any backend waiting to lock an invoice row has that pair. That covers `FOR UPDATE` from `lockForPayment`, but also a foreign-key check (`FOR KEY SHARE`) from an insert into a referencing table blocked by a `FOR UPDATE` holder.
+  - A plain read takes neither lock.
+  - The FK-check case cannot occur in this suite. Every payment and refund writer takes the invoice's `FOR UPDATE` lock before it inserts into `payment_entity`, so its own FK check never waits.
+- [ ] **Step 2: Run** `pnpm --filter api lint` and the suite (`cd apps/api && pnpm test:e2e -- payments.concurrency`). Expected: 7/7, unchanged.
+
+### Task 14: Verification, browser re-check, records
+
+**Type:** `docs/process`
+
+- [ ] **Step 1: Run the CI set:**
+  - `pnpm lint`;
+  - api and web `tsc --noEmit`;
+  - `pnpm test`;
+  - `pnpm build`;
+  - the full API e2e on `clensy_test` (`cd apps/api && pnpm test:e2e`, which includes the release gate).
+- [ ] **Step 2: Browser re-check** (the dev stack, with the web image rebuilt from the worktree):
+  - repeat scenario 2's dialog, and compare the dialog's layout on open with the screenshot `222-s2-void-dialog.png` from the previous build;
+  - add scenario 7, the blocked dialog: open Void on an unpaid invoice, record a payment through the API, then submit. Check that:
+    - the dialog stays open and shows the inline server error;
+    - the status region has the hint, and the disabled submit and Cancel are described by it;
+    - focus reaches Cancel after the in-flight state clears; record where focus went;
+    - the real Tab order stays within the dialog;
+    - Escape closes the dialog.
+  - Record the results in `/home/rex/Project/ContextForge/repositories/clensy-platform/evidence/222/browser/`.
+- [ ] **Step 3: Records.**
+  - Set this amendment's Status to Accepted with its M5 round.
+  - Append the "M6 amendment 1 execution record": break runs and actual results.
+  - Re-record M8, M9 and M10 for the new head, as `657bea1` did.
+- [ ] **Step 4: M7 against a fixed tree.** Commits need the owner's separate authorization, and merge preflight needs a named approved state. So stage the complete change and record `T = git write-tree` (this stages but commits nothing). Dispatch a fresh independent M7 on the complete PR (`470380ac..e8dc022`) plus the staged diff, approving tree `T`.
+- [ ] **Step 5: Commit and push only on the owner's separate authorization.** Commit exactly `T` first, and verify that the commit's tree equals `T`; that commit is approved head A. The M7 record and later records go in a separate docs-only commit on top. If the tree differs, M7 is repeated (M5 round 2 note 2).
+
+## M6 amendment 1 execution record (Tasks 11–14)
+
+Executed 2026-12-10 on the owner's instruction to implement spec revision 3 on this branch. Nothing is committed or pushed: the owner's separate authorization is pending. The evidence is in `/home/rex/Project/ContextForge/repositories/clensy-platform/evidence/222/m6a1/`.
+
+**Changed files:**
+- `apps/web/components/billing/invoice-void-dialog.tsx` (Task 11);
+- `apps/web/lib/invoice-void-action.render.test.tsx` (Task 11, 10 cases);
+- `apps/web/lib/use-void-invoice.hook.test.tsx` (Task 12, 3 cases);
+- `apps/api/test/payments.concurrency.e2e-spec.ts` (Task 13, comment only);
+- `apps/web/README.md` (M9);
+- this plan and the spec (revision 3).
+
+**Deviation D6.** Task 11 Step 2 expected case 6a ("the focus move happens once") to pass before implementation. It failed, because its first assertion is case 3's focus move, which did not exist yet. Its "once" rule is still pinned by break (e). The other failing-first results matched: 1, 2, 3, 4, 6b, 6c and 7 failed, and 5 and 6 passed.
+
+**Break runs** (each applied outside any commit and restored by file copy; `git diff` was clean on the touched non-target files; logs in `t11-breaks.log` and `t12-break.log`):
+
+| Break | Cases that failed |
+| --- | --- |
+| (a) region rendered conditionally | 1, 2, 6b, 7 |
+| (b1) submit `aria-describedby` dropped | 2 |
+| (b2) Cancel `aria-describedby` dropped | 2 |
+| (c) focus move removed | 3, 4, 6a, 6c |
+| (d) Cancel focused unconditionally | 5 |
+| (e) effect with no dependency list | 6a |
+| (f) effect keyed on `blockedReason` only | 6c |
+| (g1) `requestClose` returns early while blocked | 6 |
+| (g2) `@clensy/ui` Tab handler moves focus out of the dialog | 6 |
+| W2c: `mounted.current = true` removed from `useVoidInvoice` | StrictMode case 1 only ("expected 1 to be +0": the message was toasted as well) |
+
+**Results:**
+- `pnpm lint`, the api and web `tsc --noEmit`, and `pnpm build` all exit 0.
+- `pnpm test`: web 2811 (2798 + 13), api 1481, `@clensy/web` 436, ui 124, validation 79, client 15.
+- Full API e2e on `clensy_test` (`created=false, applied=0`): 70 suites / 772 tests, including `payments.concurrency` and the release gate.
+
+**Browser re-check** (`browser-recheck.md`):
+- **Scenario 7, the blocked dialog: PASS.**
+  - On open, the region is empty at 0 px, and the dialog is 326 px high, the same as the previous build.
+  - After the money lands, the hint is in the region, and the submit (disabled) and Cancel are both described by it.
+  - Chromium moved focus submit → body, and then to Cancel once the void was no longer in flight.
+  - Tab cycles Cancel and the reason field. Escape closes the dialog.
+- **Scenario 2 on the new build: PASS.**
+
+**Observations reported to the owner (existing behavior, not changed):**
+1. Closing a blocked dialog returns focus to the disabled trigger, so focus falls to the body (`@clensy/ui` Modal).
+2. After an out-of-band payment, the payments history list stays stale until reload, while the totals update. The cause is the original Task 9 refetch scope.
+
+### M8, M9 and M10 for amendment 1
+
+- **M8: N/A.** The dialog gained one effect, two refs and an always-rendered region; the tests follow the existing harnesses. Nothing is worth reshaping.
+- **M9: Complete.** `apps/web/README.md` "Void invoices" describes the blocked dialog. This change was caused by spec revision 3 §4.10. The spec's Status and M3 rows and this plan's amendment Status are current. The links are unchanged.
+- **M10: N/A.** No workflow asset changed.
+
+## M7 review record, round 3 (complete revised PR)
+
+| Field | Value |
+| --- | --- |
+| Decision | **Approved for merge** |
+| Date | 2026-12-10 |
+| Reviewer | A fresh independent agent on the most capable model (`opus`). It is not the round 1 or round 2 reviewer and implemented nothing. **Not a self-review.** |
+| Subject | The complete PR #267: `470380ac..e8dc022` plus the staged amendment, **tree `T = 427d7dbaa1ea005f89c437c8c004952c1720e97b`**. The reviewer checked `git write-tree` = `T` before and after its review. |
+| Blocking findings | None |
+
+**Plan tasks:** Tasks 1–14 ✓.
+
+**The reviewer ran:**
+- web: 72 files / 2811 tests;
+- api unit: 94 suites / 1481 tests;
+- web and api `tsc`: clean;
+- web and api lint: clean, with api checked in a scratch copy;
+- targeted e2e (`billing-voiding` + `payments.concurrency`, `clensy_test`): 3 suites / 23 tests.
+
+**Break runs:** it reproduced (a), (c), (d), (e), (f) and W2c, each failing its named cases, and added six breaks of its own. Only one survived: `empty:hidden` on the region (observation 1).
+
+**Non-blocking observations:**
+1. **Case 6b would pass `empty:hidden`.** The spec forbids hiding the region; only the browser check covers it. *Open.* This is a test change, so it changes the tree and needs a fresh M7.
+2. **The matcher comment** says "any backend waiting to lock an invoice row". "Row-locking clause" is more precise, because a plain `UPDATE`/`DELETE` wait holds `RowExclusiveLock`. It is not wrong for this suite. *Open.* This is a test-file comment, so it needs a fresh M7.
+3. **The spec's "Depends on" row called Amendment #222 "Draft".** *Fixed at M9.*
+4. **The plan's amendment Status still said "Round 2 pending."** *Fixed at M9.* The task checkboxes stay unticked; that is historical, as for Tasks 1–10.
+5. **After a blocked dialog closes, focus falls to the page body,** because the Modal returns focus to the now-disabled trigger. This is existing `@clensy/ui` behaviour, and spec point 4 forbids other focus moves. *Not a blocker;* proposed as a follow-up issue.
+6. **After an out-of-band payment, the payments history stays stale until reload,** while the totals update. The data is correct, and the refetch scope matches spec §4.10. *Not a blocker;* proposed as a follow-up issue.
+7. **The feature guide framed voiding only as "wrong terms".** *Fixed at M9* to also cover a cancelled order (D1).
+
+**Approved head A:** the commit whose tree is `T`, once the owner authorizes committing it. This record and the M8–M10 records below form a separate docs-only commit on top of it.
+
+### M8, M9 and M10 after M7 round 3
+
+- **M8: N/A.** None of the round 3 observations calls for a refactor. Nothing in the approved tree is worth reshaping, and doing so would reopen M7.
+- **M9: Complete.** Docs-only, outside tree `T`. Each change traces to a round 3 observation:
+
+  | Change | Kind | Cause |
+  | --- | --- | --- |
+  | The spec's "Depends on" row: Amendment #222 is Accepted 2026-12-09, no longer "Draft" | Content (status) | Observation 3 |
+  | Plan amendment 1 Status: "Round 2 pending." removed | Content (status) | Observation 4 |
+  | `docs/features/laundry.md`: the voiding intro covers both D1 scenarios | Content (terminology) | Observation 7 |
+  | This record | Content | M7 round 3 |
+
+  Editorial check: no links changed, the heading levels are unchanged, and the statuses agree with the Status rows.
+- **M10: N/A.** No workflow asset changed.
+
+
+## Plan amendment 2 (M4 revision 5b): spec revision 4
+
+| Field | Value |
+| --- | --- |
+| Status | **Executed** (M6), 2026-12-10; see "M6 amendment 2 execution record" below. M7 round 4 pending. **Accepted** (M5 round 2), 2026-12-10. The same fresh independent reviewer re-checked M4 revision 5b and found no blockers. Two notes for M6: the card's `onVoidSettled` wrapper stays `undefined` when the prop is `undefined`; and 16.2's refetch spy updates the rows synchronously, inside `act`. **M5 round 1 Returned for Revision.** Blocking: (1) the laundry card harness is static, so 16.2 and 16.3 need a new jsdom file and mocks; (2) 15.5 is characterization and had no break; (3) the drawer refusal case must show the payment row and Refund. All three are fixed below. Non-blocking findings 4–11 are applied: the per-invoice map, 16.3 asserting a positive, hooks before the panel's early returns, focusing the trigger in jsdom, break precision, the README step, the supersession sentence, and the keyboard close in scenario 8. |
+| Implements | [Spec revision 4](../specs/2026-12-09-invoice-voiding-design.md), **Accepted** 2026-12-10 (M3 round 4): §4.10 points 6–7 ("After a void attempt") and the §7 "Revision 4" tests. |
+| Cause | The owner asked (2026-12-10) that M7 round 3 observations 1, 2, 5 and 6 be resolved on #222 and PR #267 before merge. The constraints: no new issue or PR, no merge, no commit or push yet, the approved tree preserved, and the new review recorded separately. |
+| Approved tree and supersession | The M7 round 3 approval was of tree `T = 427d7db`. That tree is preserved as `evidence/222/m7r3/approved-tree-T-427d7db.patch`, verified to replay to `427d7db`, and the round 3 record stays as written. M7 round 4, on the final tree `T2`, **supersedes** round 3's approval. No commit with tree `T` will exist; approved head A becomes the commit whose tree is `T2`. The index (currently `T`) is not touched until Task 18 Step 4. Break runs are applied and reverted in the working tree only, by file copy. |
+| Scope guard | Production: `invoice-void-action.tsx`, `invoice-payments-panel.tsx`, `laundry-invoice-payment.tsx`, `app/app/billing/page.tsx`. Tests: `invoice-void-action.render.test.tsx`, `invoice-payments-panel.render.test.tsx`, `billing-page.render.test.tsx`, and the **new** `laundry-invoice-payment.interaction.test.tsx` (jsdom). Docs: one comment in `payments.concurrency.e2e-spec.ts`, `apps/web/README.md` and this plan. Not changed: `@clensy/ui`, hook contracts, the API, schema, client operations, copy, and business rules. |
+
+### Task 15: Focus when the dialog closes onto a disabled trigger (observation 5, spec point 7)
+
+**Files:**
+- Modify: `apps/web/components/billing/invoice-void-action.tsx`
+- Test: `apps/web/lib/invoice-void-action.render.test.tsx` (jsdom, which mounts the real action, hook, dialog and Modal)
+
+**Interfaces:**
+- No prop changes.
+- Internal changes:
+  - a `hintRef` on the hint `<p>`, which gets `tabIndex={-1}` and `rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400`;
+  - a `wasOpen` ref;
+  - one effect keyed on `[session, state]`, placed **before** the `hidden` early return. On the transition from open to closed, it focuses the hint when `state === 'disabled'`, the hint exists, and `document.activeElement` is `null` or `document.body`. React runs the Modal's unmount cleanup (its restore attempt) before this mount-phase effect.
+
+**Test set-up note:** in jsdom, `click()` does not move focus, and the Modal records `document.activeElement` as its trigger. So each case calls `trigger.focus()` before clicking it. The backdrop is the `[role=dialog]` element's parent, as in `confirm-dialog.test.tsx`'s `clickBackdrop`.
+
+- [ ] **Step 1: Tests.**
+  - **15.1** `closing a blocked dialog with Cancel moves focus to the refund-first hint, which is not in the tab order`: `activeElement` is the hint, and its `tabindex` is `-1`.
+  - **15.2** `closing a blocked dialog with Escape, or by the backdrop, moves focus to the hint`.
+  - **15.2a** `the hint has a keyboard focus indicator`: its class list has a `focus-visible:ring` token.
+  - **15.3** (characterization) `closing an unblocked dialog with Cancel returns focus to the enabled trigger`. This is ordinary Modal behavior.
+  - **15.4** (characterization) `with the trigger disabled only by the page lock, closing moves focus to no hint`: a fake lock whose `held` flips to true while the dialog is open. There is no hint element, and `activeElement` is not a `p`.
+  - **15.5** (characterization) `while the trigger is enabled, no hint is rendered and nothing outside the dialog has tabindex -1`.
+- [ ] **Step 2: Run.** 15.1, 15.2 and 15.2a fail; 15.3, 15.4 and 15.5 pass.
+- [ ] **Step 3: Implement** as above.
+- [ ] **Step 4: Run** the file. Everything passes.
+- [ ] **Step 5: Break runs:**
+  - (h) the effect removed: 15.1 and 15.2 fail;
+  - (i) `tabIndex={-1}` dropped: 15.1 and 15.2 fail;
+  - (j) `tabIndex={0}`: 15.1 fails;
+  - (j2) the `focus-visible:` ring classes dropped: 15.2a fails;
+  - (k) the hint rendered whenever the trigger is disabled (lock included): 15.4 fails;
+  - (k2) the hint rendered with `tabIndex={-1}` while the action is enabled: 15.5 fails;
+  - (l) the `@clensy/ui` restore-to-trigger cleanup removed (consumed from source): 15.3 fails.
+
+### Task 16: Reload the payment history after every void outcome (observation 6, spec point 6)
+
+**Files:**
+- Modify:
+  - `apps/web/components/billing/invoice-payments-panel.tsx`
+  - `apps/web/components/laundry/laundry-invoice-payment.tsx`
+  - `apps/web/app/app/billing/page.tsx`
+- Test:
+  - `apps/web/lib/invoice-payments-panel.render.test.tsx`
+  - **new** `apps/web/lib/laundry-invoice-payment.interaction.test.tsx` (`@vitest-environment jsdom`, `createRoot` + `act`). The existing `laundry-invoice-payment.render.test.tsx` uses `renderToStaticMarkup` in node and stays as it is.
+  - `apps/web/lib/billing-page.render.test.tsx`
+
+**Mock changes, named:**
+- **New laundry file.** It mocks `@clensy/client` with:
+  - `useVoidInvoiceMutation`: a deferred, as in `invoice-void-action.render.test.tsx`;
+  - `useInvoicePaymentsQuery({ variables })`: returns rows from a mutable `rowsById[variables.id]`, and a `refetch` spy **kept per invoice id** (`refetchById[id]`);
+  - `useAdminsQuery` and `useRecordInvoicePaymentMutation` / `useRefundInvoicePaymentMutation`, stubbed as the static file does.
+
+  It mocks `@apollo/client`'s `useApolloClient` with a `query` stub. It renders `LaundryInvoiceCard` with an active invoice, one void invoice and `onVoidSettled`.
+- **Billing harness.** `useInvoicePaymentsQuery`'s `refetch` becomes a spy, and `nodes` come from a mutable list. Both are reset in `beforeEach`. `useVoidInvoiceMutation` is already mocked; it becomes drivable if it isn't already.
+
+**Interfaces:**
+- **Panel.** `InvoicePaymentsPanelProps` gains `historyVersion?: number`.
+  - A `useRef` keeps the last seen version, starting from the mount value.
+  - A `useEffectEvent` wraps `history.reload`.
+  - An effect on `[historyVersion]` calls it only when the version **increases** past the last seen value, then records it. *As executed (deviation D7; M7 round 4 finding 3):* the effect depends on `[historyVersion, invoiceId]`. The last seen value is kept per `invoiceId`, and a new invoice id resets it to its current version without a reload.
+  - All of these sit **before** the `history.loading` and `!invoice` early returns.
+- **Laundry card.**
+  - `LaundryInvoiceCard` holds `versions: Record<string, number>`.
+  - Its `onVoidSettled` wrapper is `() => { setVersions((v) => ({ ...v, [invoice.id]: (v[invoice.id] ?? 0) + 1 })); return onVoidSettled(); }`.
+  - Every panel (in `InvoiceBody` and `VoidHistory`) gets `historyVersion={versions[id] ?? 0}`, so a void of B never changes A's value.
+- **Billing drawer.** It holds a counter. The void action's `onSettled` is `() => { bump(); return refetchInvoices(); }`. The panel gets `historyVersion`, and its own `onChanged` is unchanged.
+
+- [ ] **Step 1: Failing tests.**
+  - **16.1** (panel) `a new, higher historyVersion reloads the history from the first page and drops "Load more" pages; mounting, or an unchanged or lower value, does not`.
+    1. Mount with version 1 and load more (the mocked `clientQuery`).
+    2. Bump to 2: `refetch` is called once with `{ id, offset: 0 }`, and the extra page's row is gone.
+    3. Re-render with 2, then with 1: no further `refetch`.
+  - **16.2** (laundry, new file) `after a refused void whose refetch shows a payment recorded elsewhere, the active invoice's history shows that payment and its Refund action`.
+    1. Drive the void to a refusal.
+    2. Before `onVoidSettled` resolves, set `rowsById[active]` to the new payment, and have its refetch apply it.
+    3. The row and a Refund button render, and `refetchById[active]` was called once.
+  - **16.3** (laundry, new file) `a void attempt reloads only the targeted invoice's history`: `refetchById[active]` was called once, and `refetchById[voided]` was not.
+  - **16.3a** (laundry, new file) `a later void of another invoice does not reload an earlier one`.
+    1. Re-render so the first invoice's panel sits in the void history.
+    2. Void the new active invoice (refused).
+    3. Only the new invoice's refetch is called. This pins finding 4.
+  - **16.4** (billing drawer) `after a refused void whose refetch shows a payment recorded elsewhere, the drawer's history shows that payment and its Refund action`: the panel's `refetch` spy was called with `{ id, offset: 0 }`, and the payment row and Refund button render.
+  - **16.5** (billing drawer) `after a successful void, the drawer's history reflects a refund recorded elsewhere`: the drawer re-renders the same invoice as `VOID`, and the refund row renders. This is the spec's success-path case with a break run. On the laundry page the success case is met by the remount, so it is not tested there for point 6.
+- [ ] **Step 2: Run.** 16.1, 16.2, 16.3 (its positive assertion), 16.4 and 16.5 fail. 16.3a fails at its first void's positive assertion.
+- [ ] **Step 3: Implement** as above.
+- [ ] **Step 4: Run** the three files plus the static laundry file.
+- [ ] **Step 5: Break runs** (working tree only, reverted by copy):
+  - (m) the panel ignores `historyVersion`: 16.1, 16.2, 16.4 and 16.5 fail;
+  - (n) the panel reloads on mount: 16.1 fails;
+  - (n2) the panel reloads on any change, decreases included: 16.1 fails;
+  - (o) the card bumps one shared counter for every panel: 16.3 and 16.3a fail;
+  - (p) the drawer does not bump: 16.4 and 16.5 fail;
+  - (q) `reload` in `use-invoice-payment-history.ts` keeps the extra pages: 16.1 fails, and the existing reload tests in `use-invoice-payment-history.apollo.test.tsx` are expected to fail too.
+
+### Task 17: Layout assertion and matcher comment (observations 1 and 2)
+
+**Files:**
+- `apps/web/lib/invoice-void-action.render.test.tsx` (case 6b)
+- `apps/api/test/payments.concurrency.e2e-spec.ts` (comment only)
+
+- [ ] **Step 1: Strengthen case 6b.** No class token may match `/(^|:)(hidden|invisible)$/`, and the region has no `aria-hidden`. The existing checks stay (no `hidden` attribute, and `empty:mt-0` present).
+- [ ] **Step 2: Break runs** on the dialog:
+  - (r) `empty:hidden`: 6b fails;
+  - (s) `sm:hidden`: 6b fails;
+  - (t) `aria-hidden="true"`: 6b fails;
+  - (t2) `invisible`: 6b fails.
+- [ ] **Step 3: Rewrite the matcher sentence**, following spec §7 revision 4:
+  - It selects lock-waiting backends that hold a granted `RowShareLock` (taken only by a row-locking clause, a foreign-key check's `FOR KEY SHARE` included) and an invoice tuple lock.
+  - A plain `UPDATE` or `DELETE` takes `RowExclusiveLock`, so it is not selected unless its transaction already took a row-locking clause.
+
+  No code change.
+- [ ] **Step 4: Run** `pnpm --filter api lint` and `payments.concurrency`: 7/7.
+
+### Task 18: README, verification, browser scenarios, records, M7
+
+- [ ] **Step 1: M9 text in the same tree.** Update `apps/web/README.md` "Void invoices" for spec points 6 and 7: the history reload after every outcome, and focus moving to the hint when a blocked dialog closes.
+- [ ] **Step 2: The CI set.**
+  - `pnpm lint`;
+  - api and web `tsc`;
+  - `pnpm test`;
+  - `pnpm build`;
+  - the full API e2e on `clensy_test`.
+- [ ] **Step 3: Browser.** The web image is rebuilt from the worktree. Results go to `/home/rex/Project/ContextForge/repositories/clensy-platform/evidence/222/m6a2/`.
+  - All six original scenarios, on new fixture orders;
+  - scenario 7 (blocked dialog);
+  - **scenario 8:** close a blocked dialog with Escape, and with Cancel activated by the **keyboard** (Enter), so that `:focus-visible` applies. Focus lands on the hint with a visible ring, and Tab moves on from it in page order.
+  - **scenario 9:** a payment recorded out of band, then a refused void. The history shows the payment and its Refund action without a reload. Refund it in the UI and void: the void history shows both rows. In the billing drawer: a refund recorded out of band, then a successful void, and the drawer's history shows the refund.
+- [ ] **Step 4: Stage and record `T2`.**
+  - Append the "M6 amendment 2 execution record" (deviations, breaks, results) and set this amendment's Status.
+  - Then stage everything: the code, tests, spec revisions 3 and 4, the plan, the M7 round 3 record, and the M9 fixes from round 3.
+  - Record `T2 = git write-tree`.
+  - Dispatch a fresh independent M7 (round 4) on `470380ac..e8dc022` plus the staged diff, approving `T2`.
+  - Its record and the re-recorded M8–M10 stay **unstaged**, for the docs-only commit.
+- [ ] **Step 5: Commit and push only on separate owner authorization.**
+  - Commit exactly `T2`, and verify that `HEAD^{tree}` = `T2`. This is approved head A.
+  - Then commit the M7 round 4 record and M8–M10 as a docs-only commit.
+
+### M6 amendment 2 execution record
+
+Executed 2026-12-10 in the slice worktree, on top of the index holding the approved tree `T = 427d7db` (not touched until Task 18 Step 4). Evidence: `/home/rex/Project/ContextForge/repositories/clensy-platform/evidence/222/m6a2/`.
+
+**Changes**
+- `invoice-void-action.tsx`: the hint gets `ref`, `tabIndex={-1}` and `rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400`. One effect on `[session, state]` runs before the `hidden` return and focuses the hint on the open → closed transition when `state === 'disabled'` and focus is on the body or null.
+- `invoice-payments-panel.tsx`: `historyVersion?: number`. A `seen` ref holds `{ invoiceId, version }`. An effect on `[historyVersion, invoiceId]` resets the baseline when the invoice changes, and otherwise reloads once per increase through a `useEffectEvent`. It sits before the early returns.
+- `laundry-invoice-payment.tsx`: `LaundryInvoiceCard` keeps `historyVersions: Record<string, number>` and wraps `onVoidSettled`. The wrapper stays `undefined` when the prop is `undefined`, as M5's note asked. Each panel in `InvoiceBody` and `VoidHistory` gets `historyVersions[id] ?? 0`.
+- `app/app/billing/page.tsx`: the drawer keeps a counter; the void action's `onSettled` is `settleVoid` (bump, then `refetchInvoices`), and the panel gets `historyVersion`.
+- Case 6b strengthened. The matcher comment rewritten (spec §7 revision 4). README "Void invoices" updated (Task 18 Step 1).
+
+**Tests added (13):**
+- Task 15: 6 cases in `invoice-void-action.render.test.tsx`.
+- Task 16, 7 cases:
+  - panel: 16.1, plus 16.1b from deviation D7;
+  - laundry: 16.2, 16.3, 16.3a in the new `laundry-invoice-payment.interaction.test.tsx`;
+  - drawer: 16.4, 16.5.
+- Web: 2811 → 2824.
+
+**Failing-first**
+- Task 15: 15.1, 15.2 and 15.2a failed (focus on `<body>`; no ring class); 15.3, 15.4 and 15.5 passed.
+- 16.1 failed (`refetch` called 0 times).
+- 16.2, 16.3 and 16.3a all failed against the T card (`t16-card-failing-first.log`).
+- 16.4 and 16.5 failed against the T drawer (`t16-drawer-failing-first.log`).
+- Task 17: 6b's strengthened assertions pass on the current dialog, and fail under breaks (r)–(t2).
+
+**Break runs** (working tree only, each restored by file copy and verified with `cmp`):
+- `t15-breaks.log`:
+  - (h) fails 15.1 and 15.2; (i) fails 15.1 and 15.2; (j) fails 15.1; (j2) fails 15.2a;
+  - (k) fails 15.4, after deviation D10; (k3), added, fails 15.4;
+  - (k2) fails 15.5;
+  - (l), the `@clensy/ui` restore removed, fails 15.3.
+- `t17-breaks.log`: (r) `empty:hidden`, (s) `sm:hidden`, (t2) `invisible` and (t) `aria-hidden` each fail 6b only.
+- `t16-breaks.log`:
+  - (m) fails 16.1, 16.1b, 16.2, 16.3, 16.3a, 16.4 and 16.5;
+  - (n) fails the same seven. A reload on mount adds a `refetch` call, so every count-based case fails, not only 16.1;
+  - (n2) fails 16.1;
+  - (n3), the baseline not reset on an invoice change, fails 16.1b and 16.3a;
+  - (o) fails 16.3 and 16.3a;
+  - (p) fails 16.4 and 16.5;
+  - (q) fails 16.1, 16.2, 16.4, 16.5 and the existing `use-invoice-payment-history.apollo` reload case (expected). 16.2, 16.4 and 16.5 also fail because their mocked `refetch` changes rows without a render of its own, so the reload's own state update is what renders them.
+
+**Deviations**
+- **D7, a defect found by 16.3a.** The laundry card keeps its active panel mounted when a replacement becomes active. So a single "last seen version" carried the voided invoice's count over to the replacement, and the replacement's first void did not reload. Fix: the baseline is keyed by `invoiceId` and resets, without a reload, when the invoice changes. Added test 16.1b ("when the invoice changes, the new invoice starts from its current version") and break (n3). Spec point 6 is unchanged; this is how it is met.
+- **D8, order of work.** The card wiring (Task 16) was written before its tests. Failing-first was shown by reverse-applying that diff to the T version and running the new tests (all three failed), then re-applying it.
+- **D9, 16.5's fixture.** A paid invoice cannot be voided (refund-first), so the plan's "refund recorded elsewhere" success case uses a stale unpaid view: a payment and its refund both recorded elsewhere. The drawer's `useInvoiceQuery` mock does not re-render on `refetch`. So instead of "Voided by", 16.5 asserts the history rows, "Refund of", and the drawer and list refetches. The drawer showing the void details is already pinned by the existing drawer tests.
+- **D10, 15.4 strengthened.** Break (k) first passed 15.4, because the lock-only case left focus on the body. 15.4 now also asserts that the refund-first text is absent and that nothing has `tabindex="-1"`. (k), and the added (k3), fail it.
+
+**Verification** (`summary.txt`):
+- `pnpm lint` 0; api and web `tsc` 0; `pnpm build` 0.
+- `pnpm test` 0: web 2824, api 1481, @clensy/web 436, ui 124, validation 79, client 15.
+- Full API e2e on `clensy_test` 0: 70 suites / 772 tests, 156.5 s.
+
+**Browser** (`browser.md`): scenarios 1–6 and 7–9 PASS on new fixture orders (`INV-2026-000490`–`000493`).
+- Escape and keyboard Cancel both put focus on the hint with a visible `focus-visible` ring.
+- Out-of-band rows appear without a reload on the laundry page (refusal) and in the drawer (success).
+- No correctness, authorization or data-integrity issue was found.
+
+## M7 review record, round 4 (complete PR, plan amendment 2)
+
+| Field | Value |
+| --- | --- |
+| Decision | **Approved**, 2026-12-10. |
+| Approved tree | **`T2 = 4f9787684cf91a86ee02d1b809e645838f1e16d6`**. The reviewer confirmed it with `git write-tree` before and after its break runs; the working tree equalled the index. It **supersedes** round 3's approval of `T = 427d7db`, which is preserved only as `evidence/222/m7r3/approved-tree-T-427d7db.patch`. Approved head A is the commit whose tree is `T2`. |
+| Reviewer | A fresh, independent agent on the most capable model. It implemented none of this slice and had not reviewed it before. Not a self-review. |
+| Subject | The merge base `470380ac`, the PR head `e8dc022`, and the staged delta: spec revisions 3 and 4, plan amendments 1 and 2, and their code, tests and docs. |
+| Owner constraints | `@clensy/ui` unchanged (`git diff 470380ac -- packages/ui` empty). No unrelated refactoring. No assertion weakened: 6b's class check rejects strictly more. No conflict with D1–D10, §5.1 or Amendment #222. |
+| Commands | `apps/web`: vitest 73 files / 2824 tests passed; `eslint .` 0; `tsc --noEmit` 0. Break runs (h), (n3) and (p) reproduced together: exactly 15.1, 15.2, 16.1b, 16.3a, 16.4 and 16.5 failed; files restored and T2 re-verified. Evidence manifests `m6a2` and `m7r3` verified. API e2e and build taken from `m6a2/summary.txt`, not re-run. |
+
+**Findings (all non-blocking; none requires a change):**
+1. On a successful void on the laundry page, the active panel reloads once before it remounts into the void history, which fetches again. That is one redundant read-only request. It matches point 6 ("every outcome").
+2. 16.2's `₱100.00` text check alone would not prove the row, because the figures show ₱100.00 too. Its `refundButtons()` length of 1 does prove it.
+3. The panel effect depends on `[historyVersion, invoiceId]`, not on `[historyVersion]` as Task 16 "Interfaces" said. Deviation D7 records this, and break (n3) pins it.
+
+### M8, M9 and M10 after M7 round 4
+
+- **M8 Refactor: N/A.** The approved delta is small, and the review found no duplication or structural problem. A refactor now would change the approved tree for no behavioral gain.
+- **M9 Documentation: Complete.** The README "Void invoices" text, spec revisions 3 and 4, plan amendment 2 with its M6 record, and `docs/features/laundry.md` are inside `T2`, and the reviewer checked them for accuracy. This record and the M7 round 4 record go in the docs-only commit on top of A.
+- **M10 Workflow validation: N/A.** No workflow asset (`docs/workflows/**`, `.claude/**`, `workflow.yaml`) changed. One note for the retrospective: a test written after its implementation (D8) was caught and evidenced by reverting the change.
+
+**Gates for plan amendment 2:**
+
+| Gate | Outcome |
+| --- | --- |
+| M3 round 4 | Accepted |
+| M5 rounds 1 and 2 | Returned for Revision, then Accepted |
+| M6 | Executed |
+| M7 round 4 | Approved, `T2` |
+| M8 | N/A |
+| M9 | Complete |
+| M10 | N/A |
+
+**Next:** the commit and push wait for separate owner authorization (Task 18 Step 5).
+
+### Resolution of the M7 round 4 findings
+
+The owner asked on 2026-12-10 that these be resolved before the commit. All three are within plan amendment 2. No production code changed, and no spec requirement or plan task was added or removed.
+
+| # | Finding | Resolution |
+| --- | --- | --- |
+| 1 | On a successful void on the laundry page, the active panel reloads once before it remounts into the void history. | **No code change, by decision.** Removing the request needs the void's outcome at the host. `onSettled` carries none (decision h), so the `useVoidInvoice` contract would change, and success would be treated differently from refusal. Spec revision 4 point 6 requires a reload after every outcome, and M3 round 4 (finding 2) accepted that the laundry success case is met by the remount. The cost is one read-only, `network-only` query per successful void. |
+| 2 | 16.2's `₱100.00` text check would also pass on the figures alone. | **Strengthened** (`laundry-invoice-payment.interaction.test.tsx`). Exactly one history row exists, it contains `₱100.00` and "Staff member", and it holds the only Refund button. Break (u), where the refetch updates the figures but returns no row, fails the new assertions at "rows length 1". A control run shows the old text check alone passes under (u). Evidence: `evidence/222/m6a3/f2-breaks.log`. |
+| 3 | Task 16 "Interfaces" said the effect depends on `[historyVersion]`. | **Plan text corrected** in Task 16 "Interfaces" with an "As executed" note pointing to deviation D7. |
+
+**Checks after the change:**
+- the file passes (3/3);
+- the full web suite, lint and tsc are recorded below.
+
+The M7 round 4 record and its M8–M10 above go into the new staged tree, which a fresh M7 round 5 reviews.

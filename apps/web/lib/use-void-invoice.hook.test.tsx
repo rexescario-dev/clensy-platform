@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { ToastProvider } from '@clensy/ui';
-import { act } from 'react';
+import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -155,5 +155,71 @@ describe('useVoidInvoice (#222 plan Task 8, decision h)', () => {
     await settle(api.refetches, 0, 'resolve', undefined);
     act(() => latest.reset());
     expect(latest.error).toBeNull();
+  });
+});
+
+// #222 spec revision 3, §7 (M7 round 2 observation 1; plan amendment 1,
+// Task 12). StrictMode mounts, unmounts and remounts effects in development,
+// so the hook's mounted flag must be set again on the remount: otherwise a
+// failure while mounted is toasted as well as shown inline. Probe renders
+// nothing, so any message text in the page is a toast.
+describe('useVoidInvoice under StrictMode (#222 spec revision 3)', () => {
+  function count(text: string): number {
+    return (document.body.textContent ?? '').split(text).length - 1;
+  }
+
+  function renderStrict(withProbe = true) {
+    act(() =>
+      root.render(
+        <StrictMode>
+          <ToastProvider>{withProbe ? <Probe withLock={false} /> : null}</ToastProvider>
+        </StrictMode>,
+      ),
+    );
+  }
+
+  beforeEach(() => {
+    act(() => root.unmount());
+    root = createRoot(container);
+    renderStrict();
+  });
+
+  it('under StrictMode, a failed void while mounted sends one request, refetches once, and shows its message inline only', async () => {
+    let result: Promise<boolean> | undefined;
+    act(() => {
+      result = latest.voidInvoice('Wrong terms');
+    });
+    await settle(api.voids, 0, 'resolve', { errors: [{ message: 'Invoice is already void' }] });
+    await settle(api.refetches, 0, 'resolve', undefined);
+    await expect(result).resolves.toBe(false);
+    expect(api.voidInvoice).toHaveBeenCalledTimes(1);
+    expect(api.refetch).toHaveBeenCalledTimes(1);
+    expect(latest.error).toBe('Invoice is already void');
+    expect(count('Invoice is already void')).toBe(0);
+  });
+
+  it('under StrictMode, a successful void sends one request, refetches once, and shows one success toast', async () => {
+    act(() => {
+      void latest.voidInvoice('Wrong terms');
+    });
+    await settle(api.voids, 0, 'resolve', VOIDED);
+    await settle(api.refetches, 0, 'resolve', undefined);
+    expect(api.voidInvoice).toHaveBeenCalledTimes(1);
+    expect(api.refetch).toHaveBeenCalledTimes(1);
+    expect(count('Invoice voided.')).toBe(1);
+    expect(latest.error).toBeNull();
+  });
+
+  it('under StrictMode, a failure whose refetch unmounts the hook shows exactly one error toast', async () => {
+    act(() => {
+      void latest.voidInvoice('Wrong terms');
+    });
+    await settle(api.voids, 0, 'resolve', { errors: [{ message: 'Invoice is already void' }] });
+    // The refetched data drops the host before the refetch promise settles.
+    renderStrict(false);
+    await settle(api.refetches, 0, 'resolve', undefined);
+    expect(api.voidInvoice).toHaveBeenCalledTimes(1);
+    expect(api.refetch).toHaveBeenCalledTimes(1);
+    expect(count('Invoice is already void')).toBe(1);
   });
 });

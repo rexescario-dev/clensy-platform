@@ -15,7 +15,7 @@ import {
   TableRow,
 } from '@clensy/ui';
 import { useClensyTranslations } from '@clensy/web';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import { formatMinorUnits, toEditableAmount } from '../../lib/format-price';
 import {
   amountDueView,
@@ -46,6 +46,10 @@ export interface InvoicePaymentsPanelProps {
   // Runs after a successful write and the history reload, so the host can
   // refetch its own invoice view.
   onChanged?: () => Promise<unknown>;
+  // #222 spec revision 4, §4.10 point 6: the host raises this after every
+  // void attempt on this invoice, and each increase reloads the history from
+  // the first page. Mounting, an unchanged value or a lower one reloads nothing.
+  historyVersion?: number;
 }
 
 const METHODS: readonly PaymentMethod[] = ['CASH', 'GCASH', 'MAYA', 'BANK_TRANSFER', 'CARD', 'OTHER'];
@@ -66,7 +70,7 @@ interface PaymentFields {
 // The invoice payments panel (spec §4.10): amounts, every history row, and
 // the record and refund dialogs. Mounted on the laundry order page and in the
 // billing drawer.
-export function InvoicePaymentsPanel({ invoiceId, lock, onChanged, role, viewerId }: InvoicePaymentsPanelProps) {
+export function InvoicePaymentsPanel({ historyVersion = 0, invoiceId, lock, onChanged, role, viewerId }: InvoicePaymentsPanelProps) {
   const t = useClensyTranslations('laundry');
   const history = useInvoicePaymentHistory(invoiceId);
   // Only a TENANT_OWNER can read `admins` (spec §4.10: no new staff read).
@@ -74,6 +78,24 @@ export function InvoicePaymentsPanel({ invoiceId, lock, onChanged, role, viewerI
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const [sessions, setSessions] = useState(0);
   const mutations = useInvoicePaymentMutations({ invoiceId, lock, refetch: afterWrite });
+  // The last version seen for this invoice. A host that keeps the panel
+  // mounted while its invoice changes (the laundry card, once a replacement
+  // becomes active) starts the new invoice from its current version, so
+  // only a later increase reloads it.
+  const seen = useRef({ invoiceId, version: historyVersion });
+  const reloadHistory = useEffectEvent(() => {
+    void history.reload();
+  });
+
+  useEffect(() => {
+    if (seen.current.invoiceId !== invoiceId) {
+      seen.current = { invoiceId, version: historyVersion };
+      return;
+    }
+    if (historyVersion <= seen.current.version) return;
+    seen.current = { invoiceId, version: historyVersion };
+    reloadHistory();
+  }, [historyVersion, invoiceId]);
 
   // Called by the write hook after a success toast: close, reload the
   // history, then let the host refetch.
