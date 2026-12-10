@@ -50,12 +50,15 @@ describe('LaundryCustomerPicker', () => {
     );
   });
 
-  it('renders the email alone when the phone is empty, and the phone alone when the email is empty', () => {
+  it('line 2 is the email alone, with no separator, when phone is empty', () => {
     const noPhone = render({ options: [ANA_NO_PHONE], status: 'ready' });
     expect(noPhone).toContain(
       '<span class="block text-sm text-slate-500"><span class="wrap-anywhere">ana.r@example.com</span></span>',
     );
     expect(noPhone).not.toContain('·');
+  });
+
+  it('line 2 is the phone alone, with no separator, when email is empty', () => {
     const noEmail = render({ options: [{ ...ANA, email: '' }], status: 'ready' });
     expect(noEmail).toContain('<span class="block text-sm text-slate-500">555-0101</span>');
     expect(noEmail).not.toContain('·');
