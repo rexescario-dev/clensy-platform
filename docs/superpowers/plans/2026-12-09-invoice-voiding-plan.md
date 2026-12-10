@@ -4,7 +4,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | **Accepted** (M5 round 3), 2026-12-10 — M4 revision 3. Committed as `5a87f80` on the owner's authorization (2026-12-10), which also authorized M6. **M6 Complete** (2026-12-10): see "M6 execution record". Push, PR, deployment and merge remain separately gated. |
+| Status | **Accepted** (M5 round 3), 2026-12-10 — M4 revision 3. Committed as `5a87f80` on the owner's authorization (2026-12-10), which also authorized M6. **M6 Complete** (2026-12-10): see "M6 execution record". **M7 Approved for merge** (2026-12-10, fresh independent reviewer): see "M7 review record". Push, PR, deployment and merge remain separately gated. |
 | M5 history | **Round 1** (2026-12-10, fresh independent reviewer, most capable model, read-only, nothing executed; reviewed revision 1 uncommitted): **Returned for Revision**. Five blockers: (1) `fk_invoice_voided_by_staff_tenant` breaks the bare `TRUNCATE "payment_entity", "admin_user_entity"` in `admins.service.e2e-spec.ts` and `admins.service.disable-concurrency.e2e-spec.ts`; (2) `billing.service.e2e-spec.ts` constructs `InvoicesService` directly, so Task 3's new constructor parameters break `tsc` and that suite; (3) two hard-coded counts are not updated (`root-operation-authorization` 65, release-gate `matrixKeys` 67); (4) decision g dropped spec §4.10's destructive confirm button on a false claim (`Button` has a `destructive` variant, and `Modal` and `Button` are exported from `@clensy/ui`); (5) the laundry page's "Replaces INV-…" had no link target. Decisions a–e and h–n confirmed; f confirmed with an amendment (count only row-lock waits); g challenged. Revision 2 resolves all five and applies the amendment and the non-blocking notes: see "M5 round 1 resolution". **Round 2** (same reviewer, 2026-12-10, revision 2): **Returned for Revision**. B1–B5, the decision f amendment and notes 1–8 are verified resolved. One new blocker: the Task 6 break run "remove the audit transaction wrapper" cannot fail case 9. Revision 3 replaces it with a break that swallows the audit error, and folds in round 2's notes 1–2 (assert `data-variant`; route Escape through the guard). **Round 3** (same reviewer, 2026-12-10, revision 3): **Accepted**, with no plan blockers. The new break makes case 9 fail as stated (the invoice ends `VOID`, and the request returns success instead of 500). Every round 1 and round 2 verification still holds. Two items remain predictions until M6 runs them: the billing-lock suites pass only because the e2e run is serial, and Task 6 concurrency case 4 may be decided at the pre-check rather than the index (case 10 covers the index path). |
 | Date | 2026-12-09 |
 | Tracking issue | [#222](https://github.com/rexescario-dev/clensy-platform/issues/222) "Invoice voiding: define and implement the transition to VOID" |
@@ -616,4 +616,58 @@ Executed 2026-12-10 on `feat/222-invoice-voiding`, natively (one implementer, th
 #### Next Gate
 
 **M7 — Code Review** (fresh independent reviewer, most capable model)
+
+## M7 review record
+
+| Field | Value |
+| --- | --- |
+| Decision | **Approved for merge** |
+| Date | 2026-12-10 |
+| Reviewer | A fresh, independent agent context on the most capable model (`opus`, as at M3 and M5), dispatched with the Accepted spec, the Accepted plan and the branch diff. It did not implement the change. **Not a self-review** (CLAUDE.md "M7 code review: who reviews"). |
+| Subject | `feat/222-invoice-voiding` @ `74327c7` (approved head **A**), merge base `470380ac`. Not pushed; no PR. |
+| Accepted specification | `docs/superpowers/specs/2026-12-09-invoice-voiding-design.md` and Amendment #222 (`docs/superpowers/specs/2026-09-06-laundry-invoices-design.md` §10) |
+| Accepted plan | this document |
+| Blocking findings | None |
+| Evidence | `/home/rex/Project/ContextForge/repositories/clensy-platform/evidence/222/m7/m7-review-summary.md` |
+
+**Plan tasks:** Tasks 1–10 ✓. Task 10 Step 3 (browser check) was not performed. The reviewer accepted it as a disclosed deviation and not a merge blocker: the plan keeps `clensy` and forbids e2e there, and a real void would make `down` refuse. The owner may still require it. Deviations D1–D5 are accepted.
+
+**Verification the reviewer ran:**
+- api unit: 94 suites / 1481 tests.
+- web: 72 files / 2793 tests.
+- client: 15/15.
+- api and web: `tsc` and lint clean.
+- Targeted e2e on `clensy_test`: 12 suites / 145 tests, covering the voiding, migration, payments, admins, billing service and guard suites.
+- Release gate: 12/12.
+- Codegen: byte-identical.
+
+**The reviewer's own break runs** were made on scratch copies:
+- Lock removed: concurrency case 1 fails.
+- Predecessor read before the active check: only the unit ordering test fails.
+- `down` refusals disabled: the three refusal tests fail.
+- Web: dialog validation, "voided by", refetch after failure and the disabled state each make their matching cases fail. This closes the implementer's "not observed failing first" gap.
+
+**Non-blocking observations** (they do not affect the decision):
+1. After a failure caused by a payment landing elsewhere, the open dialog stays submittable, and the server refuses again. After "already void", the action unmounts, so its server message is not seen; the void state is shown.
+2. Guarantee 6 (spec §4.6) is pinned by the unit ordering test only. The e2e suites cannot reach the window (spec §5.1 item 7).
+3. The billing drawer's `InvoiceForOrder` failure degrades silently: no "Replaced by", and "Replaces an earlier invoice".
+4. D3's barrier matcher depends on TypeORM's alias and column order. A query tag would be sturdier, as later work.
+5. `formatPesos` duplicates the payments helper by design, to respect the module boundary.
+6. Concurrency case 4 does not show which check decided the loser; case 10 covers the index path.
+
+| Field | Result |
+| --- | --- |
+| Slice | #222 Invoice voiding and replacement |
+| Tracking | https://github.com/rexescario-dev/clensy-platform/issues/222 |
+| M4 | Plan **Accepted** |
+| M5 | Review **Accepted** (round 3) |
+| M6 | **Complete** |
+| M7 | **Approved** (independent review) |
+| M8 | Pending (optional) |
+| M9 | Pending |
+| Branch | `feat/222-invoice-voiding` |
+| PR | none (push and PR not authorized) |
+| Status | **Ready for merge**, subject to owner authorization of push and PR, and the CLAUDE.md merge preflight |
+
+**Next Gate:** the owner authorizes push and PR; then the merge preflight readiness run. M8 and M9 follow as appropriate.
 
