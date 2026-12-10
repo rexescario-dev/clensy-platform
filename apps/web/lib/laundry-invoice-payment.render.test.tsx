@@ -95,10 +95,12 @@ function invoiceCard(
   overrides: {
     failed?: boolean;
     generating?: boolean;
+    hasMoreInvoices?: boolean;
     invoice?: typeof INVOICE;
     lock?: LaundryMutationLock;
     payments?: unknown[];
     role?: Role;
+    voidedInvoices?: Array<typeof INVOICE>;
   } = {},
 ): string {
   card.invoice = overrides.invoice;
@@ -108,11 +110,13 @@ function invoiceCard(
       <LaundryInvoiceCard
         failed={overrides.failed ?? false}
         generating={overrides.generating ?? false}
+        hasMoreInvoices={overrides.hasMoreInvoices}
         invoice={overrides.invoice}
         lock={overrides.lock}
         role={overrides.role ?? 'ANALYST'}
         view={view}
         viewerId="staff-1"
+        voidedInvoices={overrides.voidedInvoices}
         onGenerate={() => undefined}
       />
     </ToastProvider>,
@@ -406,5 +410,40 @@ describe('LaundryOrderPaymentCard', () => {
     for (const html of [cancelled, awaiting, paid]) {
       expect(html).not.toMatch(/amount paid|payment received|recorded/i);
     }
+  });
+});
+
+// #222 plan Task 9: the void list below the generate form or the active invoice.
+describe('LaundryInvoiceCard void history (#222)', () => {
+  const VOIDED = {
+    ...INVOICE,
+    id: 'v1',
+    voidedByStaffId: 'staff-1',
+    invoiceNumber: 'INV-2026-000000',
+    paymentStatus: 'VOID',
+    voidedAt: '2026-12-02T01:00:00.000Z',
+    voidReason: 'Wrong terms',
+  } as unknown as typeof INVOICE;
+
+  it('lists each void invoice with its badge, its billing link and its void details', () => {
+    const html = invoiceCard('generate', { role: 'FINANCE', voidedInvoices: [VOIDED] });
+    const history = html.slice(html.indexOf('Void invoices'));
+    expect(html.indexOf('Void invoices')).toBeGreaterThan(html.indexOf('Generate invoice'));
+    expect(history).toContain('href="/app/billing?detail=v1"');
+    expect(history).toContain('INV-2026-000000');
+    expect(history).toContain('>Void<');
+    expect(history).toContain('Wrong terms');
+    expect(history).toContain('>You<');
+    expect(history).not.toContain('Older void invoices are not shown.');
+  });
+
+  it('says older void invoices are not shown when there are more', () => {
+    expect(invoiceCard('generate', { hasMoreInvoices: true, voidedInvoices: [VOIDED] })).toContain(
+      'Older void invoices are not shown.',
+    );
+  });
+
+  it('shows no void list when there are no void invoices', () => {
+    expect(invoiceCard('generate')).not.toContain('Void invoices');
   });
 });

@@ -65,6 +65,8 @@ const page = vi.hoisted(() => ({
   // Every call of the catalog pickers and of the pricing mutation.
   addOnsCalls: [] as unknown[],
   invoiceError: undefined as Error | undefined,
+  // #222: `InvoiceForOrder`'s `pageInfo.hasNextPage` (decision i).
+  invoiceHasNextPage: false,
   invoiceLoading: false,
   invoiceNodes: [] as unknown[],
   invoiceOptions: [] as Array<{ skip?: boolean; variables?: unknown }>,
@@ -131,7 +133,7 @@ vi.mock('@clensy/client', () => ({
     return {
       data:
         page.invoiceRetained || (!page.invoiceLoading && !page.invoiceError)
-          ? { invoices: { nodes: page.invoiceNodes } }
+          ? { invoices: { nodes: page.invoiceNodes, pageInfo: { hasNextPage: page.invoiceHasNextPage } } }
           : undefined,
       error: page.invoiceError,
       loading: page.invoiceLoading,
@@ -194,6 +196,8 @@ vi.mock('@clensy/client', () => ({
   },
   // The weighing editor's mutation; never called by a static render.
   useStartLaundryProcessingMutation: () => [() => Promise.resolve({ data: {} }), { loading: false }],
+  // #222: the void action's mutation; never called by a static render.
+  useVoidInvoiceMutation: () => [vi.fn(), { loading: false }],
   useWeighLaundryOrderMutation: () => [() => Promise.resolve({ data: {} }), { loading: false }],
 }));
 
@@ -234,6 +238,7 @@ const EMPTY_BODY = /<\/h2><div[^>]*><\/div><\/section>$/;
 beforeEach(() => {
   page.id = ID;
   page.invoiceError = undefined;
+  page.invoiceHasNextPage = false;
   page.invoiceLoading = false;
   page.invoiceNodes = [];
   page.invoiceOptions.length = 0;
@@ -1001,6 +1006,133 @@ describe('order page invoice and payment (#166)', () => {
 });
 
 // #165: lifecycle actions and Activity, through the real helper and page.
+// #222 plan Task 9 (Invoice Voiding spec §4.10): the page selects the
+// active invoice by status, lists void invoices, and offers Generate again
+// when every invoice is void and the order allows it.
+describe('order page invoice voiding (#222)', () => {
+  function buttonLabels(html: string): string[] {
+    return [...html.matchAll(/<button\b[^>]*>(.*?)<\/button>/g)].map((match) => match[1]!);
+  }
+
+  function currentSection(html: string): string | undefined {
+    return /<a[^>]*href="#laundry-order-([a-z]+)"[^>]*aria-current="true"|<a[^>]*aria-current="true"[^>]*href="#laundry-order-([a-z]+)"/
+      .exec(html)
+      ?.slice(1)
+      .find(Boolean);
+  }
+
+  const VOIDED = {
+    id: 'v1',
+    replacesInvoiceId: null,
+    voidedByStaffId: 'staff-1',
+    amountDueMinorUnits: 45000,
+    amountPaidMinorUnits: 0,
+    invoiceNumber: 'INV-0001',
+    issueDate: '2026-12-01T00:00:00.000Z',
+    paymentStatus: 'VOID',
+    paymentTerms: 'PAY_NOW',
+    totalMinorUnits: 45000,
+    voidedAt: '2026-12-02T01:00:00.000Z',
+    voidReason: 'Wrong terms',
+  };
+
+  const REPLACEMENT = {
+    id: 'i2',
+    replacesInvoiceId: 'v1',
+    voidedByStaffId: null,
+    amountDueMinorUnits: 45000,
+    amountPaidMinorUnits: 0,
+    invoiceNumber: 'INV-0002',
+    issueDate: '2026-12-03T00:00:00.000Z',
+    paymentStatus: 'UNPAID',
+    paymentTerms: 'PAY_ON_DELIVERY',
+    totalMinorUnits: 45000,
+    voidedAt: null,
+    voidReason: null,
+  };
+
+  it('case 1: shows the active invoice whatever the order, with a Replaces link and the void list', async () => {
+    page.order = order({ status: 'PRICED' });
+    page.role = 'FINANCE';
+    page.invoiceNodes = [VOIDED, REPLACEMENT];
+    const html = await renderPage();
+    const invoice = section(html, 'invoice');
+    const history = invoice.indexOf('Void invoices');
+    expect(history).toBeGreaterThan(-1);
+    const active = invoice.slice(0, history);
+    expect(active).toContain('INV-0002');
+    expect(active).toContain('Pay on delivery');
+    expect(active).toMatch(/<a[^>]*href="\/app\/billing\?detail=v1"[^>]*>Replaces INV-0001<\/a>/);
+    expect(buttonLabels(active)).toContain('Void invoice');
+    const voided = invoice.slice(history);
+    expect(voided).toContain('INV-0001');
+    expect(voided).toContain('>Void<');
+    expect(voided).toContain('Wrong terms');
+    expect(voided).toContain('>You<');
+    expect(voided).toMatch(/<h4[^>]*>Payments<\/h4>/);
+    expect(buttonLabels(voided)).not.toContain('Void invoice');
+    expect(buttonLabels(invoice)).not.toContain('Generate invoice');
+  });
+
+  it('case 2: only void invoices on PRICED offers Generate invoice again, with the void list', async () => {
+    page.order = order({ status: 'PRICED' });
+    page.role = 'FINANCE';
+    page.invoiceNodes = [VOIDED];
+    const html = await renderPage();
+    const invoice = section(html, 'invoice');
+    expect(buttonLabels(invoice)).toContain('Generate invoice');
+    expect(invoice).toContain('Void invoices');
+    expect(invoice).toContain('INV-0001');
+    expect(currentSection(html)).toBe('invoice');
+  });
+
+  it('case 3: only void invoices on CANCELLED offers no Generate, and keeps the void list (Review Focus 5)', async () => {
+    page.order = order({ status: 'CANCELLED' });
+    page.role = 'TENANT_OWNER';
+    page.invoiceNodes = [VOIDED];
+    const invoice = section(await renderPage(), 'invoice');
+    expect(invoice).not.toContain('Generate invoice');
+    expect(invoice).toContain('No invoice yet.');
+    expect(invoice).toContain('Void invoices');
+    expect(invoice).toContain('Wrong terms');
+  });
+
+  it('case 4: says older void invoices are not shown when there is a next page', async () => {
+    page.order = order({ status: 'PRICED' });
+    page.invoiceNodes = [REPLACEMENT, VOIDED];
+    page.invoiceHasNextPage = true;
+    expect(section(await renderPage(), 'invoice')).toContain('Older void invoices are not shown.');
+    page.invoiceHasNextPage = false;
+    expect(section(await renderPage(), 'invoice')).not.toContain('Older void invoices are not shown.');
+  });
+
+  it('case 5: the Replaces link falls back when the predecessor is not loaded', async () => {
+    page.order = order({ status: 'PRICED' });
+    page.invoiceNodes = [REPLACEMENT];
+    const invoice = section(await renderPage(), 'invoice');
+    expect(invoice).toMatch(/<a[^>]*href="\/app\/billing\?detail=v1"[^>]*>Replaces an earlier invoice<\/a>/);
+    expect(invoice).not.toContain('Void invoices');
+  });
+
+  // PROCESSING: TENANT_OWNER may generate but has no payment verb, so only
+  // an active invoice decides between Invoice and Actions (as #166's test).
+  it('case 7: only an active invoice moves the current section past Invoice', async () => {
+    page.order = order({ status: 'PROCESSING' });
+    page.role = 'TENANT_OWNER';
+    page.invoiceNodes = [VOIDED];
+    expect(currentSection(await renderPage())).toBe('invoice');
+    page.invoiceNodes = [VOIDED, REPLACEMENT];
+    expect(currentSection(await renderPage())).toBe('actions');
+  });
+
+  it('case 6: ANALYST sees no void action', async () => {
+    page.order = order({ status: 'PRICED' });
+    page.role = 'ANALYST';
+    page.invoiceNodes = [REPLACEMENT];
+    expect(buttonLabels(section(await renderPage(), 'invoice'))).not.toContain('Void invoice');
+  });
+});
+
 describe('order page lifecycle actions (#165)', () => {
   function actionLabels(html: string): string[] {
     return [...section(html, 'actions').matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((match) => match[1]!);

@@ -1,0 +1,102 @@
+'use client';
+import { Button, Modal } from '@clensy/ui';
+import { useClensyTranslations } from '@clensy/web';
+import { useId, useState, type FormEvent } from 'react';
+import { validateVoidReason } from '../../lib/invoice-voiding';
+
+export interface InvoiceVoidDialogProps {
+  open: boolean;
+  onClose: () => void;
+  // Receives the trimmed reason; the server trims it again (spec §4.4 A1).
+  onSubmit: (reason: string) => unknown;
+  submitting: boolean;
+  // The server message, shown inline (spec §4.10).
+  error: string | null;
+}
+
+// The void confirmation (#222 decision g): a required reason, a live count,
+// the permanent-action warning and a destructive submit. Composed from
+// `Modal` and `Button` because `FormDialog`'s submit is fixed to the default
+// variant and `ConfirmDialog` takes no input. The reason has no `maxLength`:
+// that counts UTF-16 units, and the rule counts code points (decision b).
+export function InvoiceVoidDialog({ error, onClose, onSubmit, open, submitting }: InvoiceVoidDialogProps) {
+  const t = useClensyTranslations('laundry');
+  const prefix = useId();
+  const [reason, setReason] = useState('');
+  const [invalid, setInvalid] = useState<'empty' | 'tooLong' | null>(null);
+  const count = [...reason.trim()].length;
+  const reasonId = `${prefix}-reason`;
+  const countId = `${prefix}-count`;
+  const warningId = `${prefix}-warning`;
+  const invalidId = `${prefix}-invalid`;
+
+  // `FormDialog`'s dismissal guard (#180): Escape, the backdrop and Cancel
+  // do nothing while the void is in flight.
+  function requestClose() {
+    if (submitting) return;
+    onClose();
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (submitting) return;
+    const problem = validateVoidReason(reason);
+    setInvalid(problem);
+    if (problem === null) void onSubmit(reason.trim());
+  }
+
+  return (
+    <Modal open={open} onClose={requestClose} title={t('voiding.title')}>
+      <form noValidate onSubmit={handleSubmit}>
+        <div className="flex flex-col gap-4">
+          <p id={warningId} className="text-sm text-slate-700">
+            {t('voiding.permanent')}
+          </p>
+          <div className="flex flex-col gap-1">
+            <label htmlFor={reasonId} className="text-sm font-medium text-slate-700">
+              {t('voiding.reason')}
+            </label>
+            <textarea
+              id={reasonId}
+              name="void-reason"
+              required
+              rows={3}
+              value={reason}
+              aria-invalid={invalid ? true : undefined}
+              aria-describedby={invalid ? `${invalidId} ${countId} ${warningId}` : `${countId} ${warningId}`}
+              className={[
+                'rounded-md border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-400',
+                invalid ? 'border-red-500' : 'border-slate-300',
+              ].join(' ')}
+              onChange={(event) => {
+                setReason(event.target.value);
+                setInvalid(null);
+              }}
+            />
+            <p id={countId} className="text-right text-xs text-slate-600" aria-live="polite">
+              {t('voiding.reasonCount').replace('{count}', String(count))}
+            </p>
+            {invalid ? (
+              <p id={invalidId} className="text-sm text-red-600">
+                {t(invalid === 'empty' ? 'voiding.reasonRequired' : 'voiding.reasonTooLong')}
+              </p>
+            ) : null}
+          </div>
+          {error ? (
+            <p role="alert" className="text-sm text-red-600">
+              {error}
+            </p>
+          ) : null}
+        </div>
+        <div className="mt-6 flex justify-end gap-3">
+          <Button type="button" variant="secondary" disabled={submitting} onClick={requestClose}>
+            {t('voiding.cancel')}
+          </Button>
+          <Button type="submit" variant="destructive" disabled={submitting}>
+            {t(submitting ? 'voiding.submitting' : 'voiding.submit')}
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

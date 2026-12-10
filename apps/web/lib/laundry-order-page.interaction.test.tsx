@@ -87,6 +87,10 @@ const page = vi.hoisted(() => ({
   refetch: vi.fn(),
   refetches: [] as Deferred[],
   role: 'OPS_MANAGER',
+  // #222: the void mutation; set `voidExpected` in a case that voids on purpose.
+  voidExpected: false,
+  voidInvoice: vi.fn(),
+  voids: [] as Deferred[],
   weigh: vi.fn(),
   // Set by the one case that records a weight on purpose.
   weighExpected: false,
@@ -139,7 +143,7 @@ vi.mock('@clensy/client', async (importOriginal) => ({
   useCurrentAdminQuery: () => ({ data: { currentAdmin: { role: page.role } } }),
   useGenerateInvoiceFromOrderMutation: () => [page.invoice, { loading: false }],
   useInvoiceForOrderQuery: () => ({
-    data: { invoices: { nodes: page.invoiceNodes } },
+    data: { invoices: { nodes: page.invoiceNodes, pageInfo: { hasNextPage: false } } },
     error: page.invoiceError,
     loading: false,
     refetch: page.invoiceRefetch,
@@ -188,6 +192,7 @@ vi.mock('@clensy/client', async (importOriginal) => ({
   useRejectLaundryOrderMutation: () => [page.lifecycle.rejectLaundryOrder!.fn, { loading: false }],
   useServicesQuery: (options: never) => catalogQuery(SERVICES, 'services')(options),
   useStartLaundryProcessingMutation: () => [page.lifecycle.startLaundryProcessing!.fn, { loading: false }],
+  useVoidInvoiceMutation: () => [page.voidInvoice, { loading: false }],
   useWeighLaundryOrderMutation: () => [page.weigh, { loading: false }],
 }));
 
@@ -331,6 +336,10 @@ beforeEach(() => {
   page.recordPayment.mockReset();
   page.recordPayment.mockImplementation(deferred(page.recordPayments));
   page.paymentExpected = false;
+  page.voids.length = 0;
+  page.voidInvoice.mockReset();
+  page.voidInvoice.mockImplementation(deferred(page.voids));
+  page.voidExpected = false;
   page.weigh.mockReset();
   page.weigh.mockImplementation(deferred(page.weighs));
   for (const entry of Object.values(page.lifecycle)) {
@@ -361,6 +370,7 @@ afterEach(() => {
   }
   if (!page.weighExpected) expect(page.weigh).not.toHaveBeenCalled();
   if (!page.invoicePaymentExpected) expect(page.recordPayment).not.toHaveBeenCalled();
+  if (!page.voidExpected) expect(page.voidInvoice).not.toHaveBeenCalled();
   for (const [field, { fn }] of Object.entries(page.lifecycle)) {
     if (!page.lifecycleExpected.has(field)) expect(fn).not.toHaveBeenCalled();
   }
@@ -807,6 +817,54 @@ describe('order page invoice and payment (#166)', () => {
       await finish(page.paids, 0, 'resolve', { data: { markLaundryOrderPaid: { id: page.id } } });
       await settleRefetch(0, { order: priced('PAID') });
       expect(recordButton()!.disabled).toBe(false);
+    });
+
+    // #222 decision j: the void action takes the page lock as 'voidInvoice'.
+    it('Void invoice is disabled while a payment verb holds the page lock (#222)', async () => {
+      page.paymentExpected = true;
+      page.invoiceNodes = [{ ...INVOICE, amountPaidMinorUnits: 0 }];
+      start('FINANCE');
+      expect(button('invoice', 'Void invoice')!.disabled).toBe(false);
+      act(() => button('invoice', 'Mark paid')!.click());
+      expect(button('invoice', 'Void invoice')!.disabled).toBe(true);
+      await finish(page.paids, 0, 'resolve', { data: { markLaundryOrderPaid: { id: page.id } } });
+      await settleRefetch(0, { order: priced('PAID') });
+      expect(button('invoice', 'Void invoice')!.disabled).toBe(false);
+    });
+
+    it('a void takes the page lock, disables Mark paid, and refetches InvoiceForOrder (#222)', async () => {
+      page.voidExpected = true;
+      page.invoiceNodes = [{ ...INVOICE, amountPaidMinorUnits: 0 }];
+      start('FINANCE');
+      act(() => button('invoice', 'Void invoice')!.click());
+      const form = document.body.querySelector<HTMLFormElement>('[role="dialog"] form')!;
+      act(() => {
+        const area = form.querySelector('textarea')!;
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(area, 'Wrong terms');
+        area.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      act(() => {
+        form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      });
+      expect(page.voidInvoice).toHaveBeenCalledTimes(1);
+      expect(probe.log).toContainEqual({ granted: true, op: 'tryAcquire', owner: 'voidInvoice' });
+      expect(button('invoice', 'Mark paid')!.disabled).toBe(true);
+      await finish(page.voids, 0, 'resolve', { data: { voidInvoice: { id: INVOICE.id } } });
+      expect(document.body.textContent).toContain('Invoice voided.');
+      expect(page.invoiceRefetch).toHaveBeenCalledTimes(1);
+      const voided = {
+        ...INVOICE,
+        voidedByStaffId: 'x',
+        paymentStatus: 'VOID',
+        voidedAt: '2026-12-02T01:00:00.000Z',
+        voidReason: 'Wrong terms',
+      };
+      await settleInvoiceRefetch(0, { nodes: [voided] });
+      // Every invoice is void: PRICED offers Generate again, and the void is listed.
+      expect(button('invoice', 'Generate invoice')).toBeDefined();
+      expect(section('invoice').textContent).toContain('Void invoices');
+      expect(button('invoice', 'Mark paid')!.disabled).toBe(false);
+      expect(page.refetch).not.toHaveBeenCalled();
     });
 
     it('a successful payment refetches InvoiceForOrder once', async () => {

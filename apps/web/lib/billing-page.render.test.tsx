@@ -18,21 +18,31 @@ interface Deferred {
 
 interface DetailInvoice {
   id: string;
+  replacesInvoiceId?: string | null;
+  voidedByStaffId?: string | null;
   amountDueMinorUnits: number;
   amountPaidMinorUnits: number;
+  invoiceNumber?: string;
   paymentStatus: string;
   totalMinorUnits: number;
+  voidReason?: string | null;
+  voidedAt?: string | null;
 }
 
 const billing = vi.hoisted(() => ({
   detail: null as DetailInvoice | null,
   invoiceRefetch: vi.fn(),
   invoicesRefetch: vi.fn(),
+  // #222 decision l: the drawer's `InvoiceForOrder` nodes and every call's options.
+  orderInvoiceOptions: [] as Array<{ fetchPolicy?: string; skip?: boolean; variables?: unknown }>,
+  orderInvoices: [] as unknown[],
   record: vi.fn(),
   records: [] as Deferred[],
   role: 'FINANCE',
   rows: [] as unknown[],
   search: '',
+  voidInvoice: vi.fn(),
+  voids: [] as Deferred[],
 }));
 
 vi.mock('next/navigation', () => ({
@@ -50,6 +60,15 @@ vi.mock('@clensy/client', () => ({
   InvoicePaymentsDocument: {},
   useAdminsQuery: () => ({ data: undefined }),
   useCurrentAdminQuery: () => ({ data: { currentAdmin: { id: 'staff-1', role: billing.role } } }),
+  useInvoiceForOrderQuery: (options: { fetchPolicy?: string; skip?: boolean; variables?: unknown }) => {
+    billing.orderInvoiceOptions.push(options);
+    return {
+      data: options.skip ? undefined : { invoices: { nodes: billing.orderInvoices, pageInfo: { hasNextPage: false } } },
+      error: undefined,
+      loading: false,
+      refetch: () => Promise.resolve(),
+    };
+  },
   useInvoicePaymentsQuery: () => {
     const invoice = billing.detail;
     return {
@@ -67,12 +86,16 @@ vi.mock('@clensy/client', () => ({
       data: invoice
         ? {
             invoice: {
+              replacesInvoiceId: null,
+              voidedByStaffId: null,
+              invoiceNumber: 'INV-2026-000001',
+              voidedAt: null,
+              voidReason: null,
               ...invoice,
               laundryOrderId: '3f2a9c1e-0b7d-4e55-9a10-6c2b8d4e7f01',
               customer: { id: 'c1', fullName: 'Ana Reyes' },
               discountMinorUnits: 0,
               dueDate: null,
-              invoiceNumber: 'INV-2026-000001',
               issueDate: '2026-11-01T00:00:00.000Z',
               lines: { nodes: [] },
               paymentTerms: 'PAY_NOW',
@@ -93,6 +116,7 @@ vi.mock('@clensy/client', () => ({
   }),
   useRecordInvoicePaymentMutation: () => [billing.record, { loading: false }],
   useRefundInvoicePaymentMutation: () => [vi.fn(), { loading: false }],
+  useVoidInvoiceMutation: () => [billing.voidInvoice, { loading: false }],
 }));
 
 const { default: BillingPage } = await import('../app/app/billing/page');
@@ -140,6 +164,16 @@ beforeEach(() => {
     (options: unknown) =>
       new Promise((resolve, reject) => {
         billing.records.push({ options, reject, resolve });
+      }),
+  );
+  billing.orderInvoiceOptions.length = 0;
+  billing.orderInvoices = [];
+  billing.voids.length = 0;
+  billing.voidInvoice.mockReset();
+  billing.voidInvoice.mockImplementation(
+    (options: unknown) =>
+      new Promise((resolve, reject) => {
+        billing.voids.push({ options, reject, resolve });
       }),
   );
   billing.invoiceRefetch.mockReset();
@@ -281,5 +315,100 @@ describe('/app/billing invoice drawer', () => {
     expect(document.body.textContent).toContain('Payment recorded.');
     expect(billing.invoiceRefetch).toHaveBeenCalledTimes(1);
     expect(billing.invoicesRefetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+// #222 plan Task 9 (Invoice Voiding spec §4.10, decision l).
+describe('/app/billing voiding (#222)', () => {
+  const ORDER = '3f2a9c1e-0b7d-4e55-9a10-6c2b8d4e7f01';
+
+  const VOIDED: DetailInvoice = {
+    id: 'v1',
+    voidedByStaffId: 'staff-1',
+    amountDueMinorUnits: 10000,
+    amountPaidMinorUnits: 0,
+    invoiceNumber: 'INV-0001',
+    paymentStatus: 'VOID',
+    totalMinorUnits: 10000,
+    voidedAt: '2026-12-02T01:00:00.000Z',
+    voidReason: 'Wrong terms',
+  };
+
+  const REPLACEMENT: DetailInvoice = {
+    id: 'i2',
+    replacesInvoiceId: 'v1',
+    amountDueMinorUnits: 10000,
+    amountPaidMinorUnits: 0,
+    invoiceNumber: 'INV-0002',
+    paymentStatus: 'UNPAID',
+    totalMinorUnits: 10000,
+  };
+
+  function link(text: string): HTMLAnchorElement | undefined {
+    return [...drawer().querySelectorAll('a')].find((anchor) => anchor.textContent === text);
+  }
+
+  function button(label: string): HTMLButtonElement | undefined {
+    return [...document.body.querySelectorAll('button')].find((candidate) => candidate.textContent === label);
+  }
+
+  it('shows no amount due for a VOID row', () => {
+    billing.rows = [row('v1', 'VOID', 10000, 10000), row('i2', 'UNPAID', 10000, 10000)];
+    mount();
+    expect(listCell('INV-v1', 'Amount due')).toBe('—');
+    expect(listCell('INV-v1', 'Payment')).toBe('Void');
+    expect(listCell('INV-i2', 'Amount due')).toBe('₱100.00');
+  });
+
+  it('the drawer for a void invoice shows the void details and Replaced by, and no void action', () => {
+    billing.orderInvoices = [REPLACEMENT, VOIDED];
+    openDrawer(VOIDED);
+    expect(billing.orderInvoiceOptions.at(-1)).toEqual({
+      fetchPolicy: 'network-only',
+      skip: false,
+      variables: { laundryOrderId: ORDER },
+    });
+    expect(drawer().textContent).toContain('Wrong terms');
+    expect(drawer().textContent).toContain('Voided by');
+    expect(link('Replaced by INV-0002')?.getAttribute('href')).toBe('/app/billing?detail=i2');
+    expect(definition(amountBlock(), 'Amount due')).toBe('—');
+    expect(button('Void invoice')).toBeUndefined();
+  });
+
+  it('the drawer for a replacement shows Replaces', () => {
+    billing.orderInvoices = [REPLACEMENT, VOIDED];
+    openDrawer(REPLACEMENT);
+    expect(link('Replaces INV-0001')?.getAttribute('href')).toBe('/app/billing?detail=v1');
+    expect(drawer().textContent).not.toContain('Replaced by');
+    expect(drawer().textContent).not.toContain('Voided by');
+  });
+
+  it('FINANCE voids an active invoice from the drawer, then the drawer and the list refetch', async () => {
+    billing.orderInvoices = [REPLACEMENT, VOIDED];
+    openDrawer(REPLACEMENT);
+    act(() => button('Void invoice')!.click());
+    const dialogs = document.body.querySelectorAll('[role="dialog"]');
+    const form = dialogs[dialogs.length - 1]!.querySelector('form')!;
+    act(() => {
+      const area = form.querySelector('textarea')!;
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(area, 'Wrong terms');
+      area.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    act(() => {
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(billing.voids[0]!.options).toEqual({ variables: { input: { invoiceId: 'i2', reason: 'Wrong terms' } } });
+    await act(async () => {
+      billing.voids[0]!.resolve({ data: { voidInvoice: { id: 'i2' } } });
+    });
+    expect(document.body.textContent).toContain('Invoice voided.');
+    expect(billing.invoiceRefetch).toHaveBeenCalledTimes(1);
+    expect(billing.invoicesRefetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('ANALYST sees no void action in the drawer', () => {
+    billing.role = 'ANALYST';
+    openDrawer(REPLACEMENT);
+    expect(button('Void invoice')).toBeUndefined();
   });
 });

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCurrentAdminQuery, useInvoiceQuery, useInvoicesQuery } from '@clensy/client';
+import { useCurrentAdminQuery, useInvoiceForOrderQuery, useInvoiceQuery, useInvoicesQuery } from '@clensy/client';
 import type { InvoicePaymentStatus } from '@clensy/client';
 import {
   DataTable,
@@ -15,6 +15,8 @@ import { useClensyTranslations } from '@clensy/web';
 import Link from 'next/link';
 import { Suspense, useState } from 'react';
 import { InvoicePaymentsPanel } from '../../../components/billing/invoice-payments-panel';
+import { InvoiceVoidAction } from '../../../components/billing/invoice-void-action';
+import { InvoiceVoidDetails } from '../../../components/billing/invoice-void-details';
 import { formatMinorUnits } from '../../../lib/format-price';
 import { amountDueView } from '../../../lib/invoice-payments';
 import { INVOICE_PAYMENT_STATUS_TONE } from '../../../lib/invoice-payment-status';
@@ -143,8 +145,18 @@ function InvoiceDetailDrawer({
   });
   const { data: adminData } = useCurrentAdminQuery();
   const invoice = data?.invoice;
+  // #222 decision l: the order's invoices, for "Replaced by" and the
+  // predecessor's number. Network-only, so a replacement generated
+  // elsewhere is never stale.
+  const orderInvoices = useInvoiceForOrderQuery({
+    fetchPolicy: 'network-only',
+    skip: !invoice,
+    variables: { laundryOrderId: invoice?.laundryOrderId ?? '' },
+  });
+  const siblings = orderInvoices.data?.invoices.nodes ?? [];
 
-  // After a payment write: the drawer's invoice and the list (#39).
+  // After a payment write or a void attempt: the drawer's invoice and the
+  // list (#39; #222 decision h).
   function refetchInvoices() {
     return Promise.all([refetch(), onPaymentsChanged()]);
   }
@@ -164,9 +176,38 @@ function InvoiceDetailDrawer({
     );
   }
 
+  const role = adminData?.currentAdmin.role;
+  const viewerId = adminData?.currentAdmin.id;
+  const successor = siblings.find((node) => node.replacesInvoiceId === invoice.id);
+  const predecessorNumber = invoice.replacesInvoiceId
+    ? siblings.find((node) => node.id === invoice.replacesInvoiceId)?.invoiceNumber
+    : undefined;
+
   return (
     <DetailDrawer open onClose={onClose} title={invoice.invoiceNumber}>
       <div className="flex flex-col gap-6">
+        {invoice.replacesInvoiceId || successor ? (
+          <div className="flex flex-col gap-1 text-sm">
+            {invoice.replacesInvoiceId ? (
+              <Link
+                className="text-slate-900 underline"
+                href={`/app/billing?detail=${encodeURIComponent(invoice.replacesInvoiceId)}`}
+              >
+                {predecessorNumber
+                  ? t('voiding.replaces').replace('{number}', predecessorNumber)
+                  : t('voiding.replacesUnknown')}
+              </Link>
+            ) : null}
+            {successor ? (
+              <Link
+                className="text-slate-900 underline"
+                href={`/app/billing?detail=${encodeURIComponent(successor.id)}`}
+              >
+                {t('voiding.replacedBy').replace('{number}', successor.invoiceNumber)}
+              </Link>
+            ) : null}
+          </div>
+        ) : null}
         <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
           <dt className="text-slate-500">Customer</dt>
           <dd className="text-slate-900">{invoice.customer.fullName}</dd>
@@ -219,13 +260,15 @@ function InvoiceDetailDrawer({
           </dd>
         </dl>
 
+        {/* #222 (spec §4.10): void details, or the void action with no page lock (decision j). */}
+        {invoice.paymentStatus === 'VOID' ? (
+          <InvoiceVoidDetails invoice={invoice} role={role} viewerId={viewerId} />
+        ) : (
+          <InvoiceVoidAction invoice={invoice} role={role} onSettled={refetchInvoices} />
+        )}
+
         {/* Below the amount block (#39 spec §4.10, planning decision o). */}
-        <InvoicePaymentsPanel
-          invoiceId={invoice.id}
-          role={adminData?.currentAdmin.role}
-          viewerId={adminData?.currentAdmin.id}
-          onChanged={refetchInvoices}
-        />
+        <InvoicePaymentsPanel invoiceId={invoice.id} role={role} viewerId={viewerId} onChanged={refetchInvoices} />
 
         <div>
           <h3 className="mb-2 text-sm font-semibold text-slate-900">Lines</h3>

@@ -253,6 +253,18 @@ describe('InvoicePaymentsPanel amounts and history', () => {
     expect(refundButtons()).toHaveLength(0);
   });
 
+  // #222 (Invoice Voiding spec §4.10, decision m): a void invoice owes nothing.
+  it('a VOID invoice shows the Void badge and no amount due, keeping its history', () => {
+    setInvoice('VOID', { due: 50000, paid: 0, total: 50000 }, [
+      payment({ id: 'p1', amountMinorUnits: 50000, refundableMinorUnits: 0 }),
+      payment({ id: 'r1', refundedPaymentId: 'p1', amountMinorUnits: 50000, refundableMinorUnits: null, type: 'REFUND' }),
+    ]);
+    render('FINANCE');
+    expect(container.textContent).toContain('Void');
+    expect(container.querySelector('[data-testid="payments-amount-due"]')?.textContent).toBe('—');
+    expect(rows()).toHaveLength(2);
+  });
+
   it('empty history shows "No payments yet."', () => {
     setInvoice('UNPAID', { due: 50000, paid: 0, total: 50000 }, []);
     render('FINANCE');
