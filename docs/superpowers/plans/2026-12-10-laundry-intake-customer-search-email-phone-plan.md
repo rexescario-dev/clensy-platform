@@ -562,3 +562,117 @@ Reviewer: a fresh, independent agent on the most capable model (Opus), which did
 #### Next Gate
 
 **M8 — Refactoring**
+
+### M6 fix wave: M7 round 1 observations
+
+On 2026-12-11 the owner asked for all seven round 1 observations to be fixed before merge. One fixer agent made the fixes against the base `ecec633`; the brief and report are in the plan's subagent workspace. The fix range is `ecec633..7b4c1ce`. Only tests changed, plus one comment, so production behavior did not change.
+
+| # | Fix | Commit | Evidence |
+| --- | --- | --- | --- |
+| 1 | A test asserts each option's accessible name, for example `Ana Reyes 555-0101 ana@example.com`, with no `·` and no `aria-label`. The name is computed by a small helper that follows the accname "name from content" rule for this markup, because no accname library is installed. | `81d0e00` | `$EV/m7r1-f1-characterization.txt`. Break: the separator loses `aria-hidden`. The new test failed and 12 passed. |
+| 2 | The cross-tenant isolation test is split into an email case and a phone case. | `0c5ee98` | `$EV/m7r1-f2-characterization.txt`. Break: `@Authorize` is removed from `CustomerType`. The email case and the phone case each failed, and so did the count test. |
+| 3 | The count test searches for text that matches two customers in the same tenant, and asserts `totalCount` is 2. | `0c5ee98` | — |
+| 4 | The exact-pin test deletes its 22 namesake rows in a `finally`. A read-only check found 0 rows left in `clensy_test`. | `0c5ee98` | — |
+| 5 | The comment in the search hook is reflowed. No code changed. | `48802c2` | — |
+| 6 | The performance spec uses `app?.close()`. It writes the report in a `finally` and marks it `incomplete` after a failure partway through. The p95 assertions still run only after a complete run. | `efacf0c` | `$EV/perf-182-m7r1.json`. Max p95: 15.77 ms for contains nodes, 20.07 ms for the count, 6.12 ms for the exact read. The test tenant was removed. |
+| 7 | The `as never` cast becomes `as Filter<Sample>`. A `lint --fix` formatting follow-up is in `7b4c1ce`. | `2b1075b`, `7b4c1ce` | — |
+
+Verification on `7b4c1ce`, in `$EV/m7r1-*.txt`:
+- web: 73 files, 2,840 tests passed;
+- api unit: 94 suites, 1,482 tests passed;
+- api e2e: 70 suites and 783 tests passed; 1 suite and 1 test skipped, which is the opt-in performance spec;
+- web, api and root lint passed;
+- root build passed.
+
+### M7 Code Review — round 2
+
+```text
+Decision: Approved for merge
+Subject: branch spec/182-customer-search-email-phone, bcf92ad..7b4c1ce (approved head A = 7b4c1ce; no PR yet). The fix range is ecec633..7b4c1ce.
+Accepted specification: docs/superpowers/specs/2026-09-06-laundry-orders-lifecycle-design.md §9 (Amendment #182), read with §8.4.4
+Accepted implementation plan: docs/superpowers/plans/2026-12-10-laundry-intake-customer-search-email-phone-plan.md (revision 2)
+
+Plan tasks reviewed:
+- Tasks 1–8 (f16c0b9 … bcc22c2): ✓ (unchanged since round 1; spot-checked)
+- Round 1 fix wave F1–F7 (81d0e00, 0c5ee98, 48802c2, 2b1075b, efacf0c, 7b4c1ce): ✓ (each observation resolved)
+
+Verification evidence:
+- The review diffs match git for both ranges. No production change: the only non-test file, use-laundry-customer-search.ts, changed comments only.
+- The m7r1-f1 and m7r1-f2 characterization runs are valid: each assigned test failed because of its break.
+- $EV/m7r1-web-test.txt, m7r1-api-test.txt, m7r1-api-e2e.txt, plus the lint and build logs.
+- $EV/perf-182-m7r1.json: 21 statements, complete; max p95 is 20.07 ms against a 100 ms bar.
+
+Review summary: The fix range changes only tests and one comment, and it weakens no assertion. The accessible-name helper is a faithful approximation of accname "name from content" for this markup. It would catch a missing `block` class, a missing `aria-hidden`, a missing email and an added `aria-label`.
+Blocking findings: None (no merge blockers)
+
+Non-blocking observations:
+1. Low: laundry-customer-picker.interaction.test.tsx:104–109. The name helper does not model display:none or `hidden`. No node in the current markup is hidden that way.
+2. Low: customer-search.performance.e2e-spec.ts:299–300. If the row-count query in the `finally` throws, it masks the original error. This affects diagnostics only.
+3. Low: laundry-intake-customer-search.e2e-spec.ts:324. The phone case's count under a break includes the email case's row. This is cosmetic coupling between the two cases.
+4. Info: the characterization logs do not record the revert check. The clean tree at 7b4c1ce stands in for it.
+5. Info: the fix report said 22 earlier "Jo Lim" rows remained in clensy_test. A controller read-only check found 0 (by name and by email), so nothing is left.
+6. Info: record the fix wave and this decision. That is done in this section.
+
+Gate: Merge per human/project norms, after the CLAUDE.md merge preflight. M8/M9 may follow when appropriate.
+```
+
+Reviewer: a fresh, independent agent on Opus. It did not write the specification, the plan, the code or the fixes, and it did not do the round 1 review. The review was read-only, under CLAUDE.md "M7 code review: who reviews". This record is a docs-only commit after the approved head `7b4c1ce`, so the head M7 approved for merge (`A` in the merge preflight) is `7b4c1ce`.
+
+### M8 Refactoring
+
+```text
+Decision: N/A
+Subject: branch spec/182-customer-search-email-phone at 7b4c1ce
+Scope:
+- apps/web/components/laundry/create-laundry-order-dialog.tsx (customer selection state)
+- apps/web/lib/use-laundry-customer-search.ts, packages/web/src/laundry/laundry-customer-picker.tsx, packages/web/src/laundry/laundry-search-combobox.tsx
+- apps/api/test/customer-search.performance.e2e-spec.ts, apps/api/test/laundry-intake-customer-search.e2e-spec.ts
+Accepted specification: docs/superpowers/specs/2026-09-06-laundry-orders-lifecycle-design.md §9
+Accepted implementation plan: docs/superpowers/plans/2026-12-10-laundry-intake-customer-search-email-phone-plan.md
+M7 / authorization: Approved for merge (round 2, head 7b4c1ce); the owner asked for M8 on 2026-12-11
+
+Maintainability goals considered:
+- Merge the dialog's three selection states (round 1 M7 note): `customerQuery` (the search text), `selectedCustomer` (the email line) and the form field (the id that validation and submit use). They do different jobs, and the same two handlers (`onQueryChange`, `onSelect`) set them together. Merging them means rewiring the react-hook-form field contract. That is riskier than the benefit: the duplication is two lines.
+- Share `escapeLike` between the API tests and the web helper. The API test tree cannot import the web package's helper, and a shared module would be a new boundary that this slice does not need.
+- The hook, the merge and the combobox are already small and covered by tests. No duplication or complexity was found that would justify a structural change.
+
+Changes: None
+Verification: Before — the M7 round 2 evidence on 7b4c1ce. After — N/A (no change).
+Externally observable behavior changes: None
+
+Gate: N/A — proceed to M9.
+```
+
+### Slice Completion Report (M8)
+
+| Field | Result |
+| --- | --- |
+| Slice | #182 Customer search by name, phone and email |
+| Tracking | https://github.com/rexescario-dev/clensy-platform/issues/182 |
+| M4 | Plan **Accepted** |
+| M5 | Review **Accepted** |
+| M6 | **Complete** (including the M7 round 1 fix wave) |
+| M7 | **Approved** (round 2, independent reviewer, head `7b4c1ce`) |
+| M8 | **N/A** |
+| M9 | Pending |
+| Branch | `spec/182-customer-search-email-phone` |
+| PR | None yet (push and PR not authorized) |
+| Status | **Ready for M9** |
+
+#### Shipped
+
+- As in the M6 report. The fix wave adds the accessible-name test and makes the isolation, count, cleanup and performance-report tests stricter or more robust.
+
+#### Validation
+
+| Check | Result |
+| --- | --- |
+| Tests | **Passed** |
+| Typecheck | **Passed** |
+| Lint | **Passed** |
+| Build | **Passed** |
+| Package validation | N/A |
+
+#### Next Gate
+
+**M9 — Documentation**
