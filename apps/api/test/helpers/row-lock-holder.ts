@@ -38,6 +38,39 @@ export async function holdInvoiceRowLock(
   };
 }
 
+// A test-held lock on a tenant's `invoice_number_counter` row (#222 M7
+// observation 6). Generation increments that row after both "no active
+// invoice" checks and the predecessor read, so a generation queued on it has
+// already passed every check, and only a unique index can still refuse it.
+export async function holdInvoiceNumberCounterLock(
+  dataSource: DataSource,
+  tenantId: string,
+): Promise<InvoiceRowLock> {
+  const queryRunner = dataSource.createQueryRunner();
+  await queryRunner.connect();
+  await queryRunner.startTransaction();
+  const rows: unknown[] = await queryRunner.query(
+    'SELECT 1 FROM "invoice_number_counter" WHERE "tenantId" = $1 FOR UPDATE',
+    [tenantId],
+  );
+  if (rows.length !== 1) {
+    await queryRunner.rollbackTransaction();
+    await queryRunner.release();
+    throw new Error(
+      `holdInvoiceNumberCounterLock: no counter row for tenant ${tenantId}`,
+    );
+  }
+  return {
+    release: async () => {
+      try {
+        await queryRunner.commitTransaction();
+      } finally {
+        await queryRunner.release();
+      }
+    },
+  };
+}
+
 // Backends of this database, other than the poller, waiting on a row lock.
 // Only `transactionid` (waiting for the holder's transaction) and `tuple`
 // (queued behind the head waiter) count; advisory-lock waits, such as the

@@ -25,6 +25,7 @@ import {
   BillingDbTestLock,
 } from './helpers/billing-db-test-lock';
 import {
+  holdInvoiceNumberCounterLock,
   holdInvoiceRowLock,
   waitForLockWaiters,
 } from './helpers/row-lock-holder';
@@ -351,5 +352,49 @@ describe('Invoice voiding concurrency (real Postgres)', () => {
     expect(
       rows.filter((r) => r.id !== p).map((r) => r.replacesInvoiceId),
     ).toEqual([p]);
+  }, 30_000);
+
+  // #222 M7 observation 6: case 4 cannot show which check refused the loser.
+  // Here both generations are held on the tenant's counter row, which
+  // generation reaches only after both "no active invoice" checks and the
+  // predecessor read. Both therefore pass every check, and the loser can only
+  // be refused by a unique index on insert (spec §4.6 guarantee 4).
+  it('6. two replacement generations past every check: the loser is refused by the unique index as a conflict', async () => {
+    const { invoiceId: voidId, orderId } = await freshInvoice();
+    await voidInvoice(voidId);
+    const counterBefore = await counterValue();
+
+    const lock = await holdInvoiceNumberCounterLock(dataSource, tenantId);
+    let x: Promise<unknown> | undefined;
+    let y: Promise<unknown> | undefined;
+    try {
+      x = generate(orderId);
+      y = generate(orderId);
+      await waitForLockWaiters(dataSource, 2);
+    } finally {
+      await lock.release();
+    }
+    const results = await Promise.allSettled([x, y]);
+
+    expect(results.map((r) => r.status).sort()).toEqual([
+      'fulfilled',
+      'rejected',
+    ]);
+    const rejected = results.find(
+      (r) => r.status === 'rejected',
+    ) as PromiseRejectedResult;
+    expect(rejected.reason).toBeInstanceOf(ConflictException);
+
+    const rows = await dataSource
+      .getRepository(InvoiceEntity)
+      .findBy({ laundryOrderId: orderId });
+    const active = rows.filter(
+      (r) => r.paymentStatus !== InvoicePaymentStatus.VOID,
+    );
+    expect(rows).toHaveLength(2);
+    expect(active).toHaveLength(1);
+    expect(active[0].replacesInvoiceId).toBe(voidId);
+    // The loser's counter increment rolled back with it.
+    expect(await counterValue()).toBe(counterBefore + 1);
   }, 30_000);
 });

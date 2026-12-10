@@ -71,18 +71,23 @@ import { uniqueEmail } from './helpers/unique-email';
 // longer, so the observed text ends inside the `WHERE` clause and never
 // contains `FOR UPDATE` (first run: all 4 record-queue waiters present and
 // correctly blocked, yet unmatched). The statement is therefore identified
-// by `INVOICE_LOCK_QUERY` (`FROM "invoice_entity"`, inside the first 1024
+// by a pattern on `FROM "invoice_entity"` (inside the first 1024
 // bytes) plus the lock `FOR UPDATE` takes: a granted `RowShareLock` on
 // `invoice_entity` held by that same backend. A plain `SELECT` takes
 // `AccessShareLock` and never waits on a lock, so this pins the same
 // statement without relying on truncated text.
 //
-// #222 (deviation recorded in the #222 M6 record): `AddInvoiceVoiding` added
-// four invoice columns, and TypeORM's column list grew past 1024 bytes, so
-// the truncated text no longer reaches `FROM "invoice_entity"` either. The
-// statement is now identified by its start, `SELECT "InvoiceEntity"."id"`
-// (TypeORM's alias for the invoice entity), which truncation never removes,
-// plus the same granted `RowShareLock`.
+// #222 (deviation D3 in the #222 M6 record; M7 observation 4):
+// `AddInvoiceVoiding` added four invoice columns, and TypeORM's column list
+// grew past 1024 bytes, so the truncated text no longer reaches
+// `FROM "invoice_entity"` either. The statement is no longer identified by
+// its text at all, so neither truncation nor TypeORM's aliasing or column
+// order can break the match. It is identified by the locks it holds in
+// `pg_locks`: the granted `RowShareLock` on `invoice_entity` that
+// `FOR UPDATE` takes, plus a `tuple` lock on an `invoice_entity` row.
+// PostgreSQL takes that tuple lock (granted for the head waiter, awaited for
+// the ones queued behind it) only for a backend waiting to lock a row of
+// that table, never for a plain read or an insert.
 //
 // - `refund-race`: exactly one waiter, and its `pg_blocking_pids` contains
 //   the paused pid.
@@ -106,7 +111,6 @@ interface PaymentSaveBarrier {
 const PAYMENT_SAVE_BARRIER_TIMEOUT_MS = 3000;
 const PAYMENT_SAVE_BARRIER_POLL_MS = 20;
 const RECORD_QUEUE_N = 5;
-const INVOICE_LOCK_QUERY = /^SELECT "InvoiceEntity"\."id"/;
 
 // Both `pg_stat_activity` reads the barrier issues.
 const WAIT_STATE_SQL = `SELECT a.pid, a.wait_event_type, a.wait_event,
@@ -116,7 +120,12 @@ const WAIT_STATE_SQL = `SELECT a.pid, a.wait_event_type, a.wait_event,
            WHERE l.pid = a.pid AND l.locktype = 'relation'
              AND l.relation = 'invoice_entity'::regclass
              AND l.mode = 'RowShareLock' AND l.granted
-        ) AS for_update_on_invoice
+        ) AS for_update_on_invoice,
+        EXISTS (
+          SELECT 1 FROM pg_locks t
+           WHERE t.pid = a.pid AND t.locktype = 'tuple'
+             AND t.relation = 'invoice_entity'::regclass
+        ) AS waits_on_invoice_row
    FROM pg_stat_activity a
   WHERE a.datname = current_database() AND a.pid <> pg_backend_pid()
     AND a.wait_event_type = 'Lock'`;
@@ -222,10 +231,11 @@ function installPaymentSaveBarrier(
         pid: number;
         query: string;
         wait_event: string | null;
+        waits_on_invoice_row: boolean;
       }[]
     >(WAIT_STATE_SQL);
     const waiters = rows.filter(
-      (r) => r.for_update_on_invoice && INVOICE_LOCK_QUERY.test(r.query),
+      (r) => r.for_update_on_invoice && r.waits_on_invoice_row,
     );
     lastWaitState = JSON.stringify(
       rows.map((r) => ({
@@ -234,6 +244,7 @@ function installPaymentSaveBarrier(
         pid: r.pid,
         query: r.query.slice(0, 60),
         wait_event: r.wait_event,
+        waits_on_invoice_row: r.waits_on_invoice_row,
       })),
     );
     if (condition === 'refund-race') {

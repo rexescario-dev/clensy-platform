@@ -56,6 +56,8 @@ const EXCLUDED_STATUSES: ReadonlySet<LaundryOrderStatus> = new Set([
 
 // Integer-only peso formatting for the B3 message (#222 planning decision
 // c; the payments `formatPesos` shape). B3 fires only when net paid > 0.
+// Duplicated on purpose, not imported: billing imports nothing from
+// `modules/payments` (Invoice Voiding spec §4.1; #222 M7 observation 5).
 function formatPesos(minorUnits: number): string {
   return `₱${Math.trunc(minorUnits / 100)}.${String(minorUnits % 100).padStart(2, '0')}`;
 }
