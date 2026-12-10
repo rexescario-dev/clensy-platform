@@ -652,6 +652,11 @@ export type UpdateServiceInput = {
   name?: string | null | undefined;
 };
 
+export type VoidInvoiceInput = {
+  invoiceId: string | number;
+  reason: string;
+};
+
 export type WeighLaundryOrderInput = {
   orderId: string | number;
   weightGrams: number;
@@ -688,7 +693,7 @@ export type AdminsQuery = { admins: Array<{ id: string, email: string, role: Rol
 
 export type InvoiceRowFragment = { id: string, invoiceNumber: string, totalMinorUnits: number, amountDueMinorUnits: number, paymentStatus: InvoicePaymentStatus, issueDate: unknown, customer: { id: string, fullName: string } };
 
-export type InvoiceDetailFragment = { laundryOrderId: string, customerId: string, subtotalMinorUnits: number, discountMinorUnits: number, amountPaidMinorUnits: number, paymentTerms: InvoicePaymentTerms, dueDate: unknown, createdAt: unknown, id: string, invoiceNumber: string, totalMinorUnits: number, amountDueMinorUnits: number, paymentStatus: InvoicePaymentStatus, issueDate: unknown, laundryOrder: { id: string }, lines: { nodes: Array<{ id: string, description: string, unit: PricingUnit, quantity: number, rateMinorUnits: number, amountMinorUnits: number }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } };
+export type InvoiceDetailFragment = { laundryOrderId: string, customerId: string, subtotalMinorUnits: number, discountMinorUnits: number, amountPaidMinorUnits: number, paymentTerms: InvoicePaymentTerms, dueDate: unknown, createdAt: unknown, voidedAt: unknown, voidedByStaffId: string | null, voidReason: string | null, replacesInvoiceId: string | null, id: string, invoiceNumber: string, totalMinorUnits: number, amountDueMinorUnits: number, paymentStatus: InvoicePaymentStatus, issueDate: unknown, laundryOrder: { id: string }, lines: { nodes: Array<{ id: string, description: string, unit: PricingUnit, quantity: number, rateMinorUnits: number, amountMinorUnits: number }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } };
 
 export type InvoicesQueryVariables = Exact<{
   paging?: OffsetPaging | null | undefined;
@@ -703,14 +708,14 @@ export type InvoiceQueryVariables = Exact<{
 }>;
 
 
-export type InvoiceQuery = { invoice: { laundryOrderId: string, customerId: string, subtotalMinorUnits: number, discountMinorUnits: number, amountPaidMinorUnits: number, paymentTerms: InvoicePaymentTerms, dueDate: unknown, createdAt: unknown, id: string, invoiceNumber: string, totalMinorUnits: number, amountDueMinorUnits: number, paymentStatus: InvoicePaymentStatus, issueDate: unknown, laundryOrder: { id: string }, lines: { nodes: Array<{ id: string, description: string, unit: PricingUnit, quantity: number, rateMinorUnits: number, amountMinorUnits: number }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } } | null };
+export type InvoiceQuery = { invoice: { laundryOrderId: string, customerId: string, subtotalMinorUnits: number, discountMinorUnits: number, amountPaidMinorUnits: number, paymentTerms: InvoicePaymentTerms, dueDate: unknown, createdAt: unknown, voidedAt: unknown, voidedByStaffId: string | null, voidReason: string | null, replacesInvoiceId: string | null, id: string, invoiceNumber: string, totalMinorUnits: number, amountDueMinorUnits: number, paymentStatus: InvoicePaymentStatus, issueDate: unknown, laundryOrder: { id: string }, lines: { nodes: Array<{ id: string, description: string, unit: PricingUnit, quantity: number, rateMinorUnits: number, amountMinorUnits: number }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } } | null };
 
 export type InvoiceForOrderQueryVariables = Exact<{
   laundryOrderId: string | number;
 }>;
 
 
-export type InvoiceForOrderQuery = { invoices: { nodes: Array<{ id: string, invoiceNumber: string, totalMinorUnits: number, amountPaidMinorUnits: number, amountDueMinorUnits: number, paymentStatus: InvoicePaymentStatus, paymentTerms: InvoicePaymentTerms }> } };
+export type InvoiceForOrderQuery = { invoices: { nodes: Array<{ id: string, invoiceNumber: string, totalMinorUnits: number, amountPaidMinorUnits: number, amountDueMinorUnits: number, paymentStatus: InvoicePaymentStatus, paymentTerms: InvoicePaymentTerms, issueDate: unknown, voidedAt: unknown, voidedByStaffId: string | null, voidReason: string | null, replacesInvoiceId: string | null }>, pageInfo: { hasNextPage: boolean | null } } };
 
 export type GenerateInvoiceFromOrderMutationVariables = Exact<{
   input: GenerateInvoiceFromOrderInput;
@@ -718,6 +723,13 @@ export type GenerateInvoiceFromOrderMutationVariables = Exact<{
 
 
 export type GenerateInvoiceFromOrderMutation = { generateInvoiceFromOrder: { id: string, invoiceNumber: string, totalMinorUnits: number, paymentStatus: InvoicePaymentStatus } };
+
+export type VoidInvoiceMutationVariables = Exact<{
+  input: VoidInvoiceInput;
+}>;
+
+
+export type VoidInvoiceMutation = { voidInvoice: { laundryOrderId: string, customerId: string, subtotalMinorUnits: number, discountMinorUnits: number, amountPaidMinorUnits: number, paymentTerms: InvoicePaymentTerms, dueDate: unknown, createdAt: unknown, voidedAt: unknown, voidedByStaffId: string | null, voidReason: string | null, replacesInvoiceId: string | null, id: string, invoiceNumber: string, totalMinorUnits: number, amountDueMinorUnits: number, paymentStatus: InvoicePaymentStatus, issueDate: unknown, laundryOrder: { id: string }, lines: { nodes: Array<{ id: string, description: string, unit: PricingUnit, quantity: number, rateMinorUnits: number, amountMinorUnits: number }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } } };
 
 export type PaymentRowFragment = { id: string, invoiceId: string, type: PaymentType, method: PaymentMethod, amountMinorUnits: number, reference: string | null, status: PaymentRecordStatus, paidAt: unknown, refundedPaymentId: string | null, recordedByStaffId: string | null, createdAt: unknown, refundableMinorUnits: number | null };
 
@@ -1177,6 +1189,10 @@ export const InvoiceDetailFragmentDoc = gql`
   paymentTerms
   dueDate
   createdAt
+  voidedAt
+  voidedByStaffId
+  voidReason
+  replacesInvoiceId
   laundryOrder {
     id
   }
@@ -1569,7 +1585,8 @@ export const InvoiceForOrderDocument = gql`
     query InvoiceForOrder($laundryOrderId: ID!) {
   invoices(
     filter: { laundryOrderId: { eq: $laundryOrderId } }
-    paging: { limit: 1 }
+    paging: { limit: 100 }
+    sorting: [{ field: issueDate, direction: DESC }, { field: createdAt, direction: DESC }]
   ) {
     nodes {
       id
@@ -1579,6 +1596,14 @@ export const InvoiceForOrderDocument = gql`
       amountDueMinorUnits
       paymentStatus
       paymentTerms
+      issueDate
+      voidedAt
+      voidedByStaffId
+      voidReason
+      replacesInvoiceId
+    }
+    pageInfo {
+      hasNextPage
     }
   }
 }
@@ -1655,6 +1680,39 @@ export function useGenerateInvoiceFromOrderMutation(baseOptions?: Apollo.Mutatio
 export type GenerateInvoiceFromOrderMutationHookResult = ReturnType<typeof useGenerateInvoiceFromOrderMutation>;
 export type GenerateInvoiceFromOrderMutationResult = Apollo.MutationResult<GenerateInvoiceFromOrderMutation>;
 export type GenerateInvoiceFromOrderMutationOptions = Apollo.BaseMutationOptions<GenerateInvoiceFromOrderMutation, GenerateInvoiceFromOrderMutationVariables>;
+export const VoidInvoiceDocument = gql`
+    mutation VoidInvoice($input: VoidInvoiceInput!) {
+  voidInvoice(input: $input) {
+    ...InvoiceDetail
+  }
+}
+    ${InvoiceDetailFragmentDoc}`;
+export type VoidInvoiceMutationFn = Apollo.MutationFunction<VoidInvoiceMutation, VoidInvoiceMutationVariables>;
+
+/**
+ * __useVoidInvoiceMutation__
+ *
+ * To run a mutation, you first call `useVoidInvoiceMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useVoidInvoiceMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [voidInvoiceMutation, { data, loading, error }] = useVoidInvoiceMutation({
+ *   variables: {
+ *      input: // value for 'input'
+ *   },
+ * });
+ */
+export function useVoidInvoiceMutation(baseOptions?: Apollo.MutationHookOptions<VoidInvoiceMutation, VoidInvoiceMutationVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useMutation<VoidInvoiceMutation, VoidInvoiceMutationVariables>(VoidInvoiceDocument, options);
+      }
+export type VoidInvoiceMutationHookResult = ReturnType<typeof useVoidInvoiceMutation>;
+export type VoidInvoiceMutationResult = Apollo.MutationResult<VoidInvoiceMutation>;
+export type VoidInvoiceMutationOptions = Apollo.BaseMutationOptions<VoidInvoiceMutation, VoidInvoiceMutationVariables>;
 export const InvoicePaymentsDocument = gql`
     query InvoicePayments($id: ID!, $offset: Int!) {
   invoice(id: $id) {

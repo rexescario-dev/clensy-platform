@@ -20,6 +20,7 @@ import { LaundryServicesEditor } from '../../../../components/laundry/laundry-se
 import { LaundryPriceCard } from '../../../../components/laundry/laundry-price-card';
 import { LaundryWeighingEditor } from '../../../../components/laundry/laundry-weighing-editor';
 import { formatMinorUnits } from '../../../../lib/format-price';
+import { selectOrderInvoices } from '../../../../lib/invoice-voiding';
 import { laundryInvoiceView, laundryPaymentFailureAlert, laundryPaymentView } from '../../../../lib/laundry-invoice-payment';
 import { isUuid } from '../../../../lib/laundry-order-list-query';
 import {
@@ -147,9 +148,14 @@ function LaundryOrderWorkspace({ id }: { id: string }) {
   // after it fails (M5 review 1), and a result without the connection
   // (M5 review 3), leave both unresolved.
   const invoices = resolvedInvoiceNodes(invoiceQuery);
+  // #222 (spec §4.10): the active invoice is chosen by status, never by
+  // position, and an order whose invoices are all void counts as one with
+  // no invoice. The unresolved states are unchanged.
+  const { active, voided } = selectOrderInvoices(invoices ?? []);
+  const activeInvoices = invoices === undefined ? undefined : active ? [active] : [];
   const verbs = laundryOrderActions(order.status, order.fulfillmentType, role);
   const current = currentLaundryOrderSection({
-    invoiceExists: invoices === undefined ? undefined : invoices.length > 0,
+    invoiceExists: activeInvoices === undefined ? undefined : activeInvoices.length > 0,
     status: order.status,
     verbs,
   });
@@ -236,13 +242,16 @@ function LaundryOrderWorkspace({ id }: { id: string }) {
           generateInvoice={generateInvoice}
           invoiceError={Boolean(invoiceQuery.error)}
           invoiceLoading={invoiceQuery.loading}
-          invoices={invoices}
+          invoices={activeInvoices}
+          allInvoices={invoices ?? []}
+          hasMoreInvoices={invoices !== undefined && Boolean(invoiceQuery.data?.invoices.pageInfo.hasNextPage)}
           lock={lock}
           order={order}
           role={role}
           transition={transition}
           verbs={verbs}
           viewerId={adminData?.currentAdmin.id}
+          voidedInvoices={voided}
           onPaymentsChanged={() => invoiceQuery.refetch()}
         />
       </OrderSection>
@@ -542,8 +551,10 @@ function PriceBody({
 // and kept separate. Marking the order paid changes its status only; the
 // invoice's payment status is #39's (lifecycle spec §8.4.4).
 function InvoicePaymentBody({
+  allInvoices,
   busy,
   generateInvoice,
+  hasMoreInvoices,
   invoiceError,
   invoiceLoading,
   invoices,
@@ -554,15 +565,20 @@ function InvoicePaymentBody({
   transition,
   verbs,
   viewerId,
+  voidedInvoices,
 }: {
+  // Every loaded invoice, for the "Replaces" link text (#222).
+  allInvoices: readonly Invoice[];
   // The page lock is held by any mutation (#165): every control here is
   // disabled.
   busy: boolean;
   generateInvoice: GenerateLaundryInvoiceState;
+  // Older void invoices fall past the loaded page (#222 decision i).
+  hasMoreInvoices: boolean;
   invoiceError: boolean;
   invoiceLoading: boolean;
-  // `resolvedInvoiceNodes`: a node list only from a finished, error-free
-  // result that carries the connection.
+  // `resolvedInvoiceNodes` narrowed to the active invoice (#222): a list
+  // only from a finished, error-free result that carries the connection.
   invoices: readonly Invoice[] | undefined;
   // The page lock and the viewer, for the invoice payments panel (#39): its
   // writes take the lock, and a write refetches `InvoiceForOrder`.
@@ -573,20 +589,27 @@ function InvoicePaymentBody({
   transition: LaundryOrderTransitionState;
   verbs: readonly LaundryOrderVerb[];
   viewerId: string | undefined;
+  // The order's void invoices, newest first (#222).
+  voidedInvoices: readonly Invoice[];
 }) {
+  const invoiceNumbersById = new Map(allInvoices.map((node) => [node.id, node.invoiceNumber]));
   return (
     <div className="flex flex-col gap-4 lg:grid lg:grid-cols-2 lg:gap-4">
       <LaundryInvoiceCard
         disabled={busy}
         failed={generateInvoice.failed}
         generating={generateInvoice.generating}
+        hasMoreInvoices={hasMoreInvoices}
         invoice={invoices?.[0]}
+        invoiceNumbersById={invoiceNumbersById}
         lock={lock}
         role={role}
         view={laundryInvoiceView({ error: invoiceError, invoices, loading: invoiceLoading, verbs })}
         viewerId={viewerId}
+        voidedInvoices={voidedInvoices}
         onGenerate={(paymentTerms) => void generateInvoice.generate(paymentTerms)}
         onPaymentsChanged={onPaymentsChanged}
+        onVoidSettled={onPaymentsChanged}
       />
       <LaundryOrderPaymentCard
         // `order.status` is read from the order query on every render. The

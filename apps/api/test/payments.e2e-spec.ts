@@ -849,19 +849,23 @@ describe('Payments (e2e)', () => {
     }, 30_000);
   });
 
-  // No #39 operation produces VOID (spec §3); the repository sets it, as a
-  // future invoice-lifecycle write would.
+  // No #39 operation produces VOID (spec §3); the repository sets it, as
+  // #222's `voidInvoice` does. `ck_invoice_void_fields` (#222) requires the
+  // three void fields with VOID, so they are set together.
   describe('VOID invoice (B3)', () => {
     const VOID_MESSAGE =
       'Payments cannot be recorded or refunded on a void invoice.';
 
     async function voidInvoice(invoiceId: string): Promise<void> {
-      await dataSource
-        .getRepository(InvoiceEntity)
-        .update(
-          { id: invoiceId, tenantId: tenantA },
-          { paymentStatus: InvoicePaymentStatus.VOID },
-        );
+      await dataSource.getRepository(InvoiceEntity).update(
+        { id: invoiceId, tenantId: tenantA },
+        {
+          voidedByStaffId: admins[Role.TENANT_OWNER].id,
+          paymentStatus: InvoicePaymentStatus.VOID,
+          voidedAt: new Date(),
+          voidReason: 'Payments B3 fixture',
+        },
+      );
     }
 
     it('record on a VOID invoice -> 400, no row, derived pair unchanged, no audit', async () => {

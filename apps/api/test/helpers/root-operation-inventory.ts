@@ -52,6 +52,7 @@ export const ROOT_OPERATION_CLASSIFICATION: Readonly<
   'Mutation.updateCustomer': 'TENANT',
   'Mutation.updateProperty': 'TENANT',
   'Mutation.updateService': 'TENANT',
+  'Mutation.voidInvoice': 'TENANT',
   'Mutation.weighLaundryOrder': 'TENANT',
   'Query.activePricing': 'TENANT',
   'Query.addOns': 'TENANT',

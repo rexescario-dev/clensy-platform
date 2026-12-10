@@ -9,7 +9,8 @@ const POSTGRES_UNIQUE_VIOLATION = '23505';
 // `QueryFailedError.driverError` for the real Postgres path.
 //
 // Callers match one named constraint, so only an expected race becomes a
-// business conflict (for example `uq_invoice_laundry_order`); any other
+// business conflict (for example `uq_invoice_active_laundry_order`, a
+// partial unique index: PostgreSQL reports the index name); any other
 // unique violation, such as `uq_invoice_number`, is an integrity failure and
 // is rethrown as-is.
 export function isPostgresUniqueViolation(

@@ -53,4 +53,12 @@ describe('laundry presentation contract with the generated client', () => {
     expectTypeOf<keyof LaundryMessages['status']>().toEqualTypeOf<ClientStatus>();
     expectTypeOf<keyof LaundryMessages['fulfillment']>().toEqualTypeOf<ClientFulfillmentType>();
   });
+
+  // #222 plan Task 8: the invoice voiding copy.
+  it('has the invoice voiding copy keys', () => {
+    expectTypeOf<keyof LaundryMessages['voiding']>().toEqualTypeOf<
+      'action' | 'cancel' | 'disabledHint' | 'error' | 'history' | 'moreHistory' | 'permanent' | 'reason' | 'reasonCount' | 'reasonRequired' | 'reasonTooLong' | 'relatedError' | 'replacedBy' | 'replaces' | 'replacesUnknown' | 'submit' | 'submitting' | 'success' | 'title' | 'voidedAt' | 'voidedBy' | 'voidReason'
+    >();
+    expectTypeOf<keyof LaundryMessages['voiding']['error']>().toEqualTypeOf<'locked' | 'voidInvoice'>();
+  });
 });

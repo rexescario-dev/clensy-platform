@@ -37,8 +37,9 @@ Specifications and implementation plans, produced by the project's [engineering 
 | [Jobs & checklists](specs/2026-08-27-jobs-checklists-design.md) | Accepted |
 | [Laundry architecture & catalog foundation](specs/2026-09-06-laundry-catalog-foundation-design.md) | Accepted |
 | [Laundry orders & lifecycle](specs/2026-09-06-laundry-orders-lifecycle-design.md) | Accepted, with Amendment #164 (order workspace) |
-| [Laundry invoices](specs/2026-09-06-laundry-invoices-design.md) | Accepted, with Amendment #39 (payment recording) |
+| [Laundry invoices](specs/2026-09-06-laundry-invoices-design.md) | Accepted, with Amendment #39 (payment recording) and Amendment #222 (voiding and replacement) |
 | [Laundry invoice payments & refunds](specs/2026-11-02-laundry-payments-design.md) | Accepted |
+| [Invoice voiding & replacement](specs/2026-12-09-invoice-voiding-design.md): `voidInvoice`, one active invoice per order, replacement invoices linked by `replacesInvoiceId` (#222) | Accepted |
 
 ### Web console
 

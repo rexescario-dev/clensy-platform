@@ -20,6 +20,8 @@ import { LaundryOrderStatusTransitionPolicy } from '../src/modules/laundry/domai
 import { LaundryOrderEntity } from '../src/modules/laundry/infrastructure/persistence/laundry-order.entity';
 import { LaundryOrderLineEntity } from '../src/modules/laundry/infrastructure/persistence/laundry-order-line.entity';
 import { InvoicesService } from '../src/modules/billing/application/services/invoices.service';
+import { InvoicePaymentWriter } from '../src/modules/billing/application/services/invoice-payment-writer';
+import { InvoiceVoidWriter } from '../src/modules/billing/application/services/invoice-void-writer';
 import { InvoicePaymentTerms } from '../src/modules/billing/domain/invoice-payment-terms';
 import { InvoiceEntity } from '../src/modules/billing/infrastructure/persistence/invoice.entity';
 import { InvoiceLineEntity } from '../src/modules/billing/infrastructure/persistence/invoice-line.entity';
@@ -114,6 +116,8 @@ function buildInvoicesService(
     services,
     addOns,
     auditLogger,
+    new InvoicePaymentWriter(),
+    new InvoiceVoidWriter(),
   );
 }
 

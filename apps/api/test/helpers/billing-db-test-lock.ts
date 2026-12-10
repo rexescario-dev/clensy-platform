@@ -5,7 +5,9 @@ import { DataSource } from 'typeorm';
 // `invoice_entity` rows plus the laundry/catalog/customer fixtures they
 // need. It also scopes the #39 payments specs (`payments.e2e-spec.ts`,
 // `payments.concurrency.e2e-spec.ts`): `payment_entity` joins this lock
-// (spec §4.9), and both acquire it.
+// (spec §4.9), and both acquire it. The #222 voiding specs
+// (`billing-voiding.e2e-spec.ts`, `billing-voiding.concurrency.e2e-spec.ts`)
+// write the same tables and acquire it too.
 //
 // New, distinct arbitrary lock key — must never collide with
 // ADMIN_DB_TEST_LOCK_KEY (875_301_442), CUSTOMER_DB_TEST_LOCK_KEY

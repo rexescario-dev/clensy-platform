@@ -3,8 +3,9 @@ import { useRef, useState } from 'react';
 
 // The places on the order page that send a mutation (#165 plan, "Entry
 // points traced"). Order payment and lifecycle verbs share `transition`;
-// `payment` is the invoice payments panel's record/refund (#39 decision i).
-export type LaundryMutationOwner = 'generateInvoice' | 'payment' | 'price' | 'transition' | 'weigh';
+// `payment` is the invoice payments panel's record/refund (#39 decision i);
+// `voidInvoice` is the invoice card's void action (#222 decision j).
+export type LaundryMutationOwner = 'generateInvoice' | 'payment' | 'price' | 'transition' | 'voidInvoice' | 'weigh';
 
 // A new object per successful acquire. `owner` is for debugging and tests;
 // release compares the object, never the owner.

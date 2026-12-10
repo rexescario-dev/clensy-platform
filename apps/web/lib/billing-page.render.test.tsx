@@ -18,21 +18,36 @@ interface Deferred {
 
 interface DetailInvoice {
   id: string;
+  replacesInvoiceId?: string | null;
+  voidedByStaffId?: string | null;
   amountDueMinorUnits: number;
   amountPaidMinorUnits: number;
+  invoiceNumber?: string;
   paymentStatus: string;
   totalMinorUnits: number;
+  voidReason?: string | null;
+  voidedAt?: string | null;
 }
 
 const billing = vi.hoisted(() => ({
   detail: null as DetailInvoice | null,
   invoiceRefetch: vi.fn(),
   invoicesRefetch: vi.fn(),
+  // #222 decision l: the drawer's `InvoiceForOrder` nodes and every call's options.
+  orderInvoiceOptions: [] as Array<{ fetchPolicy?: string; skip?: boolean; variables?: unknown }>,
+  orderInvoices: [] as unknown[],
+  orderInvoicesError: undefined as Error | undefined,
+  // #222 spec revision 4, §4.10 point 6: the drawer panel's history rows
+  // and its page 0 `refetch`, so a test can see the history reload.
+  paymentRows: [] as unknown[],
+  paymentsRefetch: vi.fn(),
   record: vi.fn(),
   records: [] as Deferred[],
   role: 'FINANCE',
   rows: [] as unknown[],
   search: '',
+  voidInvoice: vi.fn(),
+  voids: [] as Deferred[],
 }));
 
 vi.mock('next/navigation', () => ({
@@ -50,15 +65,27 @@ vi.mock('@clensy/client', () => ({
   InvoicePaymentsDocument: {},
   useAdminsQuery: () => ({ data: undefined }),
   useCurrentAdminQuery: () => ({ data: { currentAdmin: { id: 'staff-1', role: billing.role } } }),
+  useInvoiceForOrderQuery: (options: { fetchPolicy?: string; skip?: boolean; variables?: unknown }) => {
+    billing.orderInvoiceOptions.push(options);
+    return {
+      data:
+        options.skip || billing.orderInvoicesError
+          ? undefined
+          : { invoices: { nodes: billing.orderInvoices, pageInfo: { hasNextPage: false } } },
+      error: options.skip ? undefined : billing.orderInvoicesError,
+      loading: false,
+      refetch: () => Promise.resolve(),
+    };
+  },
   useInvoicePaymentsQuery: () => {
     const invoice = billing.detail;
     return {
       data: invoice
-        ? { invoice: { ...invoice, payments: { nodes: [], pageInfo: { hasNextPage: false } } } }
+        ? { invoice: { ...invoice, payments: { nodes: billing.paymentRows, pageInfo: { hasNextPage: false } } } }
         : undefined,
       error: undefined,
       loading: false,
-      refetch: () => Promise.resolve(),
+      refetch: billing.paymentsRefetch,
     };
   },
   useInvoiceQuery: () => {
@@ -67,12 +94,16 @@ vi.mock('@clensy/client', () => ({
       data: invoice
         ? {
             invoice: {
+              replacesInvoiceId: null,
+              voidedByStaffId: null,
+              invoiceNumber: 'INV-2026-000001',
+              voidedAt: null,
+              voidReason: null,
               ...invoice,
               laundryOrderId: '3f2a9c1e-0b7d-4e55-9a10-6c2b8d4e7f01',
               customer: { id: 'c1', fullName: 'Ana Reyes' },
               discountMinorUnits: 0,
               dueDate: null,
-              invoiceNumber: 'INV-2026-000001',
               issueDate: '2026-11-01T00:00:00.000Z',
               lines: { nodes: [] },
               paymentTerms: 'PAY_NOW',
@@ -93,6 +124,7 @@ vi.mock('@clensy/client', () => ({
   }),
   useRecordInvoicePaymentMutation: () => [billing.record, { loading: false }],
   useRefundInvoicePaymentMutation: () => [vi.fn(), { loading: false }],
+  useVoidInvoiceMutation: () => [billing.voidInvoice, { loading: false }],
 }));
 
 const { default: BillingPage } = await import('../app/app/billing/page');
@@ -142,8 +174,22 @@ beforeEach(() => {
         billing.records.push({ options, reject, resolve });
       }),
   );
+  billing.orderInvoiceOptions.length = 0;
+  billing.orderInvoices = [];
+  billing.orderInvoicesError = undefined;
+  billing.voids.length = 0;
+  billing.voidInvoice.mockReset();
+  billing.voidInvoice.mockImplementation(
+    (options: unknown) =>
+      new Promise((resolve, reject) => {
+        billing.voids.push({ options, reject, resolve });
+      }),
+  );
   billing.invoiceRefetch.mockReset();
   billing.invoiceRefetch.mockResolvedValue({});
+  billing.paymentRows = [];
+  billing.paymentsRefetch.mockReset();
+  billing.paymentsRefetch.mockResolvedValue(undefined);
   billing.invoicesRefetch.mockReset();
   billing.invoicesRefetch.mockResolvedValue({});
   container = document.createElement('div');
@@ -281,5 +327,212 @@ describe('/app/billing invoice drawer', () => {
     expect(document.body.textContent).toContain('Payment recorded.');
     expect(billing.invoiceRefetch).toHaveBeenCalledTimes(1);
     expect(billing.invoicesRefetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+// #222 plan Task 9 (Invoice Voiding spec §4.10, decision l).
+describe('/app/billing voiding (#222)', () => {
+  const ORDER = '3f2a9c1e-0b7d-4e55-9a10-6c2b8d4e7f01';
+
+  const VOIDED: DetailInvoice = {
+    id: 'v1',
+    voidedByStaffId: 'staff-1',
+    amountDueMinorUnits: 10000,
+    amountPaidMinorUnits: 0,
+    invoiceNumber: 'INV-0001',
+    paymentStatus: 'VOID',
+    totalMinorUnits: 10000,
+    voidedAt: '2026-12-02T01:00:00.000Z',
+    voidReason: 'Wrong terms',
+  };
+
+  const REPLACEMENT: DetailInvoice = {
+    id: 'i2',
+    replacesInvoiceId: 'v1',
+    amountDueMinorUnits: 10000,
+    amountPaidMinorUnits: 0,
+    invoiceNumber: 'INV-0002',
+    paymentStatus: 'UNPAID',
+    totalMinorUnits: 10000,
+  };
+
+  function link(text: string): HTMLAnchorElement | undefined {
+    return [...drawer().querySelectorAll('a')].find((anchor) => anchor.textContent === text);
+  }
+
+  function button(label: string): HTMLButtonElement | undefined {
+    return [...document.body.querySelectorAll('button')].find((candidate) => candidate.textContent === label);
+  }
+
+  it('shows no amount due for a VOID row', () => {
+    billing.rows = [row('v1', 'VOID', 10000, 10000), row('i2', 'UNPAID', 10000, 10000)];
+    mount();
+    expect(listCell('INV-v1', 'Amount due')).toBe('—');
+    expect(listCell('INV-v1', 'Payment')).toBe('Void');
+    expect(listCell('INV-i2', 'Amount due')).toBe('₱100.00');
+  });
+
+  it('the drawer for a void invoice shows the void details and Replaced by, and no void action', () => {
+    billing.orderInvoices = [REPLACEMENT, VOIDED];
+    openDrawer(VOIDED);
+    expect(billing.orderInvoiceOptions.at(-1)).toEqual({
+      fetchPolicy: 'network-only',
+      skip: false,
+      variables: { laundryOrderId: ORDER },
+    });
+    expect(drawer().textContent).toContain('Wrong terms');
+    expect(drawer().textContent).toContain('Voided by');
+    expect(link('Replaced by INV-0002')?.getAttribute('href')).toBe('/app/billing?detail=i2');
+    expect(definition(amountBlock(), 'Amount due')).toBe('—');
+    expect(button('Void invoice')).toBeUndefined();
+  });
+
+  it('the drawer for a replacement shows Replaces', () => {
+    billing.orderInvoices = [REPLACEMENT, VOIDED];
+    openDrawer(REPLACEMENT);
+    expect(link('Replaces INV-0001')?.getAttribute('href')).toBe('/app/billing?detail=v1');
+    expect(drawer().textContent).not.toContain('Replaced by');
+    expect(drawer().textContent).not.toContain('Voided by');
+  });
+
+  it('FINANCE voids an active invoice from the drawer, then the drawer and the list refetch', async () => {
+    billing.orderInvoices = [REPLACEMENT, VOIDED];
+    openDrawer(REPLACEMENT);
+    act(() => button('Void invoice')!.click());
+    const dialogs = document.body.querySelectorAll('[role="dialog"]');
+    const form = dialogs[dialogs.length - 1]!.querySelector('form')!;
+    act(() => {
+      const area = form.querySelector('textarea')!;
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(area, 'Wrong terms');
+      area.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    act(() => {
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(billing.voids[0]!.options).toEqual({ variables: { input: { invoiceId: 'i2', reason: 'Wrong terms' } } });
+    await act(async () => {
+      billing.voids[0]!.resolve({ data: { voidInvoice: { id: 'i2' } } });
+    });
+    expect(document.body.textContent).toContain('Invoice voided.');
+    expect(billing.invoiceRefetch).toHaveBeenCalledTimes(1);
+    expect(billing.invoicesRefetch).toHaveBeenCalledTimes(1);
+  });
+
+  // #222 M7 observation 3: a failed lookup says so instead of degrading silently.
+  it('says when the related invoices cannot be loaded, keeping the Replaces link', () => {
+    billing.orderInvoicesError = new Error('network down');
+    openDrawer(REPLACEMENT);
+    const alert = [...drawer().querySelectorAll('[role="alert"]')].find(
+      (node) => node.textContent === 'Unable to load related invoices.',
+    );
+    expect(alert, 'related-invoices alert').toBeDefined();
+    expect(link('Replaces an earlier invoice')?.getAttribute('href')).toBe('/app/billing?detail=v1');
+  });
+
+  it('shows no related-invoices alert when the lookup succeeds', () => {
+    billing.orderInvoices = [REPLACEMENT, VOIDED];
+    openDrawer(REPLACEMENT);
+    expect(drawer().textContent).not.toContain('Unable to load related invoices.');
+  });
+
+  // #222 spec revision 4, §4.10 point 6 (M7 round 3 observation 6; plan
+  // amendment 2, Task 16): every void attempt reloads the drawer's payment
+  // history from the first page, whatever its outcome.
+  function voidFromDrawer() {
+    act(() => button('Void invoice')!.click());
+    const dialogs = document.body.querySelectorAll('[role="dialog"]');
+    const form = dialogs[dialogs.length - 1]!.querySelector('form')!;
+    act(() => {
+      const area = form.querySelector('textarea')!;
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(area, 'Wrong terms');
+      area.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    act(() => {
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+  }
+
+  function historyRow(overrides: Record<string, unknown>) {
+    return {
+      id: 'p-elsewhere',
+      invoiceId: 'i2',
+      recordedByStaffId: 'staff-2',
+      refundedPaymentId: null,
+      amountMinorUnits: 10000,
+      createdAt: '2026-12-10T01:00:00.000Z',
+      method: 'CASH',
+      paidAt: '2026-12-10T01:00:00.000Z',
+      reference: null,
+      refundableMinorUnits: 10000,
+      status: 'COMPLETED',
+      type: 'PAYMENT',
+      ...overrides,
+    };
+  }
+
+  function drawerRefundButtons(): HTMLButtonElement[] {
+    return [...drawer().querySelectorAll('button')].filter((candidate) =>
+      (candidate.getAttribute('aria-label') ?? candidate.textContent ?? '').startsWith('Refund'),
+    );
+  }
+
+  it("after a refused void whose refetch shows a payment recorded elsewhere, the drawer's history shows that payment and its Refund action", async () => {
+    billing.orderInvoices = [REPLACEMENT, VOIDED];
+    openDrawer(REPLACEMENT);
+    billing.paymentsRefetch.mockImplementation(() => {
+      billing.paymentRows = [historyRow({})];
+      billing.detail = { ...REPLACEMENT, amountDueMinorUnits: 0, amountPaidMinorUnits: 10000, paymentStatus: 'PAID' };
+      return Promise.resolve(undefined);
+    });
+    expect(drawerRefundButtons()).toHaveLength(0);
+    voidFromDrawer();
+    await act(async () => {
+      billing.voids[0]!.resolve({
+        errors: [{ message: 'Invoice still holds ₱100.00 in payments. Refund every payment before voiding it' }],
+      });
+    });
+    expect(billing.paymentsRefetch).toHaveBeenCalledTimes(1);
+    expect(billing.paymentsRefetch).toHaveBeenCalledWith({ id: 'i2', offset: 0 });
+    expect(drawer().querySelectorAll('tbody tr')).toHaveLength(1);
+    expect(drawerRefundButtons()).toHaveLength(1);
+  });
+
+  it("after a successful void, the drawer's history reflects a refund recorded elsewhere", async () => {
+    // The drawer shows the invoice unpaid with no history; meanwhile a payment
+    // was recorded and refunded elsewhere, so the void succeeds.
+    billing.orderInvoices = [REPLACEMENT, VOIDED];
+    openDrawer(REPLACEMENT);
+    expect(drawer().querySelectorAll('tbody tr')).toHaveLength(0);
+    billing.paymentsRefetch.mockImplementation(() => {
+      billing.paymentRows = [
+        historyRow({ refundableMinorUnits: 0 }),
+        historyRow({
+          id: 'r-elsewhere',
+          refundedPaymentId: 'p-elsewhere',
+          paidAt: '2026-12-10T02:00:00.000Z',
+          refundableMinorUnits: null,
+          type: 'REFUND',
+        }),
+      ];
+      billing.detail = { ...REPLACEMENT, paymentStatus: 'VOID' };
+      return Promise.resolve(undefined);
+    });
+    voidFromDrawer();
+    await act(async () => {
+      billing.voids[0]!.resolve({ data: { voidInvoice: { id: 'i2' } } });
+    });
+    expect(billing.paymentsRefetch).toHaveBeenCalledTimes(1);
+    expect(billing.paymentsRefetch).toHaveBeenCalledWith({ id: 'i2', offset: 0 });
+    expect(drawer().querySelectorAll('tbody tr')).toHaveLength(2);
+    expect(drawer().textContent).toContain('Refund of');
+    // The drawer's invoice and the list still refetch (decision h).
+    expect(billing.invoiceRefetch).toHaveBeenCalledTimes(1);
+    expect(billing.invoicesRefetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('ANALYST sees no void action in the drawer', () => {
+    billing.role = 'ANALYST';
+    openDrawer(REPLACEMENT);
+    expect(button('Void invoice')).toBeUndefined();
   });
 });

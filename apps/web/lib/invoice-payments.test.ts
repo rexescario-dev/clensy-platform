@@ -97,13 +97,20 @@ describe('recordedByLabel', () => {
   });
 });
 
+// The first two cases are characterization tests (#222 plan): they pin the
+// existing behavior for a non-void invoice.
 describe('amountDueView', () => {
   it('a negative due is overpaid by its absolute value', () => {
-    expect(amountDueView(-200)).toEqual({ kind: 'overpaid', minorUnits: 200 });
+    expect(amountDueView(-200, 'OVERPAID')).toEqual({ kind: 'overpaid', minorUnits: 200 });
   });
 
   it.each([0, 700])('%s is due', (minorUnits) => {
-    expect(amountDueView(minorUnits)).toEqual({ kind: 'due', minorUnits });
+    expect(amountDueView(minorUnits, 'PARTIALLY_PAID')).toEqual({ kind: 'due', minorUnits });
+  });
+
+  // #222 (Invoice Voiding spec §4.9): a void invoice owes nothing.
+  it('a VOID invoice shows no amount due', () => {
+    expect(amountDueView(1000, 'VOID')).toEqual({ kind: 'none' });
   });
 });
 

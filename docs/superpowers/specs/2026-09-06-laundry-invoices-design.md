@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| **Status** | Accepted — 2026-09-06. [Amendment #39](#9-amendment-39--payment-recording) Accepted — 2026-11-02; where §9 replaces a sentence in §§1–8, §9 governs. |
+| **Status** | Accepted — 2026-09-06. [Amendment #39](#9-amendment-39--payment-recording) Accepted — 2026-11-02; where §9 replaces a sentence in §§1–8, §9 governs. [Amendment #222](#10-amendment-222--invoice-voiding-and-replacement) Accepted — 2026-12-09; where §10 replaces a sentence in §§1–9, §10 governs. |
 | **Kind** | Architecture RFC (product behavior/contracts for this slice, not a process specification) |
 | **Date** | 2026-09-06 |
 | **Revision note** | M3 round 1 (reviewer: project owner) returned the Draft with ten corrections plus commentary — not a redesign: whole-invoice-immutability wording split into an immutable commercial snapshot vs. the #39-mutable `amountPaidMinorUnits` / `paymentStatus` (§1, §3, §4.4, §4.8); thesis reworded to "`PRICED` or any later status" (§1); `customerId` reframed as a stable association, not a customer-identity snapshot (§3, §5); an explicit non-empty-`order.lines` eligibility guard so zero-line invoices are structurally impossible (§4.3); unresolvable catalog id → `BadRequestException` before the write transaction (§4.4); `uq_invoice_laundry_order` → `ConflictException` vs. `uq_invoice_number` → propagated integrity error (§4.6, §4.8); invoice reads guarded by `AuthGuard` + `VIEW_ROLES` at every entry point (§4.7); `0 <= amountPaid <= total` stated as an application/domain invariant, not a DB `CHECK` (§4.5); `VOID` annotated as an invoice-lifecycle state, not a payment outcome (§3); the future-correction-document concern demoted to a secondary benefit (§4.4, §5). M3 round 2 resolved the two decisions round 1 had deferred (see M3 decision). |
@@ -409,3 +409,40 @@ Generation (§4.3–§4.6), the immutable commercial snapshot, numbering, eligib
 
 - M3 accepts it together with the #39 specification. Neither moves to Accepted without the other.
 
+---
+
+## 10. Amendment #222 — invoice voiding and replacement
+
+| Field | Value |
+| --- | --- |
+| **Status** | **Accepted** — 2026-12-09 (M3 round 2), together with the [#222 specification](2026-12-09-invoice-voiding-design.md), by the fresh independent reviewer's decision recorded in that specification's M3 decision row. Round 1 (2026-12-09) returned it for revision; F1 asked for this section's precedence clause and item 7, which revision 2 added. |
+| **Date** | 2026-12-09 |
+| **Tracking** | [#222](https://github.com/rexescario-dev/clensy-platform/issues/222) |
+| **Kind** | Slice-local amendment of this architecture RFC. Not a second specification. |
+| **Depends on** | This specification (Accepted 2026-09-06, with Amendment #39). [Invoice Voiding and Replacement](2026-12-09-invoice-voiding-design.md) (Draft, #222), which owns the void command, its rules and the web. This section records only the delta to the invoice contract. |
+
+### 10.1 What this amendment changes
+
+1. **Cardinality (§4.2 table, §4.3, §4.6, §4.8, §4.9, §6, §7).** "A `LaundryOrder` has at most one `Invoice`" becomes "at most one **active** (non-`VOID`) `Invoice`". `uq_invoice_laundry_order` (`UNIQUE (laundryOrderId)`) is replaced by the partial unique index `uq_invoice_active_laundry_order` on `("tenantId", "laundryOrderId") WHERE "paymentStatus" <> 'VOID'`. It is still the correctness mechanism; the application pre-check is still only a clean error.
+2. **Eligibility check 3 (§3, §4.3)** "No `Invoice` already references `order.id`" becomes "no non-`VOID` `Invoice` references `order.id`". Checks 1, 2 and 4 are unchanged, so an order in an excluded status is never re-invoiced.
+3. **`VOID` is now produced** (§2, §3, §8, Amendment #39 §9.1 item 1), only by the #222 `voidInvoice` command, only when net paid is zero, and it is terminal. No operation leaves `VOID`.
+4. **New fields (§4.2).** `voidedAt`, `voidedByStaffId` and `voidReason` are written once by `voidInvoice`. `replacesInvoiceId` is written once at generation, set by the server, and joins the immutable commercial snapshot (§4.4). Their constraints are in #222 §4.8.
+5. **Writers of `invoice_entity` (§4.4, Amendment #39 §9.1 item 4).** Besides generation and the #39 payment port, a billing-owned void port writes `paymentStatus = VOID` and the three void fields, under the #39 invoice lock.
+6. **Web (§4.10).** The laundry order section shows the active invoice, void invoices and replacement links, and offers the void action (#222 §4.10).
+7. **Remainder sentences this amendment supersedes.** Where any of the following still say one invoice per order, no regeneration, or no voiding, items 1–6 govern:
+   - §1 thesis: "generated **once**", and the `UNIQUE` constraint as the one-invoice mechanism. An invoice is still generated once; an order may now have a replacement after a void.
+   - §2 out of scope: "regeneration, voiding, reissue" (and the §2 Tests bullet's "regeneration `Conflict`"). Voiding and replacement after a void are now in scope (#222). Regeneration while an active invoice exists is still a `Conflict`. Correction, editing, deletion and credit notes stay out of scope.
+   - §3 "Generation": "There is no 'regeneration'". A replacement is a new generation for an order whose invoices are all void, never a regeneration of an existing invoice.
+   - §3 `InvoicePaymentStatus`: "the operation that produces `VOID` is a later ticket". It is #222.
+   - §4.6 concurrency bullet and code sketch: `UNIQUE(laundryOrderId)` / `uq_invoice_laundry_order` become `uq_invoice_active_laundry_order`, plus `uq_invoice_replaces_invoice` (#222 §4.6 guarantee 4). The "burned sequence value" describes the global sequence that #87 superseded; the per-tenant counter rolls back with the losing transaction.
+   - §5 rationale "One invoice per order, enforced by a `UNIQUE` constraint": it now reads one **active** invoice per order, enforced by the partial unique index; the reasoning (the constraint, not the pre-check, closes the race) is unchanged.
+   - §6 acceptance bullets on the invoice-per-order rule and on `uq_invoice_laundry_order`'s failure semantics: they apply to `uq_invoice_active_laundry_order` and `uq_invoice_replaces_invoice`.
+   - §8 non-goals: "regeneration, voiding, reissue" and "the operation that produces `InvoicePaymentStatus.VOID`" are no longer non-goals, as stated for §2 above.
+
+### 10.2 What it does not change
+
+The commercial snapshot of an existing invoice, numbering (numbers are never reused; a replacement draws a new one), the line copy, the generation invariants (`amountPaid = 0`, `UNPAID`), the roles and input of `generateInvoiceFromOrder`, and the read surface's roles. Amendment #39 is unchanged. Acceptance criteria in §6 are unaffected except where they state one invoice per order, which item 1 above replaces. Existing invoices need no backfill.
+
+### 10.3 Acceptance for this amendment
+
+- M3 accepts it together with the #222 specification. Neither moves to Accepted without the other.

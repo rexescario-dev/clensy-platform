@@ -24,12 +24,26 @@ import { InvoiceLineEntity } from './invoice-line.entity';
 // `amountPaidMinorUnits` / `paymentStatus` are the designated #39 mutation
 // surface (#38 writes `0` / `UNPAID` once).
 //
-// `@Unique('uq_invoice_tenant_number' / 'uq_invoice_laundry_order', …)` emit real
-// PostgreSQL UNIQUE constraints (visible in `pg_constraint`, driver-reported
-// name = the given name) — NOT `@Index(..., { unique: true })`.
-// `uq_invoice_laundry_order` is the correctness mechanism for one-invoice-
-// per-order (spec §4.3, §4.6); the application pre-check is only a clean
-// error for the common case.
+// `@Unique('uq_invoice_tenant_number', …)` emits a real PostgreSQL UNIQUE
+// constraint (visible in `pg_constraint`, driver-reported name = the given
+// name) — NOT `@Index(..., { unique: true })`.
+//
+// Voiding (#222; Invoice Voiding spec §4.8): one ACTIVE invoice per order.
+// The hand-written partial unique index `uq_invoice_active_laundry_order`
+// (`("tenantId", "laundryOrderId") WHERE "paymentStatus" <> 'VOID'`), added
+// by `AddInvoiceVoiding`, replaced `uq_invoice_laundry_order` and is the
+// correctness mechanism for it; the application pre-check is only a clean
+// error for the common case. `AddInvoiceVoiding` also hand-writes
+// `ck_invoice_void_fields`, `fk_invoice_voided_by_staff_tenant`
+// (`("voidedByStaffId", "tenantId")` → `admin_user_entity (id, "tenantId")`),
+// `uq_invoice_id_order_tenant` (`UNIQUE (id, "laundryOrderId", "tenantId")`),
+// `fk_invoice_replaces_invoice` (`("replacesInvoiceId", "laundryOrderId",
+// "tenantId")` → that target), `uq_invoice_replaces_invoice` (partial, on
+// `"replacesInvoiceId"`) and `ck_invoice_replaces_not_self`.
+// `voidedByStaffId` / `replacesInvoiceId` are plain columns with NO relation
+// decorator: one would emit an id-only FK. `migration:generate` may propose
+// dropping the hand-written objects or re-adding `uq_invoice_laundry_order` —
+// do not apply that.
 //
 // The `laundryOrder` / `customer` `@ManyToOne` relations are persistence
 // metadata only — `BillingModule` MUST NOT register `LaundryOrderEntity` /
@@ -60,7 +74,6 @@ import { InvoiceLineEntity } from './invoice-line.entity';
 // `totalMinorUnits - amountPaidMinorUnits`, resolved on read.
 @Entity()
 @Unique('uq_invoice_tenant_number', ['tenantId', 'invoiceNumber'])
-@Unique('uq_invoice_laundry_order', ['laundryOrderId'])
 export class InvoiceEntity implements Invoice {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
@@ -137,6 +150,18 @@ export class InvoiceEntity implements Invoice {
 
   @Column({ type: 'timestamptz', nullable: true })
   dueDate!: Date | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  voidedAt!: Date | null;
+
+  @Column({ type: 'uuid', nullable: true })
+  voidedByStaffId!: string | null;
+
+  @Column({ type: 'varchar', length: 500, nullable: true })
+  voidReason!: string | null;
+
+  @Column({ type: 'uuid', nullable: true })
+  replacesInvoiceId!: string | null;
 
   @OneToMany(() => InvoiceLineEntity, (line) => line.invoice)
   lines!: InvoiceLineEntity[];

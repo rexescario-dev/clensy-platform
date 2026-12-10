@@ -253,6 +253,18 @@ describe('InvoicePaymentsPanel amounts and history', () => {
     expect(refundButtons()).toHaveLength(0);
   });
 
+  // #222 (Invoice Voiding spec §4.10, decision m): a void invoice owes nothing.
+  it('a VOID invoice shows the Void badge and no amount due, keeping its history', () => {
+    setInvoice('VOID', { due: 50000, paid: 0, total: 50000 }, [
+      payment({ id: 'p1', amountMinorUnits: 50000, refundableMinorUnits: 0 }),
+      payment({ id: 'r1', refundedPaymentId: 'p1', amountMinorUnits: 50000, refundableMinorUnits: null, type: 'REFUND' }),
+    ]);
+    render('FINANCE');
+    expect(container.textContent).toContain('Void');
+    expect(container.querySelector('[data-testid="payments-amount-due"]')?.textContent).toBe('—');
+    expect(rows()).toHaveLength(2);
+  });
+
   it('empty history shows "No payments yet."', () => {
     setInvoice('UNPAID', { due: 50000, paid: 0, total: 50000 }, []);
     render('FINANCE');
@@ -569,5 +581,62 @@ describe('InvoicePaymentsPanel load more', () => {
     expect(panel.clientQuery).toHaveBeenCalledWith(expect.objectContaining({ variables: { id: INVOICE, offset: 1 } }));
     expect(container.textContent).toContain('Unable to load more payments.');
     expect(rows()).toHaveLength(1);
+  });
+});
+
+// #222 spec revision 4, §4.10 point 6 (M7 round 3 observation 6; plan
+// amendment 2, Task 16): a void attempt on the same surface reloads this
+// history. The host signals it by raising `historyVersion`.
+describe('InvoicePaymentsPanel historyVersion (#222 spec revision 4)', () => {
+  function renderVersion(historyVersion: number, invoiceId = INVOICE) {
+    act(() =>
+      root.render(
+        <ToastProvider>
+          <InvoicePaymentsPanel
+            historyVersion={historyVersion}
+            invoiceId={invoiceId}
+            role="FINANCE"
+            viewerId={VIEWER}
+            onChanged={onChanged}
+          />
+        </ToastProvider>,
+      ),
+    );
+  }
+
+  it('a new, higher historyVersion reloads the history from the first page and drops "Load more" pages; mounting, or an unchanged or lower value, does not', async () => {
+    setInvoice('PARTIALLY_PAID', { due: 25000, paid: 25000, total: 50000 }, [P1]);
+    (panel.invoice as { payments: { pageInfo: { hasNextPage: boolean } } }).payments.pageInfo.hasNextPage = true;
+    panel.clientQuery.mockResolvedValue({
+      data: { invoice: { id: INVOICE, payments: { nodes: [G1], pageInfo: { hasNextPage: false } } } },
+    });
+    renderVersion(1);
+    expect(panel.refetch).not.toHaveBeenCalled();
+    await act(async () => {
+      buttons('Load more')[0]!.click();
+    });
+    expect(rows()).toHaveLength(2);
+
+    await act(async () => renderVersion(2));
+    expect(panel.refetch).toHaveBeenCalledTimes(1);
+    expect(panel.refetch).toHaveBeenCalledWith({ id: INVOICE, offset: 0 });
+    expect(rows()).toHaveLength(1);
+
+    await act(async () => renderVersion(2));
+    await act(async () => renderVersion(1));
+    expect(panel.refetch).toHaveBeenCalledTimes(1);
+  });
+
+  // Found at M6 (plan amendment 2, deviation D7): the laundry card keeps its
+  // active panel mounted when a replacement becomes active.
+  it('when the invoice changes, the new invoice starts from its current version: only a later increase reloads it', async () => {
+    renderVersion(1);
+    await act(async () => renderVersion(2));
+    expect(panel.refetch).toHaveBeenCalledTimes(1);
+    await act(async () => renderVersion(0, 'i2'));
+    expect(panel.refetch).toHaveBeenCalledTimes(1);
+    await act(async () => renderVersion(1, 'i2'));
+    expect(panel.refetch).toHaveBeenCalledTimes(2);
+    expect(panel.refetch).toHaveBeenLastCalledWith({ id: 'i2', offset: 0 });
   });
 });

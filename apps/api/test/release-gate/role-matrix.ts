@@ -161,6 +161,10 @@ const PAYMENT_REFUND: RoleMatrixEntry = {
   allowed: [TENANT_OWNER, FINANCE],
   source: `Laundry Invoice Payments §4.7 "refundInvoicePayment" (#39); ${RFC}`,
 };
+const INVOICE_VOID: RoleMatrixEntry = {
+  allowed: [TENANT_OWNER, FINANCE],
+  source: `Invoice Voiding §4.7 "voidInvoice" (#222); ${RFC}`,
+};
 const REST_BOOKING_WRITE: RoleMatrixEntry = {
   allowed: [TENANT_OWNER, OPS_MANAGER, SCHEDULER, CUSTOMER_SUPPORT],
   source:
@@ -276,6 +280,7 @@ export const ROLE_MATRIX: Readonly<Record<string, RoleMatrixEntry>> = {
   'Mutation.updateCustomer': CUSTOMER_WRITE,
   'Mutation.updateProperty': PROPERTY_WRITE,
   'Mutation.updateService': SERVICE_WRITE,
+  'Mutation.voidInvoice': INVOICE_VOID,
   'Mutation.weighLaundryOrder': laundryVerb('weighLaundryOrder', [
     TENANT_OWNER,
     OPS_MANAGER,

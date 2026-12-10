@@ -71,9 +71,12 @@ describe('AdminsService.disable — last-active-Tenant-Owner race (real Postgres
     // same statement (the `cleaners-teams.service.e2e-spec.ts` precedent).
     // Explicit list, no CASCADE: a future table referencing admins makes
     // this fail loudly instead of being silently emptied. Every admin goes,
-    // so every payment would have a dangling recorder anyway.
+    // so every payment would have a dangling recorder, and every invoice
+    // would have a dangling voider, anyway. #222 decision k:
+    // `fk_invoice_voided_by_staff_tenant` makes `invoice_entity` reference
+    // admins, and `invoice_line_entity` references `invoice_entity`.
     await dataSourceA.query(
-      'TRUNCATE TABLE "payment_entity", "admin_user_entity"',
+      'TRUNCATE TABLE "payment_entity", "invoice_line_entity", "invoice_entity", "admin_user_entity"',
     );
 
     const noopAuditLogger = {

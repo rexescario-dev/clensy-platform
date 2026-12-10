@@ -68,6 +68,7 @@ These columns carry no relation decorator by design, so their FKs were hand-writ
 | `1787764597814-AddCleaningJob` | FKs for `CleaningJobEntity.bookingId`/`teamId`, `ChecklistEntity.jobId`, `ChecklistItemEntity.checklistId` (Jobs & Checklists spec §4.1) | Job and checklist FKs replaced by composite tenant FKs; `checklistId` current |
 | `1788630872126-ExtendPricingRuleEffectiveDating` | `fk_pricing_rule_addon` for `PricingRuleEntity.addOnId` (Catalog spec §4.1, Laundry catalog foundation spec §4.2) | Replaced by `fk_pricing_rule_add_on_tenant` |
 | `1788630872126-ExtendPricingRuleEffectiveDating` | `ck_pricing_rule_target` (`num_nonnulls("serviceId", "addOnId") = 1`) and partial unique indexes `uq_pricing_rule_open_service` / `uq_pricing_rule_open_addon` (`WHERE "effectiveTo" IS NULL`) | **Current** |
+| `1791129600000-AddInvoiceVoiding` | Partial unique index `uq_invoice_active_laundry_order` (`("tenantId", "laundryOrderId") WHERE "paymentStatus" <> 'VOID'`: one active invoice per order, replacing `uq_invoice_laundry_order`); `ck_invoice_void_fields`; `fk_invoice_voided_by_staff_tenant` (`("voidedByStaffId", "tenantId") → admin_user_entity(id, "tenantId")`); `uq_invoice_id_order_tenant` (`UNIQUE (id, "laundryOrderId", "tenantId")`), the target of `fk_invoice_replaces_invoice` (`("replacesInvoiceId", "laundryOrderId", "tenantId")`, same order and tenant only); partial unique index `uq_invoice_replaces_invoice` (one replacement per void invoice); `ck_invoice_replaces_not_self`. All FKs `ON DELETE RESTRICT`. The four columns are entity metadata; `voidedByStaffId` / `replacesInvoiceId` deliberately have no relation decorator. `invoice_entity` now references `admin_user_entity` and itself: a suite that truncates admins also lists `"invoice_line_entity", "invoice_entity"`, and a delete of a tenant's invoices clears `replacesInvoiceId` first (#222 planning decision k). `down()` refuses while any invoice is `VOID`, has a non-null void or link column, or shares its order with another invoice (Invoice Voiding spec §4.8) | **Current** |
 
 ### `1788670020409-CreateLaundryOrders`
 
@@ -82,7 +83,7 @@ Laundry orders lifecycle spec §4.10.
 Laundry invoices spec §4.9.
 
 - Hand-written: `CREATE SEQUENCE billing_invoice_number_seq` (and `DROP SEQUENCE` in `down()`). Replaced by per-tenant numbering in `AddLaundryBillingTenant`.
-- Everything else is generator output: `invoice_entity`/`invoice_line_entity`, three module-local enums, `uq_invoice_number`, `uq_invoice_laundry_order`, the FKs.
+- Everything else is generator output: `invoice_entity`/`invoice_line_entity`, three module-local enums, `uq_invoice_number`, `uq_invoice_laundry_order` (replaced by `uq_invoice_active_laundry_order` in `AddInvoiceVoiding`), the FKs.
 - `invoice_entity.laundryOrderId`/`customerId` carry `@ManyToOne` metadata. `invoice_line_entity` has **no** FK to any catalog or order-line table by design: it is a self-contained historical snapshot (spec §4.2, §4.4).
 
 ### `1790180877633-AddTenantAndAdminScope`
