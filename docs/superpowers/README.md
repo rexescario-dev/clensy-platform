@@ -65,7 +65,8 @@ Specifications and implementation plans, produced by the project's [engineering 
 | [Booking drawer and dialog labels](specs/2026-12-08-booking-drawer-dialog-labels-design.md): the `/app/bookings` header, detail drawer, delete confirmation and create dialog show their text through the `bookings` messages (#252) | Accepted |
 | [Bookings page loading text](specs/2026-12-09-bookings-loading-text-design.md): the `/app/bookings` Suspense fallback and the drawer's loading state show `bookings.page.loading` (#257) | Accepted |
 | [Refund button accessible names](specs/2026-12-08-refund-button-accessible-names-design.md): payment-history Refund buttons named after their payment | Accepted |
+| [Payment dialog stale submit error](specs/2026-12-10-payment-dialog-stale-error-design.md): the Record payment and Refund dialogs hide a failed write's error alert on any field edit or new submit (#231) | Accepted |
 
 ## Plans
 
-One plan per delivery slice, 89 so far, in [`plans/`](plans/). The file name gives the date and topic; the plan's header names its GitHub issue and spec. Slices that changed the API's behavior also have a short note in [shipped slices](../history/shipped-slices.md).
+One plan per delivery slice, 91 so far, in [`plans/`](plans/). The file name gives the date and topic; the plan's header names its GitHub issue and spec. Slices that changed the API's behavior also have a short note in [shipped slices](../history/shipped-slices.md).
