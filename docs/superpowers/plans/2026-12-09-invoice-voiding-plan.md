@@ -814,6 +814,23 @@ No product semantics were added.
 
 `git diff --name-only 470380ac..HEAD` lists no file under `docs/workflows/`, `.claude/` or `workflow.yaml`.
 
+### Browser check (Task 10 Step 3): all six PASS
+
+Run on 2026-12-10, under the owner's authorization, against the dev Docker stack rebuilt from this branch:
+- the api, web and migrate images were built from the worktree;
+- `AddInvoiceVoiding` was applied to `clensy`;
+- postgres and its volume were untouched, and the data was preserved.
+
+Two staff accounts were created through `createAdmin` as the dev owner: `check222-finance@clensy.local` (FINANCE) and `check222-analyst@clensy.local` (ANALYST). Two new orders served as fixtures. The results:
+1. FINANCE: Void is disabled with the hint once ₱10.00 is held.
+2. Refund, then void with a reason: the void list shows the reason and "Voided by You", and Generate returns.
+3. The replacement shows "Replaces INV-…".
+4. Billing: the void invoice shows "—" due, the void details and "Replaced by"; the replacement shows "Replaces".
+5. A cancelled order's invoice is voided, and no Generate is offered.
+6. ANALYST: no void action, and a direct `voidInvoice` call is `FORBIDDEN`.
+
+The database and the `invoice.voided` audit events match. The results, account ids, screenshots and checksums are in `evidence/222/browser/`. No correctness, authorization or data-integrity issue was found.
+
 ### Remaining before merge
 
-The browser check (Task 10 Step 3) is still outstanding. Then the push, the PR and the merge-preflight readiness run.
+The push, the PR and the merge-preflight readiness run.
