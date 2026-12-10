@@ -1313,3 +1313,41 @@ The owner asked on 2026-12-10 that these be resolved before the commit. All thre
 - the full web suite, lint and tsc are recorded below.
 
 The M7 round 4 record and its M8–M10 above go into the new staged tree, which a fresh M7 round 5 reviews.
+
+## M7 review record, round 5 (resolution of the round 4 findings)
+
+| Field | Value |
+| --- | --- |
+| Decision | **Approved**, 2026-12-10. |
+| Approved tree | **`T3 = 2117ac56ea496a72809353cd85f1cb95a381feec`**. The reviewer confirmed it with `git write-tree` before and after its break runs; the working tree equalled the index. |
+| Supersession | `T = 427d7db` (round 3) → `T2 = 4f97876` (round 4) → **`T3 = 2117ac5` (round 5)**. Each tree supersedes the one before. T and T2 are preserved only as evidence patches (`m7r3/`, `m7r4/`); `m6a3/T2-to-T3.patch` holds the round 5 delta. **Approved head A is the commit whose tree is `T3`.** This record and the M8–M10 below are not in T3. They go in a docs-only commit on top of A, so T3 is not superseded again. |
+| Reviewer | A fresh, independent agent on the most capable model. It implemented none of this slice and had not reviewed it before. Not a self-review. |
+| Scope | `git diff --name-only 4f97876 2117ac5` lists only `apps/web/lib/laundry-invoice-payment.interaction.test.tsx` and this plan. The rest of `470380ac..T3` is identical to T2. No production code changed. No assertion was weakened. No new behavior. |
+| Checks | Finding 2's strengthened 16.2 pins the history row. Break (u) was reproduced: it fails at "rows length 1". The control run was reproduced: the old text-only check passes under (u). Finding 1's "no code change, by decision" is sound: spec §4.10 point 6, §7, M3 round 4 finding 2 and decision h all apply. Finding 3's correction matches `invoice-payments-panel.tsx`. |
+| Commands | `apps/web`: vitest 73 files / 2824 tests passed; `eslint .` 0; `tsc --noEmit` 0. `m6a3/SHA256SUMS` verified. API e2e and build not re-run: the delta changes no API or production code. Their last results are in `m6a2/summary.txt` (70 suites / 772 tests; build 0). |
+
+**Findings (all non-blocking, all in the plan's records; corrected here because T3 is immutable):**
+1. The round 4 M9 bullet says the round 4 record goes "in the docs-only commit on top of A". It was in fact staged into T3, as "Resolution of the M7 round 4 findings" says. **Correction:** the round 4 record and its M8–M10 are part of T3. Only this round 5 record and the M8–M10 below are in the docs-only commit.
+2. The round 4 record says "Approved head A is the commit whose tree is `T2`", and its gates table shows "M7 round 4 Approved, `T2`". **Correction:** both are superseded by the chain above. A is the commit whose tree is T3.
+3. "Resolution of the M7 round 4 findings" says the web suite, lint and tsc results are "recorded below", but none follow. **Correction:** before staging T3, `evidence/222/m6a3/summary.txt` recorded exit 0 for web vitest, eslint, tsc and the repository-wide `pnpm lint` (2824 tests, in `web-test.log`). Round 5 reproduced vitest, eslint and tsc as listed above.
+
+### M8, M9 and M10 after M7 round 5
+
+- **M8 Refactor: N/A.** The round 5 delta is one test assertion and plan text. There is nothing to refactor.
+- **M9 Documentation: Complete.** This record corrects the three record inconsistencies. No user-facing or README text changed in round 5.
+- **M10 Workflow validation: N/A.** No workflow asset changed.
+
+**Gates for plan amendment 2 (final):**
+
+| Gate | Outcome |
+| --- | --- |
+| M3 round 4 | Accepted |
+| M5 rounds 1 and 2 | Returned, then Accepted |
+| M6 | Executed (plus the round 4 findings resolution) |
+| M7 round 4 | Approved `T2`, superseded |
+| **M7 round 5** | **Approved `T3`** |
+| M8 | N/A |
+| M9 | Complete |
+| M10 | N/A |
+
+**Next:** commit exactly T3 as approved head A and verify `HEAD^{tree}`. Then commit this record as the docs-only commit and push to PR #267. Both wait for separate owner authorization. After that come CI and the merge-preflight readiness run. Merge only on an explicit owner request.
