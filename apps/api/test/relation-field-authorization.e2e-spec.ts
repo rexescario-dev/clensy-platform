@@ -200,6 +200,37 @@ describe('Relation-field authorization (#106, RFC §4.2)', () => {
     });
   });
 
+  // #182 A1 (characterization): FINANCE already reads the customer's email
+  // and phone through the relation on each root operation.
+  it.each([
+    ['booking', 'bookingId'],
+    ['invoice', 'invoiceId'],
+    ['laundryOrder', 'laundryOrderId'],
+  ] as const)(
+    'FINANCE reads %s.customer email and phone through the root operation',
+    async (root, idKey) => {
+      const rows = await dataSource.query<
+        { email: string | null; id: string; phone: string | null }[]
+      >(`SELECT id, email, phone FROM customer_entity WHERE id = $1`, [
+        world.a.customerId,
+      ]);
+      expect(rows).toHaveLength(1);
+      const body = await gql(
+        world.a.cookies[Role.FINANCE],
+        `query ($id: ID!) { ${root}(id: $id) { id customer { id email phone } } }`,
+        { id: world.a[idKey] },
+      );
+      expect(body.errors).toBeUndefined();
+      expect(
+        (body.data?.[root] as { customer: unknown } | undefined)?.customer,
+      ).toEqual({
+        id: rows[0].id,
+        email: rows[0].email,
+        phone: rows[0].phone,
+      });
+    },
+  );
+
   // Required verification 3 (rule 1).
   it('CUSTOMER_SUPPORT reads booking.team through the booking root operation', async () => {
     const body = await gql(
