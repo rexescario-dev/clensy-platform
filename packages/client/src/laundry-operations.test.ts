@@ -100,12 +100,33 @@ describe('laundry operations', () => {
     expect(fieldNames(LaundryOrdersDocument)).not.toContain('updatedAt');
   });
 
-  // #166: the order page's Invoice card shows terms; one invoice per order
-  // (uq_invoice_laundry_order), so the query needs no sort.
-  // #39 adds amountPaidMinorUnits for the payments panel.
-  it('requests the invoice card fields for the order invoice', () => {
+  // #166: the order page's Invoice card shows terms. #39 adds
+  // amountPaidMinorUnits for the payments panel. #222: an order has one
+  // ACTIVE invoice (uq_invoice_active_laundry_order) and any number of void
+  // ones, so the query reads up to 100, newest first, with the void fields
+  // and the replacement link; the page selects the active one by status.
+  it('requests the invoice card fields for the order invoices', () => {
     expect(selectionsUnder(InvoiceForOrderDocument, 'nodes')).toEqual([
-      ['id', 'invoiceNumber', 'totalMinorUnits', 'amountPaidMinorUnits', 'amountDueMinorUnits', 'paymentStatus', 'paymentTerms'],
+      [
+        'id',
+        'invoiceNumber',
+        'totalMinorUnits',
+        'amountPaidMinorUnits',
+        'amountDueMinorUnits',
+        'paymentStatus',
+        'paymentTerms',
+        'issueDate',
+        'voidedAt',
+        'voidedByStaffId',
+        'voidReason',
+        'replacesInvoiceId',
+      ],
     ]);
+    expect(selectionsUnder(InvoiceForOrderDocument, 'pageInfo')).toEqual([['hasNextPage']]);
+    const printed = print(InvoiceForOrderDocument);
+    expect(printed).toContain('paging: { limit: 100 }');
+    expect(printed).toContain(
+      'sorting: [{ field: issueDate, direction: DESC }, { field: createdAt, direction: DESC }]',
+    );
   });
 });

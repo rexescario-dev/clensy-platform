@@ -21,6 +21,10 @@ fragment InvoiceDetail on Invoice {
   paymentTerms
   dueDate
   createdAt
+  voidedAt
+  voidedByStaffId
+  voidReason
+  replacesInvoiceId
   laundryOrder {
     id
   }
@@ -58,12 +62,20 @@ query Invoice($id: ID!) {
   }
 }
 
-# At most one invoice per laundry order (uq_invoice_laundry_order), so this
-# needs no sort — there is never more than one matching row.
+# An order has at most one ACTIVE invoice (uq_invoice_active_laundry_order)
+# and any number of VOID ones (#222). Read up to 100 (PLATFORM_PAGE_MAX),
+# newest first: a replacement is generated only after its predecessor is
+# void, so the active invoice is always the newest, and only old void
+# invoices can fall past the page (hasNextPage). The web selects the active
+# invoice by status, never by position.
 query InvoiceForOrder($laundryOrderId: ID!) {
   invoices(
     filter: { laundryOrderId: { eq: $laundryOrderId } }
-    paging: { limit: 1 }
+    paging: { limit: 100 }
+    sorting: [
+      { field: issueDate, direction: DESC }
+      { field: createdAt, direction: DESC }
+    ]
   ) {
     nodes {
       id
@@ -73,6 +85,14 @@ query InvoiceForOrder($laundryOrderId: ID!) {
       amountDueMinorUnits
       paymentStatus
       paymentTerms
+      issueDate
+      voidedAt
+      voidedByStaffId
+      voidReason
+      replacesInvoiceId
+    }
+    pageInfo {
+      hasNextPage
     }
   }
 }
@@ -83,6 +103,13 @@ mutation GenerateInvoiceFromOrder($input: GenerateInvoiceFromOrderInput!) {
     invoiceNumber
     totalMinorUnits
     paymentStatus
+  }
+}
+
+# #222: void an invoice that holds no money (TENANT_OWNER, FINANCE).
+mutation VoidInvoice($input: VoidInvoiceInput!) {
+  voidInvoice(input: $input) {
+    ...InvoiceDetail
   }
 }
 
