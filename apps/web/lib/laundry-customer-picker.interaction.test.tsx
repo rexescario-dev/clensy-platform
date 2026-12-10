@@ -93,6 +93,24 @@ function press(key: string): boolean {
   return notCancelled;
 }
 
+// The accessible name of an option, by the accname "name from content" rule
+// for this markup only: it has no aria-label or aria-labelledby (asserted by
+// the caller), so the name is the text of its descendants, skipping any
+// subtree marked aria-hidden="true", whitespace collapsed and trimmed. A
+// `block` element (Tailwind display:block, which jsdom does not compute) is
+// separated from its neighbours by a space, as accname does for block boxes.
+// This is the rule for this markup, not a general accname implementation, and
+// no accname library is installed.
+function accessibleName(element: Element): string {
+  const text = (node: Node): string => {
+    if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? '';
+    if (!(node instanceof Element) || node.getAttribute('aria-hidden') === 'true') return '';
+    const content = Array.from(node.childNodes).map(text).join('');
+    return node.classList.contains('block') ? ` ${content} ` : content;
+  };
+  return text(element).replace(/\s+/g, ' ').trim();
+}
+
 // Renders, or re-renders with new props (state is kept: same component).
 function render(status: LaundryCustomerSearchStatus = 'ready', options: LaundryCustomerOption[] = OPTIONS) {
   act(() => root.render(<Harness options={options} status={status} />));
@@ -127,6 +145,19 @@ describe('LaundryCustomerPicker interactions', () => {
     act(() => container.querySelector<HTMLButtonElement>('#elsewhere')!.focus());
     expect(document.activeElement!.id).toBe('elsewhere');
     expect(field().getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('names each option from its text: name, phone and email, with no separator', () => {
+    render();
+    type('a');
+    const names = ['c1', 'c2'].map((id) => {
+      const option = container.querySelector(`#customer-option-${id}`)!;
+      expect(option.hasAttribute('aria-label')).toBe(false);
+      expect(option.hasAttribute('aria-labelledby')).toBe(false);
+      return accessibleName(option);
+    });
+    expect(names).toEqual(['Ana Reyes 555-0101 ana@example.com', 'Ana Reyes ana.r@example.com']);
+    expect(names.join(' ')).not.toContain('·');
   });
 
   it('moves the active option with ArrowDown and ArrowUp, wrapping at both ends', () => {

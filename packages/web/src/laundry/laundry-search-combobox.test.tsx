@@ -122,4 +122,37 @@ describe('LaundrySearchCombobox', () => {
     expect(input(render({ disabled: true }))).toContain('disabled=""');
     expect(input(render())).not.toContain('disabled');
   });
+
+  it('with none of them, there is no aria-describedby and no hint or selection line', () => {
+    const html = render();
+    expect(input(html)).not.toContain('aria-describedby');
+    expect(html).not.toContain('svc-hint');
+    expect(html).not.toContain('svc-selection');
+  });
+
+  it('with a hint only, describes the input by the hint, rendered right after the label', () => {
+    const html = render({ hint: 'Search by name.' });
+    expect(input(html)).toContain('aria-describedby="svc-hint"');
+    expect(html).toMatch(/<\/label><p id="svc-hint"[^>]*>Search by name\.<\/p><input/);
+    expect(html).not.toContain('svc-selection');
+  });
+
+  it('with a selection only, describes the input by the selection line, right after the input', () => {
+    const html = render({ selection: 'Selected: a@b.c' });
+    expect(input(html)).toContain('aria-describedby="svc-selection"');
+    expect(html).toMatch(/<input[^>]*><p id="svc-selection"[^>]*>Selected: a@b\.c<\/p>/);
+  });
+
+  it('orders the described-by ids hint, selection, error', () => {
+    const html = render({ hint: 'Hint.', selection: 'Chosen', error: 'Pick one.' });
+    expect(input(html)).toContain('aria-describedby="svc-hint svc-selection svc-error"');
+  });
+
+  it('renders no selection line for a null, undefined or false selection', () => {
+    for (const selection of [null, undefined, false]) {
+      const html = render({ selection });
+      expect(html).not.toContain('svc-selection');
+      expect(input(html)).not.toContain('aria-describedby');
+    }
+  });
 });

@@ -51,9 +51,11 @@ export type BookingFilter = {
 export type BookingFilterCustomerFilter = {
   and?: Array<BookingFilterCustomerFilter> | null | undefined;
   createdAt?: DateFieldComparison | null | undefined;
+  email?: StringFieldComparison | null | undefined;
   fullName?: StringFieldComparison | null | undefined;
   id?: IdFilterComparison | null | undefined;
   or?: Array<BookingFilterCustomerFilter> | null | undefined;
+  phone?: StringFieldComparison | null | undefined;
 };
 
 export type BookingFilterPropertyFilter = {
@@ -253,9 +255,11 @@ export type CreateTeamInput = {
 export type CustomerFilter = {
   and?: Array<CustomerFilter> | null | undefined;
   createdAt?: DateFieldComparison | null | undefined;
+  email?: StringFieldComparison | null | undefined;
   fullName?: StringFieldComparison | null | undefined;
   id?: IdFilterComparison | null | undefined;
   or?: Array<CustomerFilter> | null | undefined;
+  phone?: StringFieldComparison | null | undefined;
 };
 
 export type CustomerSort = {
@@ -266,8 +270,10 @@ export type CustomerSort = {
 
 export type CustomerSortFields =
   | 'createdAt'
+  | 'email'
   | 'fullName'
-  | 'id';
+  | 'id'
+  | 'phone';
 
 export type DateFieldComparison = {
   between?: DateFieldComparisonBetween | null | undefined;
@@ -401,9 +407,11 @@ export type LaundryOrderFilter = {
 export type LaundryOrderFilterCustomerFilter = {
   and?: Array<LaundryOrderFilterCustomerFilter> | null | undefined;
   createdAt?: DateFieldComparison | null | undefined;
+  email?: StringFieldComparison | null | undefined;
   fullName?: StringFieldComparison | null | undefined;
   id?: IdFilterComparison | null | undefined;
   or?: Array<LaundryOrderFilterCustomerFilter> | null | undefined;
+  phone?: StringFieldComparison | null | undefined;
 };
 
 export type LaundryOrderRefInput = {
@@ -851,6 +859,14 @@ export type CustomersQueryVariables = Exact<{
 
 
 export type CustomersQuery = { customers: { totalCount: number, pageInfo: { hasNextPage: boolean | null, hasPreviousPage: boolean | null }, nodes: Array<{ id: string, fullName: string, email: string, phone: string }> } };
+
+export type CustomersByExactEmailQueryVariables = Exact<{
+  filter: CustomerFilter;
+  paging?: OffsetPaging | null | undefined;
+}>;
+
+
+export type CustomersByExactEmailQuery = { customers: { nodes: Array<{ id: string, fullName: string, email: string, phone: string }> } };
 
 export type CustomerQueryVariables = Exact<{
   id: string | number;
@@ -2441,6 +2457,55 @@ export type CustomersQueryHookResult = ReturnType<typeof useCustomersQuery>;
 export type CustomersLazyQueryHookResult = ReturnType<typeof useCustomersLazyQuery>;
 export type CustomersSuspenseQueryHookResult = ReturnType<typeof useCustomersSuspenseQuery>;
 export type CustomersQueryResult = Apollo.QueryResult<CustomersQuery, CustomersQueryVariables>;
+export const CustomersByExactEmailDocument = gql`
+    query CustomersByExactEmail($filter: CustomerFilter!, $paging: OffsetPaging) {
+  customers(filter: $filter, paging: $paging) {
+    nodes {
+      id
+      fullName
+      email
+      phone
+    }
+  }
+}
+    `;
+
+/**
+ * __useCustomersByExactEmailQuery__
+ *
+ * To run a query within a React component, call `useCustomersByExactEmailQuery` and pass it any options that fit your needs.
+ * When your component renders, `useCustomersByExactEmailQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useCustomersByExactEmailQuery({
+ *   variables: {
+ *      filter: // value for 'filter'
+ *      paging: // value for 'paging'
+ *   },
+ * });
+ */
+export function useCustomersByExactEmailQuery(baseOptions: Apollo.QueryHookOptions<CustomersByExactEmailQuery, CustomersByExactEmailQueryVariables> & ({ variables: CustomersByExactEmailQueryVariables; skip?: boolean; } | { skip: boolean; }) ) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useQuery<CustomersByExactEmailQuery, CustomersByExactEmailQueryVariables>(CustomersByExactEmailDocument, options);
+      }
+export function useCustomersByExactEmailLazyQuery(baseOptions?: Apollo.LazyQueryHookOptions<CustomersByExactEmailQuery, CustomersByExactEmailQueryVariables>) {
+          const options = {...defaultOptions, ...baseOptions}
+          return Apollo.useLazyQuery<CustomersByExactEmailQuery, CustomersByExactEmailQueryVariables>(CustomersByExactEmailDocument, options);
+        }
+// @ts-ignore
+export function useCustomersByExactEmailSuspenseQuery(baseOptions?: Apollo.SuspenseQueryHookOptions<CustomersByExactEmailQuery, CustomersByExactEmailQueryVariables>): Apollo.UseSuspenseQueryResult<CustomersByExactEmailQuery, CustomersByExactEmailQueryVariables>;
+export function useCustomersByExactEmailSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<CustomersByExactEmailQuery, CustomersByExactEmailQueryVariables>): Apollo.UseSuspenseQueryResult<CustomersByExactEmailQuery | undefined, CustomersByExactEmailQueryVariables>;
+export function useCustomersByExactEmailSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<CustomersByExactEmailQuery, CustomersByExactEmailQueryVariables>) {
+          const options = baseOptions === Apollo.skipToken ? baseOptions : {...defaultOptions, ...baseOptions}
+          return Apollo.useSuspenseQuery<CustomersByExactEmailQuery, CustomersByExactEmailQueryVariables>(CustomersByExactEmailDocument, options);
+        }
+export type CustomersByExactEmailQueryHookResult = ReturnType<typeof useCustomersByExactEmailQuery>;
+export type CustomersByExactEmailLazyQueryHookResult = ReturnType<typeof useCustomersByExactEmailLazyQuery>;
+export type CustomersByExactEmailSuspenseQueryHookResult = ReturnType<typeof useCustomersByExactEmailSuspenseQuery>;
+export type CustomersByExactEmailQueryResult = Apollo.QueryResult<CustomersByExactEmailQuery, CustomersByExactEmailQueryVariables>;
 export const CustomerDocument = gql`
     query Customer($id: ID!) {
   customer(id: $id) {

@@ -14,6 +14,17 @@ query Customers($paging: OffsetPaging, $filter: CustomerFilter, $sorting: [Custo
   }
 }
 
+query CustomersByExactEmail($filter: CustomerFilter!, $paging: OffsetPaging) {
+  customers(filter: $filter, paging: $paging) {
+    nodes {
+      id
+      fullName
+      email
+      phone
+    }
+  }
+}
+
 query Customer($id: ID!) {
   customer(id: $id) {
     id
