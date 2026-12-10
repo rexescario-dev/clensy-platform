@@ -644,6 +644,7 @@ describe('InvoicePaymentsPanel historyVersion (#222 spec revision 4)', () => {
 describe('InvoicePaymentsPanel stale submit error (#231)', () => {
   const REFUND_ERROR = "This refund is more than the payment's refundable amount of ₱0.00.";
   const RECORD_ERROR = 'Server says no.';
+  const LOCKED = 'Another change to this order is in progress. Try again when it finishes.';
 
   function openRecord() {
     click(buttons('Record payment')[0]!);
@@ -731,6 +732,29 @@ describe('InvoicePaymentsPanel stale submit error (#231)', () => {
     submit();
     expect(dialog().textContent).toContain('Enter a time that is not in the future.');
     expect(alertText()).toBeNull();
+    expect(panel.record).toHaveBeenCalledTimes(1);
+  });
+
+  // M7 R1-1: an edit hides a lock-refusal reason too (spec §4.4, §7.2).
+  it('record: editing a field hides a lock-refusal reason; the next submit rechecks the lock', async () => {
+    render('FINANCE', { withLock: true });
+    openRecord();
+    choose('CASH');
+    let lease: ReturnType<Lock['tryAcquire']> = null;
+    act(() => {
+      lease = pageLock.tryAcquire('transition');
+    });
+    submit();
+    await act(async () => {});
+    expect(alertText()).toBe(LOCKED);
+    type('input[name="payment-reference"]', 'R-1');
+    expect(alertText()).toBeNull();
+    submit();
+    await act(async () => {});
+    expect(alertText()).toBe(LOCKED);
+    expect(panel.record).not.toHaveBeenCalled();
+    act(() => pageLock.release(lease!));
+    submit();
     expect(panel.record).toHaveBeenCalledTimes(1);
   });
 });
