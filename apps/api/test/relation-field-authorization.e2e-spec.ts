@@ -7,6 +7,7 @@ import {
   RESOLVER_PROPERTY_METADATA,
 } from '@nestjs/graphql';
 import { Test } from '@nestjs/testing';
+import { randomUUID } from 'crypto';
 import cookieParser from 'cookie-parser';
 import { getNamedType, GraphQLObjectType, isObjectType } from 'graphql';
 import request from 'supertest';
@@ -373,6 +374,54 @@ describe('Relation-field authorization (#106, RFC §4.2)', () => {
     );
     expect(jobs.errors).toBeUndefined();
     expect(jobs.data?.jobs).toEqual({ nodes: [] });
+  });
+
+  // #182: customer email and phone become filterable, so the relation
+  // filters on bookings, invoices and laundry orders must stay in the tenant.
+  it('relation filters by customer email and phone stay in the tenant', async () => {
+    // Modifies the shared gate-world fixture: every gate-world customer shares
+    // phone 555-0100, so give world.a's customer a run-unique phone.
+    const phone = `555-${randomUUID().slice(0, 8)}`;
+    await dataSource.query(
+      `UPDATE customer_entity SET phone = $1 WHERE id = $2`,
+      [phone, world.a.customerId],
+    );
+    const rows = await dataSource.query<{ email: string }[]>(
+      `SELECT email FROM customer_entity WHERE id = $1`,
+      [world.a.customerId],
+    );
+    const email = rows[0].email;
+    const roots = [
+      ['bookings', 'bookingId'],
+      ['invoices', 'invoiceId'],
+      ['laundryOrders', 'laundryOrderId'],
+    ] as const;
+    const customerFilters = [
+      { email: { eq: email } },
+      { phone: { eq: phone } },
+    ];
+    for (const [root, idKey] of roots) {
+      const query = `query ($f: ${root === 'bookings' ? 'BookingFilter' : root === 'invoices' ? 'InvoiceFilter' : 'LaundryOrderFilter'}) { ${root}(filter: $f) { nodes { id } } }`;
+      for (const customer of customerFilters) {
+        const other = await gql(world.b.cookies[Role.FINANCE], query, {
+          f: { customer },
+        });
+        expect(other.errors).toBeUndefined();
+        const otherIds = (
+          other.data?.[root] as { nodes: { id: string }[] }
+        ).nodes.map((node) => node.id);
+        expect(otherIds).not.toContain(world.a[idKey]);
+
+        const own = await gql(world.a.cookies[Role.FINANCE], query, {
+          f: { customer },
+        });
+        expect(own.errors).toBeUndefined();
+        const ownIds = (
+          own.data?.[root] as { nodes: { id: string }[] }
+        ).nodes.map((node) => node.id);
+        expect(ownIds).toContain(world.a[idKey]);
+      }
+    }
   });
 
   // Required verification 6 (rule 7): relation reach does not widen root

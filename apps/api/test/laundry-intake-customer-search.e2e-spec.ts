@@ -5,10 +5,16 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app/app.module';
+import { CustomerEntity } from '../src/modules/customers/infrastructure/persistence/customer.entity';
 import { Role } from '../src/platform/auth/domain/role';
 import { BOOTSTRAP_TENANT_ID } from '../src/platform/database/bootstrap-tenant';
 import { applyPlatformPipes } from '../src/platform/graphql/apply-platform-pipes';
-import { seedTenantAdmin } from './helpers/seed-tenant-admin';
+import { withCapturedSql } from './helpers/capture-sql';
+import {
+  createTestTenant,
+  removeTestTenants,
+  seedTenantAdmin,
+} from './helpers/seed-tenant-admin';
 
 // Characterization (#160): pins the existing reads and writes the laundry
 // intake modal relies on, as a SCHEDULER: the one intake role that cannot
@@ -21,6 +27,8 @@ describe('laundry intake customer search (e2e)', () => {
   let ownerCookie: string;
   let schedulerCookie: string;
   let tag: string;
+  let dataSource: DataSource;
+  const tenantIds: string[] = [];
   const customerIds = { anaFirst: '', anaSecond: '' };
 
   const SEARCH = `query($f: CustomerFilter, $p: OffsetPaging, $s: [CustomerSort!]) {
@@ -79,6 +87,46 @@ describe('laundry intake customer search (e2e)', () => {
     };
   }
 
+  // §9.5.2 contains read: or over fullName, phone and email.
+  function escapeLike(text: string): string {
+    return text.replace(/[\\%_]/g, '\\$&');
+  }
+
+  function containsVariables(text: string) {
+    const pattern = { iLike: `%${escapeLike(text)}%` };
+    return {
+      f: {
+        or: [{ fullName: pattern }, { phone: pattern }, { email: pattern }],
+      },
+      p: { limit: 20 },
+      s: [
+        { direction: 'ASC', field: 'fullName' },
+        { direction: 'ASC', field: 'id' },
+      ],
+    };
+  }
+
+  // §9.5.3 exact read: the escaped text with no wildcards, limit 1.
+  function exactVariables(text: string) {
+    return {
+      f: { email: { iLike: escapeLike(text) } },
+      p: { limit: 1 },
+    };
+  }
+
+  async function containsIds(
+    cookie: string,
+    text: string,
+  ): Promise<{ ids: string[]; totalCount: number }> {
+    const res = await gql(cookie, SEARCH, containsVariables(text));
+    expect(res.body.errors).toBeUndefined();
+    const { nodes, totalCount } = res.body.data.customers as {
+      nodes: { id: string }[];
+      totalCount: number;
+    };
+    return { ids: nodes.map((node) => node.id), totalCount };
+  }
+
   async function searchIds(text: string): Promise<string[]> {
     const res = await gql(schedulerCookie, SEARCH, searchVariables(text));
     expect(res.body.errors).toBeUndefined();
@@ -96,7 +144,7 @@ describe('laundry intake customer search (e2e)', () => {
     applyPlatformPipes(app);
     await app.init();
 
-    const dataSource = moduleFixture.get(DataSource);
+    dataSource = moduleFixture.get(DataSource);
     const owner = await seedTenantAdmin(
       dataSource,
       Role.TENANT_OWNER,
@@ -111,17 +159,25 @@ describe('laundry intake customer search (e2e)', () => {
     schedulerCookie = await login(scheduler.email, scheduler.password);
     tag = `${scheduler.id.slice(0, 8)}${Date.now()}`;
 
-    customerIds.anaFirst = await customer('Ana Reyes', 'ana-first', '555-0101');
+    customerIds.anaFirst = await customer(
+      'Ana Reyes',
+      'ana-first',
+      `555-${tag}-01`,
+    );
     customerIds.anaSecond = await customer(
       'Ana Reyes',
       'ana-second',
-      '555-0102',
+      `555-${tag}-02`,
     );
-    await customer('Ben Cruz', 'ben', '555-0103');
+    await customer('Ben Cruz', 'ben', `555-${tag}-03`);
   });
 
   afterAll(async () => {
-    await app.close();
+    try {
+      await removeTestTenants(dataSource, tenantIds);
+    } finally {
+      await app.close();
+    }
   });
 
   it('finds customers by name for a SCHEDULER, with phone and email to tell namesakes apart', async () => {
@@ -140,8 +196,8 @@ describe('laundry intake customer search (e2e)', () => {
       [customerIds.anaFirst, customerIds.anaSecond].sort(),
     );
     expect(nodes.map((node: { phone: string }) => node.phone).sort()).toEqual([
-      '555-0101',
-      '555-0102',
+      `555-${tag}-01`,
+      `555-${tag}-02`,
     ]);
     expect(
       new Set(nodes.map((node: { email: string }) => node.email)).size,
@@ -186,5 +242,124 @@ describe('laundry intake customer search (e2e)', () => {
       fulfillmentType: 'DELIVERY',
       status: 'RECEIVED',
     });
+  });
+
+  // #182: email and phone are filterable on the root customers connection.
+  it('matches a name, a stored phone and an email fragment, ignoring case', async () => {
+    for (const text of [
+      `ANA REYES ${tag}`.toUpperCase(),
+      `${tag}-01`,
+      `ANA-FIRST-${tag}`.toUpperCase(),
+    ]) {
+      const { ids } = await containsIds(schedulerCookie, text);
+      expect(ids).toContain(customerIds.anaFirst);
+    }
+  });
+
+  it('matches %, _ and \\ literally', async () => {
+    const percent = await customer('50% Off', 'percent', `555-${tag}-04`);
+    const backslash = await customer('A\\B', 'backslash', `555-${tag}-05`);
+    expect((await containsIds(schedulerCookie, `50% Off ${tag}`)).ids).toEqual([
+      percent,
+    ]);
+    expect((await containsIds(schedulerCookie, `A\\B ${tag}`)).ids).toEqual([
+      backslash,
+    ]);
+    expect(await containsIds(schedulerCookie, `5_% Off ${tag}`)).toEqual({
+      ids: [],
+      totalCount: 0,
+    });
+    expect(await containsIds(schedulerCookie, `A%B ${tag}`)).toEqual({
+      ids: [],
+      totalCount: 0,
+    });
+  });
+
+  it('exact email pins one customer past more than 20 contains matches', async () => {
+    const repository = dataSource.getRepository(CustomerEntity);
+    const row = (email: string) => ({
+      tenantId: BOOTSTRAP_TENANT_ID,
+      email,
+      fullName: `Jo Lim ${tag}`,
+      notes: null,
+      phone: '555-1',
+    });
+    const namesakes = Array.from({ length: 21 }, (_, index) =>
+      row(`a${index + 1}jo-${tag}@example.com`),
+    );
+    await repository.insert([...namesakes, row(`jo-${tag}@example.com`)]);
+    const target = await repository.findOneByOrFail({
+      email: `jo-${tag}@example.com`,
+      tenantId: BOOTSTRAP_TENANT_ID,
+    });
+
+    const exact = await gql(
+      schedulerCookie,
+      SEARCH,
+      exactVariables(`JO-${tag}@EXAMPLE.COM`),
+    );
+    expect(exact.body.errors).toBeUndefined();
+    expect(
+      exact.body.data.customers.nodes.map((n: { id: string }) => n.id),
+    ).toEqual([target.id]);
+
+    const contains = await containsIds(
+      schedulerCookie,
+      `jo-${tag}@example.com`,
+    );
+    expect(contains.ids).toHaveLength(20);
+    expect(contains.totalCount).toBe(22);
+  });
+
+  it('an or filter on email or phone never reaches another tenant', async () => {
+    const t2 = await createTestTenant(dataSource);
+    tenantIds.push(t2);
+    const email = `t2-${tag}@example.com`;
+    const phone = `777-${tag}`;
+    await dataSource.getRepository(CustomerEntity).insert({
+      tenantId: t2,
+      email,
+      fullName: `Other Tenant ${tag}`,
+      notes: null,
+      phone,
+    });
+    for (const text of [email, phone]) {
+      expect(await containsIds(schedulerCookie, text)).toEqual({
+        ids: [],
+        totalCount: 0,
+      });
+    }
+  });
+
+  it('the count runs under the same tenant-scoped filter', async () => {
+    const { queries } = await withCapturedSql(dataSource, () =>
+      containsIds(schedulerCookie, `ana ${tag}`),
+    );
+    const customerQueries = queries.filter((query) =>
+      query.includes('customer_entity'),
+    );
+    const count = customerQueries.filter((query) => query.includes('COUNT('));
+    const select = customerQueries.filter(
+      (query) => !query.includes('COUNT(') && query.includes('SELECT'),
+    );
+    expect(count).toHaveLength(1);
+    expect(select.length).toBeGreaterThanOrEqual(1);
+    for (const sql of [count[0], select[0]]) {
+      expect(sql).toContain('"tenantId" =');
+      expect(sql.match(/ILIKE/g)).toHaveLength(3);
+    }
+  });
+
+  it('CustomerFilter exposes exactly its allowlist', async () => {
+    const res = await gql(
+      schedulerCookie,
+      `{ __type(name: "CustomerFilter") { inputFields { name } } }`,
+    );
+    expect(res.body.errors).toBeUndefined();
+    expect(
+      res.body.data.__type.inputFields
+        .map((field: { name: string }) => field.name)
+        .sort(),
+    ).toEqual(['and', 'createdAt', 'email', 'fullName', 'id', 'or', 'phone']);
   });
 });

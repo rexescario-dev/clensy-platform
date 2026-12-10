@@ -1,3 +1,4 @@
+import { applyFilter, Filter, mergeFilter } from '@ptc-org/nestjs-query-core';
 import {
   tenantFilterFor,
   tenantReadAuthorizer,
@@ -49,5 +50,30 @@ describe('tenantReadAuthorizer', () => {
   it('tenantFilterFor mirrors the same rule', () => {
     expect(tenantFilterFor('t-a')).toEqual({ tenantId: { eq: 't-a' } });
     expect(tenantFilterFor(null)).toEqual({ id: { is: null } });
+  });
+
+  // Characterization (#182): the root customers read merges the client's
+  // filter with the tenant filter. For a principal without a tenant the
+  // merged filter must still match no row, whatever the client sends.
+  it('tenantFilterFor(null) combined with an or filter on email and phone still matches no id', () => {
+    interface Sample {
+      id: string;
+      email: string;
+      phone: string;
+    }
+    const clientOr: Filter<Sample> = {
+      or: [
+        { email: { iLike: '%jo@example.com%' } },
+        { phone: { iLike: '%555-1%' } },
+      ],
+    };
+    const sample: Sample = {
+      email: 'jo@example.com',
+      id: 'c-1',
+      phone: '555-1',
+    };
+    expect(applyFilter(sample, clientOr)).toBe(true);
+    const merged = mergeFilter(clientOr, tenantFilterFor(null) as never);
+    expect(applyFilter(sample, merged)).toBe(false);
   });
 });
