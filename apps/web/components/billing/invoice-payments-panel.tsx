@@ -326,6 +326,8 @@ function PaymentDialog({
 
   async function handleSubmit() {
     if (submitting) return;
+    // A new attempt replaces the last write's error (#231 spec §4.2).
+    setFailed(false);
     const parsed = parsePaymentAmount(amount, maxMinorUnits);
     const paidAtIso = paidAtEdited ? pastManilaInstant(paidAt) : undefined;
     const paidAtBad = paidAtEdited && paidAtIso === null;
@@ -333,7 +335,6 @@ function PaymentDialog({
     setPaidAtInvalid(paidAtBad);
     setMethodMissing(method === '');
     if (method === '' || !parsed.ok || paidAtBad) return;
-    setFailed(false);
     const trimmed = reference.trim();
     const ok = await onSubmit({
       amountMinorUnits: parsed.minorUnits,
@@ -370,6 +371,7 @@ function PaymentDialog({
           onChange={(event) => {
             setMethod(event.target.value as PaymentMethod);
             setMethodMissing(false);
+            setFailed(false);
           }}
           className={[
             'rounded-md border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-400',
@@ -399,7 +401,10 @@ function PaymentDialog({
         required
         value={amount}
         error={amountError}
-        onChange={(event) => setAmount(event.target.value)}
+        onChange={(event) => {
+          setAmount(event.target.value);
+          setFailed(false);
+        }}
       />
       <FormField
         label={t('payments.dialog.referenceLabel')}
@@ -407,7 +412,10 @@ function PaymentDialog({
         autoComplete="off"
         maxLength={120}
         value={reference}
-        onChange={(event) => setReference(event.target.value)}
+        onChange={(event) => {
+          setReference(event.target.value);
+          setFailed(false);
+        }}
       />
       <div className="flex flex-col gap-1">
         <FormField
@@ -423,6 +431,7 @@ function PaymentDialog({
             setPaidAt(event.target.value);
             setPaidAtEdited(true);
             setPaidAtInvalid(false);
+            setFailed(false);
           }}
         />
         <p id="payment-paid-at-help" className="text-sm text-slate-600">
