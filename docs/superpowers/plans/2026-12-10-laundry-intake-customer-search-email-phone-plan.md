@@ -676,3 +676,66 @@ Gate: N/A — proceed to M9.
 #### Next Gate
 
 **M9 — Documentation**
+
+### M9 — Documentation: Complete (2026-12-11)
+
+M7: Approved (round 2, `7b4c1ce`). M8: N/A.
+
+**Scope:** `apps/web/README.md` (the intake dialog's customer search bullet), `packages/web/README.md` (the `LaundrySearchCombobox` and `LaundryCustomerPicker` bullets), `docs/superpowers/README.md` (the lifecycle spec's index row), `docs/history/shipped-slices.md` (a new #182 note), and this plan's Gate outcomes.
+
+| Change | Kind | Caused by |
+| --- | --- | --- |
+| `apps/web/README.md`: the customer search bullet now describes the two reads (name, phone or email contains; exact email pinned first), the settle and error rules, and `truncated`. A new "Rows and selection" bullet covers `phone · email`, the hint and the "Selected:" line. | Content | Tasks 4, 6, 7 (`02cbf98`, `a023e51`, `23580fe`) |
+| `packages/web/README.md`: the combobox gains `hint` and `selection` and a "Description" rule (the `aria-describedby` order, and the catalog pickers unchanged). The picker bullet gives the new row text, copy and `selectedEmail`. | Content | Tasks 5, 6 (`21062bb`, `a023e51`) |
+| `docs/superpowers/README.md`: the lifecycle spec row names Amendment #182. | Content | Amendment #182 Accepted (`ef49183`) |
+| `docs/history/shipped-slices.md`: a #182 note, because the slice changes the API (`email` and `phone` become filterable). | Content | Task 2 (`cd3a5e1`) |
+| M9 and M10 records in this section | Content | M9 and M10 outcomes |
+
+**Checked, no change needed:**
+- `docs/features/laundry.md` only points to `apps/web/README.md` for the screens.
+- No changelog exists.
+- The index's plan count ("89 so far" on this branch's base) is left alone. `main` has since rewritten that line to "91 so far" (#231), so editing it here would conflict. After the merge the count is one short (92 files). Correct it when the branch is updated against `main`, or in the next docs slice.
+
+**Editorial verification:**
+- **Links:** a scripted check of every relative link and heading anchor in the four documents, the spec and this plan resolves all 179, with 0 broken.
+- **Heading hierarchy:** `###` under `## Gate outcomes`, as in the precedents. The shipped-slices note is a `##`, like its neighbours.
+- **Status consistency:** the spec and the plan are Accepted, and M7 has approved. The shipped-slices note follows that file's convention ("Shipped in this slice"); no document claims a merge.
+- **Terminology:** as in spec §9: "contains read", "exact read", "selected line", and `truncated`. The copy strings are quoted verbatim.
+
+### M10 — Workflow Validation: N/A (2026-12-11)
+
+The slice changes no workflow asset. `git diff --name-only bcf92ad..HEAD` lists nothing under `docs/workflows/`, no `workflow.yaml` and nothing under `.claude/`. M10 applies only when a slice changes workflow assets (process spec §2.12).
+
+### Slice Completion Report (M9)
+
+| Field | Result |
+| --- | --- |
+| Slice | #182 Customer search by name, phone and email |
+| Tracking | https://github.com/rexescario-dev/clensy-platform/issues/182 |
+| M4 | Plan **Accepted** |
+| M5 | Review **Accepted** |
+| M6 | **Complete** |
+| M7 | **Approved** (round 2, head `7b4c1ce`) |
+| M8 | **N/A** |
+| M9 | **Complete** |
+| Branch | `spec/182-customer-search-email-phone` |
+| PR | Opened after this record |
+| Status | **Ready for merge** (after the merge preflight) |
+
+#### Shipped
+
+- As in the M6 report, plus the documentation above.
+
+#### Validation
+
+| Check | Result |
+| --- | --- |
+| Tests | **Passed** (on `7b4c1ce`; this stage changes documentation only) |
+| Typecheck | **Passed** |
+| Lint | **Passed** |
+| Build | **Passed** |
+| Package validation | N/A |
+
+#### Next Gate
+
+**None — slice complete** (merge per the owner's decision, after the CLAUDE.md merge preflight)
