@@ -261,6 +261,33 @@ M7 round 2 approved `14ad230`. The owner asked for M8 on 2026-12-10.
 - **Candidate considered:** a shared helper for the four handlers' `setFailed(false)`. It would save one line per handler, but it would hide which state each handler resets. The handlers already differ in what else they reset (method, paid-at), so the helper would add indirection without making anything clearer.
 - **Decision: N/A.** The production change is a single flag reset added in five places, with nothing worth restructuring. The tests follow the file's existing helper style. Refactoring risk would outweigh any benefit.
 
+### M9 — Documentation: Complete (2026-12-10)
+
+M7: Approved (round 2, `14ad230`). M8: N/A. **Scope:** `docs/superpowers/README.md`, `apps/web/README.md` (the payments panel's "Record and Refund dialogs" bullet only), and this plan's Gate outcomes.
+
+| Change | Kind | Caused by |
+| --- | --- | --- |
+| Index: a Web console row for the spec, Accepted (#231) | Content | Spec Accepted (`0b7fc57`, `70cc38c`) |
+| Index: "89 so far" → "91 so far" (91 files in `plans/` on this branch). `main` at `bcf92ad` already held 90, so the old count was one short. | Content | This plan (`70cc38c`); the earlier miscount |
+| `apps/web/README.md`: one sentence on when the dialogs' failed-write alert shows and hides, with links to #231 and the spec §4 | Content | Fix (`6f0b67a`) and test (`ef52556`) |
+| M9 and M10 records and gate status in this section | Content | M9 and M10 outcomes |
+
+**Checked, no change needed:**
+- The plan's M9 candidate is done (the index row).
+- `docs/history/shipped-slices.md` is for API-behavior slices.
+- No changelog exists.
+- A search of `apps/web/components` and `apps/web/app` finds no other dialog with the same `failed`-flag pattern, so spec §6's "similar patterns" non-goal leaves nothing to record.
+
+**Editorial verification:**
+- **Links:** a scripted check of every relative `.md` link in the index, `apps/web/README.md`, the spec and this plan resolves all 85, with 0 broken.
+- **Heading hierarchy:** `###` under `## Gate outcomes`, as in the precedents.
+- **Status consistency:** the spec and the plan are Accepted, and the index row says Accepted. Nothing says the slice is merged.
+- **Terminology:** as in spec §3 ("submit-error alert", "write-stage failure"). The README uses plain wording ("failed write") for readers outside the spec.
+
+### M10 — Workflow Validation: N/A (2026-12-10)
+
+The slice changes no workflow asset. `git diff --name-only bcf92ad..HEAD` lists nothing under `docs/workflows/`, no `workflow.yaml` and nothing under `.claude/`. M10 applies only when a slice changes workflow assets (process spec §2.12).
+
 ### Gate status
 
 | Gate | Result |
@@ -270,4 +297,5 @@ M7 round 2 approved `14ad230`. The owner asked for M8 on 2026-12-10.
 | M6 | Complete |
 | M7 | Approved (independent, round 2; `14ad230`). Round 1 approved `6f0b67a`; its findings were resolved in `ef52556` and `14ad230` |
 | M8 | N/A |
-| M9–M10 | Not yet run |
+| M9 | Complete |
+| M10 | N/A |
