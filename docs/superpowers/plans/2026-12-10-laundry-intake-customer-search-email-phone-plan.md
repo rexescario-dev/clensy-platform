@@ -398,3 +398,91 @@ The M6 record must state that §9.7 test 3's tenantless part is covered at unit 
 | **Validation** | N/A at M5. No tests run. All verification is planned in Tasks 1–8. |
 | **Open risks** | Task 1 (A1) or Task 3 (performance bar) can return the amendment to M2. A tenant left behind by a killed performance run needs a separate, owner-approved removal. |
 | **Next gate** | M6 Implementation, on the owner's go-ahead. |
+
+### M6 Implementation
+
+Executed 2026-12-10 on `spec/182-customer-search-email-phone`, after the M5 Accept (commit `ef49183` records both Accepts). Each task ran with a fresh implementer agent and a fresh task reviewer. Evidence archive: `/home/rex/Project/ContextForge/repositories/clensy-platform/evidence/182/` (`$EV`).
+
+| Task | Commits | Result |
+| --- | --- | --- |
+| 1 — A1 FINANCE relation reads | `f16c0b9` | PASS. A1 holds: FINANCE reads `customer.email`/`phone` through booking, invoice and laundryOrder. Not sent back to M2. Break: the customer authorizer matching no row failed exactly the 3 assigned cases. |
+| 2 — Filterable email and phone | `cd3a5e1` | RED 7 failed (unknown fields), GREEN 39/39 e2e + 5/5 unit. Breaks: authorizer removed (both assigned tests failed; the COUNT lost `tenantId`); `tenantFilterFor(null)` → `{}` (assigned tests failed). |
+| 3 — Performance evidence | `22ea0c5` | Bar met; not sent back to M2. No index, migration or production change. |
+| 4 — Two reads, merge, exact pin | `02cbf98` | RED 19 failed, GREEN 21/21 hook tests; full web suite passing. Codegen re-run by the controller: no diff. |
+| 5 — Combobox hint and selection | `21062bb` | Break (`aria-describedby` always set) failed the assigned test. |
+| 6 — Rows, wrap, copy, `selectedEmail` | `a023e51`, `71a5e79` | Break (line 2 always both fields) failed both assigned tests; break (selection line when absent) failed its assigned test. |
+| 7 — Dialog holds the selection | `23580fe` | Breaks: order list also matching email failed the name-only test; empty input sending the contains read, and separately the exact read, each failed the assigned test at its own assertion. |
+| 8 — Verification, browser, record | this commit | See below. |
+
+**Verification on `23580fe`** (outputs in `$EV/task8-*.txt`):
+
+| Command | Result |
+| --- | --- |
+| `pnpm install --frozen-lockfile` | Passed |
+| `pnpm lint` | Passed (6/6 tasks) |
+| `pnpm test` | Passed: api 94 suites / 1,482 tests; web 73 files / 2,839; `@clensy/web` 18 / 448; ui 11 / 124; validation 6 / 79; client 2 / 15 |
+| `pnpm build` | Passed (7/7 tasks) |
+| `pnpm --filter api test:e2e` | Passed: 70 suites / 782 tests; 1 suite / 1 test skipped (the opt-in performance spec) |
+
+**Performance (§9.5.7)** — 10,000 customers in one tenant, 20 runs per statement, 7 texts × 3 statements. Every statement a sequential scan; no index used or added.
+
+| Statement | Max p95, Task 3 (`22ea0c5`) | Max p95, final (`23580fe`) | Bar |
+| --- | --- | --- | --- |
+| Contains nodes | 36.71 ms | 16.10 ms (`@example.com`) | < 100 ms |
+| Contains count | 36.52 ms | 16.37 ms (`perf-4321@example.com`) | < 100 ms |
+| Exact nodes | 14.02 ms | 6.57 ms (`555-1`) | < 100 ms |
+| Largest per-search sum (diagnostic) | 85.8 ms | 36.77 ms | — |
+
+Reports: `$EV/perf-182-task3.json`, `$EV/perf-182-final.json`. Both test tenants (`c47b13f2-…`, `d7345738-…`) were removed by the test; a read-only check found 0 rows left.
+
+**Browser check** (`$EV/task8-browser-check.md`, screenshots `$EV/browser-*.png`): this branch's API (:3100, `clensy_test`) and web (:3101), a SCHEDULER of a temporary tenant, at 1280 and 375 px. All Step 3 checks passed: namesakes sharing a phone differ by email; an upper-case complete email pins its customer; the long email wraps with no overflow; the hint shows; the selected line shows and clears on the next keystroke; accessible names carry no middle dot and include the email; ArrowDown/Enter/Escape behave as in #160; 22 namesakes show 20 options and the "more" copy. The temporary tenant was removed afterwards (0 rows left).
+
+**§9.7 test 3, tenantless part:** covered at unit level only (`tenant-read.authorizer.spec.ts`, including the added `or` on email and phone case), because `SUPER_ADMIN` is forbidden on `customers`, so no e2e principal can reach the read without a tenant.
+
+**Deviations from the plan (no scope or semantics change):**
+- Tests outside the named lines changed only where the spec requires it: the hint is always passed to the customer picker, so two existing `aria-describedby` assertions now expect `…-hint …-error`, and the server-field-error test expects `…-hint …-selection …-error` (§9.5.5).
+- Characterization evidence was tightened in review: the combined empty-phone/empty-email test was split (`71a5e79`) so each case fails under its break, and an extra break run proves the exact-read assertion of the empty-input test.
+- The browser check ran this branch on spare ports against `clensy_test`, not on the Docker dev stack, which serves another checkout on :3000/:3001.
+
+**Retained data:** none. No test tenant was left behind.
+
+**Non-blocking observations parked for M7:** a local `escapeLike` copy in the performance spec; the performance report is not written if a statement fails mid-loop; `app?.close()` in its `afterAll`; exact-read escaping pinned only for `_`; no assertion on the option's accessible name (checked in the browser instead); the popup sits below the selected line if both ever show (not reachable: typing clears the selection first).
+
+### Slice Completion Report (M6)
+
+| Field | Result |
+| --- | --- |
+| Slice | #182 Customer search by name, phone and email |
+| Tracking | https://github.com/rexescario-dev/clensy-platform/issues/182 |
+| M4 | Plan **Accepted** |
+| M5 | Review **Accepted** |
+| M6 | **Complete** |
+| M7 | Pending |
+| M8 | Pending |
+| M9 | Pending |
+| Branch | `spec/182-customer-search-email-phone` |
+| PR | None yet (push and PR not authorized) |
+| Status | **Ready for M7** |
+
+#### Shipped
+
+- The intake customer picker searches name, phone and email on the existing tenant-scoped `customers` connection, with one term, matched case-insensitively and literally.
+- A complete email always pins its customer first, even when more than 20 customers share the name.
+- Every result row shows `phone · email`; a long email wraps; the separator is hidden from screen readers.
+- After a selection, the picker shows "Selected: {email}" until the next edit.
+- Customer `email` and `phone` are filterable; tenant isolation and the count scope are unchanged and tested.
+- Opt-in performance evidence: every statement under 100 ms p95 at 10,000 customers per tenant.
+
+#### Validation
+
+| Check | Result |
+| --- | --- |
+| Tests | **Passed** |
+| Typecheck | **Passed** (via `pnpm build`) |
+| Lint | **Passed** |
+| Build | **Passed** |
+| Package validation | N/A |
+
+#### Next Gate
+
+**M7 — Code Review**
