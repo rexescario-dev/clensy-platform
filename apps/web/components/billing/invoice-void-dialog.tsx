@@ -12,6 +12,10 @@ export interface InvoiceVoidDialogProps {
   submitting: boolean;
   // The server message, shown inline (spec §4.10).
   error: string | null;
+  // Set when the invoice no longer qualifies while the dialog is open (a
+  // payment landed elsewhere, #222 M7 observation 1): the submit is disabled
+  // and this explains why.
+  blockedReason?: string | null;
 }
 
 // The void confirmation (#222 decision g): a required reason, a live count,
@@ -19,7 +23,14 @@ export interface InvoiceVoidDialogProps {
 // `Modal` and `Button` because `FormDialog`'s submit is fixed to the default
 // variant and `ConfirmDialog` takes no input. The reason has no `maxLength`:
 // that counts UTF-16 units, and the rule counts code points (decision b).
-export function InvoiceVoidDialog({ error, onClose, onSubmit, open, submitting }: InvoiceVoidDialogProps) {
+export function InvoiceVoidDialog({
+  blockedReason = null,
+  error,
+  onClose,
+  onSubmit,
+  open,
+  submitting,
+}: InvoiceVoidDialogProps) {
   const t = useClensyTranslations('laundry');
   const prefix = useId();
   const [reason, setReason] = useState('');
@@ -39,7 +50,7 @@ export function InvoiceVoidDialog({ error, onClose, onSubmit, open, submitting }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (submitting) return;
+    if (submitting || blockedReason) return;
     const problem = validateVoidReason(reason);
     setInvalid(problem);
     if (problem === null) void onSubmit(reason.trim());
@@ -87,12 +98,13 @@ export function InvoiceVoidDialog({ error, onClose, onSubmit, open, submitting }
               {error}
             </p>
           ) : null}
+          {blockedReason ? <p className="text-sm text-slate-700">{blockedReason}</p> : null}
         </div>
         <div className="mt-6 flex justify-end gap-3">
           <Button type="button" variant="secondary" disabled={submitting} onClick={requestClose}>
             {t('voiding.cancel')}
           </Button>
-          <Button type="submit" variant="destructive" disabled={submitting}>
+          <Button type="submit" variant="destructive" disabled={submitting || Boolean(blockedReason)}>
             {t(submitting ? 'voiding.submitting' : 'voiding.submit')}
           </Button>
         </div>

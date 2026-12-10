@@ -47,6 +47,28 @@ function render(role: Role, paymentStatus: InvoicePaymentStatus, amountPaidMinor
   );
 }
 
+// As both hosts do (#222): the laundry card and the billing drawer stop
+// rendering the action once the invoice is VOID, so it unmounts.
+function renderAsHost(role: Role, paymentStatus: InvoicePaymentStatus, amountPaidMinorUnits: number) {
+  act(() =>
+    root.render(
+      <ToastProvider>
+        {paymentStatus === 'VOID' ? null : (
+          <InvoiceVoidAction
+            invoice={{ id: INVOICE, amountPaidMinorUnits, paymentStatus }}
+            role={role}
+            onSettled={api.settled}
+          />
+        )}
+      </ToastProvider>,
+    ),
+  );
+}
+
+function count(text: string): number {
+  return (document.body.textContent ?? '').split(text).length - 1;
+}
+
 function button(label: string): HTMLButtonElement | undefined {
   return [...document.querySelectorAll('button')].find((b) => b.textContent === label);
 }
@@ -164,6 +186,8 @@ describe('InvoiceVoidAction (#222 Task 9)', () => {
     expect(api.settled).toHaveBeenCalledTimes(1);
     const alert = dialog()!.querySelector('[role="alert"]')!;
     expect(alert.textContent).toBe('Invoice still holds ₱100.00 in payments. Refund every payment before voiding it');
+    // Shown once, inline: no toast while the dialog can show it (M7 observation 1).
+    expect(count('Invoice still holds ₱100.00')).toBe(1);
     // Escape closes it once nothing is in flight.
     act(() => {
       document.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' }));
@@ -188,4 +212,76 @@ describe('InvoiceVoidAction (#222 Task 9)', () => {
     render('TENANT_OWNER', 'VOID', 0);
     expect(button('Void invoice')).toBeUndefined();
   });
+
+  // #222 M7 observation 1(a): a payment landed elsewhere, so the refetch shows
+  // money held while the dialog is open.
+  it('after a failure whose refetch shows money held, the open dialog refuses to submit and shows the refund-first hint', async () => {
+    render('FINANCE', 'UNPAID', 0);
+    act(() => button('Void invoice')!.click());
+    type('Wrong terms');
+    submit();
+    await act(async () => {
+      api.voids[0]!.resolve({
+        errors: [{ message: 'Invoice still holds ₱100.00 in payments. Refund every payment before voiding it' }],
+      });
+    });
+    render('FINANCE', 'PARTIALLY_PAID', 10000);
+    const open = dialog()!;
+    expect(open.textContent).toContain('Refund all payments before voiding this invoice.');
+    const confirm = open.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    expect(confirm.disabled).toBe(true);
+    submit();
+    expect(api.voidInvoice).toHaveBeenCalledTimes(1);
+    expect(button('Cancel')!.disabled).toBe(false);
+  });
+
+  // #222 M7 observation 1(b): "already void" makes the host drop the action,
+  // which unmounts the dialog and its inline alert; the message is not lost.
+  it('when the refetch makes the host drop the action after a failure, the server message is shown as an error toast', async () => {
+    let settle: (() => void) | undefined;
+    api.settled.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          settle = resolve;
+        }),
+    );
+    renderAsHost('FINANCE', 'UNPAID', 0);
+    act(() => button('Void invoice')!.click());
+    type('Wrong terms');
+    submit();
+    await act(async () => {
+      api.voids[0]!.resolve({ errors: [{ message: 'Invoice is already void' }] });
+    });
+    // Apollo applies the refetched data before its promise settles.
+    renderAsHost('FINANCE', 'VOID', 0);
+    expect(dialog()).toBeNull();
+    await act(async () => {
+      settle!();
+    });
+    expect(count('Invoice is already void')).toBe(1);
+  });
+
+  it('a success that makes the host drop the action shows only the success toast', async () => {
+    let settle: (() => void) | undefined;
+    api.settled.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          settle = resolve;
+        }),
+    );
+    renderAsHost('FINANCE', 'UNPAID', 0);
+    act(() => button('Void invoice')!.click());
+    type('Wrong terms');
+    submit();
+    await act(async () => {
+      api.voids[0]!.resolve({ data: { voidInvoice: { id: INVOICE } } });
+    });
+    renderAsHost('FINANCE', 'VOID', 0);
+    await act(async () => {
+      settle!();
+    });
+    expect(document.body.textContent).toContain('Invoice voided.');
+    expect(document.body.textContent).not.toContain('Unable to void invoice.');
+  });
 });
+

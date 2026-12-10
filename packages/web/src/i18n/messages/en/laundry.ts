@@ -385,6 +385,7 @@ export const laundry = {
     reasonCount: '{count}/500',
     reasonRequired: 'Enter a reason.',
     reasonTooLong: 'Use 500 characters or fewer.',
+    relatedError: 'Unable to load related invoices.',
     replacedBy: 'Replaced by {number}',
     replaces: 'Replaces {number}',
     replacesUnknown: 'Replaces an earlier invoice',

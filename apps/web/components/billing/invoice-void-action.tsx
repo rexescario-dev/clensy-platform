@@ -61,6 +61,7 @@ export function InvoiceVoidAction({ invoice, lock, onSettled, role }: InvoiceVoi
         <InvoiceVoidDialog
           key={session}
           open
+          blockedReason={state === 'disabled' ? t('voiding.disabledHint') : null}
           error={voiding.error}
           submitting={voiding.pending}
           onClose={() => setSession(null)}

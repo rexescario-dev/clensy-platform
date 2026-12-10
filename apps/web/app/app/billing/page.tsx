@@ -186,8 +186,14 @@ function InvoiceDetailDrawer({
   return (
     <DetailDrawer open onClose={onClose} title={invoice.invoiceNumber}>
       <div className="flex flex-col gap-6">
-        {invoice.replacesInvoiceId || successor ? (
+        {invoice.replacesInvoiceId || successor || orderInvoices.error ? (
           <div className="flex flex-col gap-1 text-sm">
+            {/* #222 M7 observation 3: a failed lookup says so. */}
+            {orderInvoices.error ? (
+              <p role="alert" className="text-red-600">
+                {t('voiding.relatedError')}
+              </p>
+            ) : null}
             {invoice.replacesInvoiceId ? (
               <Link
                 className="text-slate-900 underline"

@@ -2,7 +2,7 @@
 import { useVoidInvoiceMutation } from '@clensy/client';
 import { useToast } from '@clensy/ui';
 import { useClensyTranslations } from '@clensy/web';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { graphQLErrorMessage } from './graphql-error-message';
 import type { LaundryMutationLock } from './use-laundry-mutation-lock';
 
@@ -37,6 +37,17 @@ export function useVoidInvoice({ invoiceId, lock, refetch }: UseVoidInvoiceOptio
   const inFlight = useRef(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Both hosts stop rendering the action once the refetch shows the invoice
+  // VOID, which unmounts the dialog and its inline alert. A failure that ends
+  // that way (e.g. "already void") is then shown as an error toast instead
+  // (#222 M7 observation 1).
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   async function voidInvoice(reason: string): Promise<boolean> {
     if (inFlight.current) return false;
@@ -58,13 +69,15 @@ export function useVoidInvoice({ invoiceId, lock, refetch }: UseVoidInvoiceOptio
       } catch (caught) {
         message = graphQLErrorMessage(caught);
       }
-      if (ok) toast.success(t('voiding.success'));
-      else setError(message ?? t('voiding.error.voidInvoice'));
+      const failure = ok ? null : (message ?? t('voiding.error.voidInvoice'));
+      if (failure === null) toast.success(t('voiding.success'));
+      else setError(failure);
       try {
         await refetch();
       } catch {
         // The invoice queries report their own errors.
       }
+      if (failure !== null && !mounted.current) toast.error(failure);
       return ok;
     } finally {
       inFlight.current = false;

@@ -36,6 +36,7 @@ const billing = vi.hoisted(() => ({
   // #222 decision l: the drawer's `InvoiceForOrder` nodes and every call's options.
   orderInvoiceOptions: [] as Array<{ fetchPolicy?: string; skip?: boolean; variables?: unknown }>,
   orderInvoices: [] as unknown[],
+  orderInvoicesError: undefined as Error | undefined,
   record: vi.fn(),
   records: [] as Deferred[],
   role: 'FINANCE',
@@ -63,8 +64,11 @@ vi.mock('@clensy/client', () => ({
   useInvoiceForOrderQuery: (options: { fetchPolicy?: string; skip?: boolean; variables?: unknown }) => {
     billing.orderInvoiceOptions.push(options);
     return {
-      data: options.skip ? undefined : { invoices: { nodes: billing.orderInvoices, pageInfo: { hasNextPage: false } } },
-      error: undefined,
+      data:
+        options.skip || billing.orderInvoicesError
+          ? undefined
+          : { invoices: { nodes: billing.orderInvoices, pageInfo: { hasNextPage: false } } },
+      error: options.skip ? undefined : billing.orderInvoicesError,
       loading: false,
       refetch: () => Promise.resolve(),
     };
@@ -168,6 +172,7 @@ beforeEach(() => {
   );
   billing.orderInvoiceOptions.length = 0;
   billing.orderInvoices = [];
+  billing.orderInvoicesError = undefined;
   billing.voids.length = 0;
   billing.voidInvoice.mockReset();
   billing.voidInvoice.mockImplementation(
@@ -404,6 +409,23 @@ describe('/app/billing voiding (#222)', () => {
     expect(document.body.textContent).toContain('Invoice voided.');
     expect(billing.invoiceRefetch).toHaveBeenCalledTimes(1);
     expect(billing.invoicesRefetch).toHaveBeenCalledTimes(1);
+  });
+
+  // #222 M7 observation 3: a failed lookup says so instead of degrading silently.
+  it('says when the related invoices cannot be loaded, keeping the Replaces link', () => {
+    billing.orderInvoicesError = new Error('network down');
+    openDrawer(REPLACEMENT);
+    const alert = [...drawer().querySelectorAll('[role="alert"]')].find(
+      (node) => node.textContent === 'Unable to load related invoices.',
+    );
+    expect(alert, 'related-invoices alert').toBeDefined();
+    expect(link('Replaces an earlier invoice')?.getAttribute('href')).toBe('/app/billing?detail=v1');
+  });
+
+  it('shows no related-invoices alert when the lookup succeeds', () => {
+    billing.orderInvoices = [REPLACEMENT, VOIDED];
+    openDrawer(REPLACEMENT);
+    expect(drawer().textContent).not.toContain('Unable to load related invoices.');
   });
 
   it('ANALYST sees no void action in the drawer', () => {
