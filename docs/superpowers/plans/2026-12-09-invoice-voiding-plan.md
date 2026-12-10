@@ -1351,3 +1351,38 @@ The M7 round 4 record and its M8–M10 above go into the new staged tree, which 
 | M10 | N/A |
 
 **Next:** commit exactly T3 as approved head A and verify `HEAD^{tree}`. Then commit this record as the docs-only commit and push to PR #267. Both wait for separate owner authorization. After that come CI and the merge-preflight readiness run. Merge only on an explicit owner request.
+
+## Slice retrospective (resolution of the retrospective notes)
+
+Recorded 2026-12-10 at the owner's request, after M7 round 5 approved `T3` (head A `db15f27`). This section is docs-only. No code, test, spec requirement or plan task changes, and the approved tree is untouched.
+
+**Review: self-review** (CLAUDE.md "M7 code review: who reviews": a docs-only change may be self-reviewed, labelled as such). The reviewer is the M6 implementer. The check: every statement below matches the M6 amendment 2 execution record, the M7 round 4 and round 5 records, and the evidence in `evidence/222/m6a2/`, `m6a3/` and `m7r5/`.
+
+### R1. A test written after its implementation (deviation D8)
+
+- **What happened.** In Task 16 the laundry card's per-invoice version wiring was written before tests 16.2, 16.3 and 16.3a. The plan's Step 1 ("Failing tests") and Step 2 ("Run: … fail") came after Step 3 in practice.
+- **Detection.** The implementer saw it while writing the tests. Failing-first was then shown by reverse-applying the card diff to its `T` version: all three new tests failed (`m6a2/t16-card-failing-first.log`). The diff was re-applied, and D8 was recorded in the M6 record. M7 round 4 reviewed D8 and accepted it.
+- **Impact.** None on the shipped behavior: the tests failed against the old code and pass against the new, and break runs (m), (n), (n3) and (o) pin them. The cost is process: the tests were not allowed to shape the design. One defect was still caught by a test (D7: the panel baseline was not keyed by invoice). The tests did their job even though they came second.
+- **Cause.** The task touched three production files and three test files. The card wiring looked mechanical next to the panel change, so the implementer worked in file order rather than step order.
+- **Resolution, applied from now on in this project's M6 work:**
+  1. For each plan task, run and save the failing-first output, to the evidence directory, before the first production edit of that task.
+  2. When a task spans several production files, take the test-first cycle one file at a time.
+  3. If an implementation is found to have come first, revert it to show failing-first, as was done here, and record a deviation. Never skip the evidence.
+
+  The workflow already requires all three (`docs/workflows/`, M6). They are restated as practice, not as new policy, and no workflow asset changes.
+
+### R2. Inconsistent record placement across review rounds (M7 round 5 findings 1–3)
+
+- **What happened.** The M7 round 4 record said it would go "in the docs-only commit on top of A". Its findings were then resolved, so it went into the next staged tree `T3`. The supersession chain and one "recorded below" pointer were not written down. M7 round 5 found all three, and its record corrects them.
+- **Cause.** Each record stated its own placement when it was written, before the next round's outcome was known.
+- **Resolution, applied from now on:**
+  - A review record states its placement only once its round is final, that is, when no further code change follows.
+  - Every tree supersession is written as an explicit chain (`T → T2 → T3`) at the time it happens.
+  - The final placement is: the approved tree is committed exactly, and the last review record and M8–M10 go in one docs-only commit on top of it. That is the placement used for `db15f27` and `d850b10`.
+
+### R3. Fixture and harness lessons (D9, D10)
+
+- **16.5 (D9).** The first fixture tried to void a paid invoice, which the refund-first rule forbids. **Practice:** when a test drives a guarded action, check the guard's preconditions against the fixture before writing the assertions.
+- **15.4 (D10).** The test passed under break (k), because jsdom left focus on the body either way. **Practice:** a characterization test of a "no focus move" case must also assert the absent element and the absent attribute, not only where focus is. Break-run every characterization test.
+
+No open retrospective items remain for #222.
