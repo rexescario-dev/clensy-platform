@@ -4,7 +4,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | **Accepted** (M5 round 3), 2026-12-10 — M4 revision 3. **M6 is not authorized**: the owner authorizes implementation in a separate decision. The plan file is uncommitted, on the owner's instruction (no further commits during M4/M5). |
+| Status | **Accepted** (M5 round 3), 2026-12-10 — M4 revision 3. Committed as `5a87f80` on the owner's authorization (2026-12-10), which also authorized M6. **M6 Complete** (2026-12-10): see "M6 execution record". Push, PR, deployment and merge remain separately gated. |
 | M5 history | **Round 1** (2026-12-10, fresh independent reviewer, most capable model, read-only, nothing executed; reviewed revision 1 uncommitted): **Returned for Revision**. Five blockers: (1) `fk_invoice_voided_by_staff_tenant` breaks the bare `TRUNCATE "payment_entity", "admin_user_entity"` in `admins.service.e2e-spec.ts` and `admins.service.disable-concurrency.e2e-spec.ts`; (2) `billing.service.e2e-spec.ts` constructs `InvoicesService` directly, so Task 3's new constructor parameters break `tsc` and that suite; (3) two hard-coded counts are not updated (`root-operation-authorization` 65, release-gate `matrixKeys` 67); (4) decision g dropped spec §4.10's destructive confirm button on a false claim (`Button` has a `destructive` variant, and `Modal` and `Button` are exported from `@clensy/ui`); (5) the laundry page's "Replaces INV-…" had no link target. Decisions a–e and h–n confirmed; f confirmed with an amendment (count only row-lock waits); g challenged. Revision 2 resolves all five and applies the amendment and the non-blocking notes: see "M5 round 1 resolution". **Round 2** (same reviewer, 2026-12-10, revision 2): **Returned for Revision**. B1–B5, the decision f amendment and notes 1–8 are verified resolved. One new blocker: the Task 6 break run "remove the audit transaction wrapper" cannot fail case 9. Revision 3 replaces it with a break that swallows the audit error, and folds in round 2's notes 1–2 (assert `data-variant`; route Escape through the guard). **Round 3** (same reviewer, 2026-12-10, revision 3): **Accepted**, with no plan blockers. The new break makes case 9 fail as stated (the invoice ends `VOID`, and the request returns success instead of 500). Every round 1 and round 2 verification still holds. Two items remain predictions until M6 runs them: the billing-lock suites pass only because the e2e run is serial, and Task 6 concurrency case 4 may be decided at the pre-check rather than the index (case 10 covers the index path). |
 | Date | 2026-12-09 |
 | Tracking issue | [#222](https://github.com/rexescario-dev/clensy-platform/issues/222) "Invoice voiding: define and implement the transition to VOID" |
@@ -516,3 +516,104 @@ Per spec §2 and §9: automatic voiding on order cancel; payment transfer to a r
 | Scratch databases from the migration suite (`ScratchDatabases`) | Yes, per run | Dropped by the suite itself | None needed (suite-owned) | — |
 | Databases `clensy_e2e`, `clensy`, `clensy_test` | No | Keep | Never as part of this closeout | — |
 | Docker images, containers, volumes | No | Keep | Never as part of this closeout | — |
+
+## M6 execution record
+
+Executed 2026-12-10 on `feat/222-invoice-voiding`, natively (one implementer, the plan's task order), on the owner's authorization. Per-task evidence, break runs and logs: `/home/rex/Project/ContextForge/repositories/clensy-platform/evidence/222/m6/` (`m6-log.md`, `t10-*.log`).
+
+### Commits
+
+| Task | Commit |
+| --- | --- |
+| Plan | `5a87f80` |
+| 1 Domain | `4d634d9` |
+| 2 Persistence, migration, coupled suites | `325c4e9` |
+| 3 `voidInvoice` | `3de09ca` |
+| 4 Replacement generation | `3a94632` |
+| 5 GraphQL and guard suites | `94bb9e0` |
+| 6 API e2e and concurrency | `b59e2cb` |
+| 7 Client operations | `6185f2a` |
+| 8 Web rules, hook, copy, amount due | `9f0da9b` |
+| 9 Web components and wiring | `12bdd3c` |
+
+### Deviations
+
+- **D1 — e2e database.** `DB_NAME=clensy_e2e` is refused by the e2e target guard (`^(?=.{6,63}$)[a-z][a-z0-9_]*_test$`). Every e2e run used the default target `clensy_test@localhost:5432`. The plan's intent (never the dev database `clensy`) holds.
+- **D2 — `payments.e2e-spec.ts` VOID fixture** (Task 2). It set `paymentStatus = 'VOID'` alone, which `ck_invoice_void_fields` now rejects. It sets the three void fields too, the state `voidInvoice` produces. Test-only.
+- **D3 — `payments.concurrency.e2e-spec.ts` barrier** (Task 2). The four new columns pushed `FROM "invoice_entity"` past `pg_stat_activity.query`'s 1024-byte truncation, so the barrier never matched (timeouts 2/2). `INVOICE_LOCK_QUERY` now matches `/^SELECT "InvoiceEntity"\."id"/`; the granted-lock check is unchanged. Test-only; no `modules/payments` source change.
+- **D4 — two listed test files unchanged** (Task 9). `lib/laundry-invoice-payment.test.ts` and `lib/laundry-order-page.test.ts`: Step 3 keeps `laundryInvoiceView` and `currentLaundryOrderSection` unchanged and narrows their input in the page, so the "active invoice exists" rule is pinned at page level (render cases 2, 3, 7; break B3).
+- **D5 — no separate `migration:run`** (Task 10 Step 2). The e2e `globalSetup` creates and migrates its guarded `*_test` target (`applied=1` on the first Task 2 run, `applied=0` since). A bare `migration:run` reads `apps/api/.env` and could reach `clensy`.
+- **Not observed failing first:** the Task 8 copy contract (type-level; `tsc` not run before the copy existed) and the Task 9 `invoice-void-action` / `invoice-void-details` render tests (written after the components). The latter are pinned by breaks B1 and B2.
+
+### Break and characterization runs (each outside the commit, restored, never committed)
+
+| Task | Break | Result |
+| --- | --- | --- |
+| 2 | `down` restores `uq_invoice_laundry_order` as an index, not a constraint | Migration case 10 failed, alone |
+| 6 | Void reads without `lockForPayment` | Concurrency case 1 failed (the void succeeded on an invoice holding money); case 3 also failed |
+| 6 | Audit error swallowed | Case 9 failed (`INTERNAL_SERVER_ERROR` expected, request succeeded) |
+| 6 | Conflict mapping = active index only | Case 10 failed (`isInvoiceGenerationConflict(replaces)` false) |
+| 6 | #39 `assertNotVoid` no-op (characterization) | Case 4 failed at the record assertion; with that removed in a scratch copy, at the refund assertion |
+| 8 | `amountDueView` treats every status as VOID (characterization) | The three existing cases failed |
+| 9 | B1: dialog submit not destructive | The destructive-submit case failed |
+| 9 | B2: dialog dismissal guard removed | The Escape/Cancel-while-submitting case failed |
+| 9 | B3: page uses every invoice by position | 5 failed (render 1, 2, 3, 7; interaction void case) |
+
+### Predictions vs. results
+
+- **Billing test-lock serialization (M5 round 3 prediction):** held. The admins suites' explicit `TRUNCATE` list and the billing suites passed in the full serial run (`maxWorkers: 1`).
+- **Concurrency ordering (decision f):** `billing-voiding` 15/15 on three consecutive runs, then again in the full run. PostgreSQL's first-come, first-served tuple-lock queue held; no assertion was loosened.
+- **Concurrency case 4 (two replacement generations):** outcomes pass. Which check decided the loser is not observed: the loser's message is the same at every point. Case 10 pins the replaces-index path on a real PostgreSQL error, as the plan foresaw.
+
+### Task 10 verification (actual)
+
+| Command | Result |
+| --- | --- |
+| `pnpm lint` | exit 0 (6/6 tasks) |
+| `pnpm --filter api exec tsc --noEmit` | exit 0 |
+| `pnpm --filter web exec tsc --noEmit` | exit 0 |
+| `pnpm test` | exit 0: api 94 suites / 1481 tests; web 72 files / 2793; `@clensy/web` 18 / 436; `@clensy/ui` 11 / 124; `@clensy/validation` 6 / 79; `@clensy/client` 2 / 15 |
+| `pnpm build` | exit 0 (7/7 tasks) |
+| `pnpm --filter api test:e2e` (target `clensy_test`) | exit 0: 70 suites / 771 tests, 148.9 s; includes the release gate, `billing-voiding`, `billing-voiding.concurrency`, `add-invoice-voiding.migration`, `payments*`, `admins.service*` |
+
+### Browser check
+
+**Not performed** (the #39 precedent). The running `clensy-platform-api-1` was built from `main` (image created 2026-12-09) and rejects `voidInvoice` ("Cannot query field \"voidInvoice\" on type \"Mutation\""). Checking this branch would mean rebuilding and recreating the owner's running API and web containers and migrating the dev database `clensy`. The check would also create `VOID` rows, after which this migration's `down` refuses, so `clensy` would stay on the new schema. That needs the owner's decision, and the plan marks `clensy` "Keep". The six planned scenarios remain unchecked in a real browser; the same behaviours are covered by the jsdom, render and e2e tests above.
+
+### Slice Completion Report
+
+| Field | Result |
+| --- | --- |
+| Slice | #222 Invoice voiding and replacement |
+| Tracking | https://github.com/rexescario-dev/clensy-platform/issues/222 |
+| M4 | Plan **Accepted** |
+| M5 | Review **Accepted** (round 3) |
+| M6 | **Complete** |
+| M7 | Pending |
+| M8 | Pending |
+| M9 | Pending |
+| Branch | `feat/222-invoice-voiding` |
+| PR | none (not authorized) |
+| Status | **Ready for M7** |
+
+#### Shipped
+
+- `voidInvoice` for `TENANT_OWNER` and `FINANCE`: a reason of 1–500 code points, refused while the invoice holds money or is already void, decided under the #39 invoice lock, with an atomic `invoice.voided` audit event.
+- Void invoices keep their number, lines and payment history. Payments and refunds stay refused on them (#39 unchanged).
+- A replacement invoice can be generated once every invoice of the order is void. It links its predecessor through `replacesInvoiceId`, one replacement per void invoice, enforced by partial unique indexes.
+- Web: the void action and dialog, the void list and "Replaces" link on the laundry order page, and the void details plus "Replaces" / "Replaced by" in the billing drawer. A void invoice shows no amount due.
+
+#### Validation
+
+| Check | Result |
+| --- | --- |
+| Tests | **Passed** (unit and e2e, above) |
+| Typecheck | **Passed** |
+| Lint | **Passed** |
+| Build | **Passed** |
+| Package validation | N/A |
+
+#### Next Gate
+
+**M7 — Code Review** (fresh independent reviewer, most capable model)
+
