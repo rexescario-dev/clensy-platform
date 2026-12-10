@@ -4,7 +4,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | **Accepted** (M5 round 3), 2026-12-10 — M4 revision 3. Committed as `5a87f80` on the owner's authorization (2026-12-10), which also authorized M6. **M6 Complete** (2026-12-10): see "M6 execution record". **M7 Approved for merge** (2026-12-10, fresh independent reviewer): see "M7 review record". **M6 revision** (2026-12-10, owner request: resolve the M7 observations): see "M6 revision: M7 observations". The M7 approval of `74327c7` does not cover it; M7 is repeated on the revised head. The M8 N/A record below predates the revision. Push, PR, deployment and merge remain separately gated. |
+| Status | **Accepted** (M5 round 3), 2026-12-10 — M4 revision 3. Committed as `5a87f80` on the owner's authorization (2026-12-10), which also authorized M6. **M6 Complete** (2026-12-10): see "M6 execution record". **M7 Approved for merge** (2026-12-10, fresh independent reviewer): see "M7 review record". **M6 revision** (2026-12-10, owner request: resolve the M7 observations): see "M6 revision: M7 observations". **M7 round 2 Approved for merge** (2026-12-10, a fresh independent reviewer on `c62fdaa`; approved head **A = `c62fdaa`**): see "M7 review record, round 2". M8 and M9 are re-recorded against the revised head. Push, PR, deployment and merge remain separately gated. |
 | M5 history | **Round 1** (2026-12-10, fresh independent reviewer, most capable model, read-only, nothing executed; reviewed revision 1 uncommitted): **Returned for Revision**. Five blockers: (1) `fk_invoice_voided_by_staff_tenant` breaks the bare `TRUNCATE "payment_entity", "admin_user_entity"` in `admins.service.e2e-spec.ts` and `admins.service.disable-concurrency.e2e-spec.ts`; (2) `billing.service.e2e-spec.ts` constructs `InvoicesService` directly, so Task 3's new constructor parameters break `tsc` and that suite; (3) two hard-coded counts are not updated (`root-operation-authorization` 65, release-gate `matrixKeys` 67); (4) decision g dropped spec §4.10's destructive confirm button on a false claim (`Button` has a `destructive` variant, and `Modal` and `Button` are exported from `@clensy/ui`); (5) the laundry page's "Replaces INV-…" had no link target. Decisions a–e and h–n confirmed; f confirmed with an amendment (count only row-lock waits); g challenged. Revision 2 resolves all five and applies the amendment and the non-blocking notes: see "M5 round 1 resolution". **Round 2** (same reviewer, 2026-12-10, revision 2): **Returned for Revision**. B1–B5, the decision f amendment and notes 1–8 are verified resolved. One new blocker: the Task 6 break run "remove the audit transaction wrapper" cannot fail case 9. Revision 3 replaces it with a break that swallows the audit error, and folds in round 2's notes 1–2 (assert `data-variant`; route Escape through the guard). **Round 3** (same reviewer, 2026-12-10, revision 3): **Accepted**, with no plan blockers. The new break makes case 9 fail as stated (the invoice ends `VOID`, and the request returns success instead of 500). Every round 1 and round 2 verification still holds. Two items remain predictions until M6 runs them: the billing-lock suites pass only because the e2e run is serial, and Task 6 concurrency case 4 may be decided at the pre-check rather than the index (case 10 covers the index path). |
 | Date | 2026-12-09 |
 | Tracking issue | [#222](https://github.com/rexescario-dev/clensy-platform/issues/222) "Invoice voiding: define and implement the transition to VOID" |
@@ -739,4 +739,44 @@ On 2026-12-10 the owner asked for the six non-blocking M7 observations to be res
 - `billing-voiding*` plus `payments.concurrency`: 23/23 on three consecutive runs.
 
 Logs: `/home/rex/Project/ContextForge/repositories/clensy-platform/evidence/222/m6r/`.
+
+## M7 review record, round 2
+
+| Field | Value |
+| --- | --- |
+| Decision | **Approved for merge** |
+| Date | 2026-12-10 |
+| Reviewer | A new, fresh, independent agent context on the most capable model (`opus`). It is not the round 1 reviewer and did not implement the change. **Not a self-review.** |
+| Subject | `feat/222-invoice-voiding` @ `c62fdaa` (code head `fe3f959`). Full change set `470380ac..c62fdaa`; revision `74327c7..fe3f959`. **Approved head A = `c62fdaa`.** |
+| Accepted specification / plan | as in round 1 |
+| Blocking findings | None |
+
+**Plan tasks:** Tasks 1–9 ✓, and the M6 revision ✓ (observations 1a, 1b, 3, 4, 5 and 6; observation 2 has no change). Task 10 ✓, except Step 3 (browser check), which is disclosed and not a blocker.
+
+**The reviewer ran, on `c62fdaa`:**
+- web: 72 files / 2798 tests;
+- api: 94 suites / 1481 tests;
+- api, web and `@clensy/web` `tsc`: clean;
+- api and web lint: clean;
+- client: 15/15;
+- targeted e2e (`billing-voiding` + `payments.concurrency`): 23/23 on three runs;
+- full e2e on `clensy_test`: 70 suites / 772 tests, 168.6 s.
+
+**Its break runs:**
+- **Barrier:** restricted to ungranted tuple locks, it times out. This shows that on PostgreSQL 16 the head waiter holds a *granted* tuple lock, which the committed matcher relies on.
+- **Conflict mapping off, or active-index mapping off:** cases 4 and 6 fail.
+- **Replaces-index mapping off:** all pass. Both races are refused by the active index; case 10 covers the replaces index.
+- **W1, W2, W2b, W3:** each fails only its assigned case.
+- **W2c** (StrictMode-unsafe ref): the committed suite still passes; only a scratch StrictMode test caught it.
+- **Scratch StrictMode tests on the committed code:** 4/4 pass.
+
+**Its non-blocking observations** (recorded, not acted on; none is a correctness or data-integrity problem):
+1. The hook's `mounted` ref is StrictMode-correct (verified), but no committed test pins that.
+2. The toast after an unmount relies on Apollo applying the refetched data before `await refetch()` resumes. If it does not, the message is not shown, which is the same as before the revision.
+3. The barrier comment "never for a plain read or an insert" overstates. An insert whose foreign-key check waits on a `FOR UPDATE`-locked invoice also takes these locks. That case cannot happen in these tests.
+4. The observation 2 rationale ("no lock an e2e test could hold") is slightly overstated. A spy barrier could reach the window, but the resolution still conforms to the spec and plan.
+5. The revision's break runs were recorded only in the plan. **Done:** archived to `evidence/222/m6r/break-runs.md`.
+6. The dialog's `blockedReason` text has no `aria-describedby` link and is not a live region (minor accessibility).
+7. Process: the revision was treated as ordinary M6 rework on an unshipped slice, at the owner's request, followed by a fresh M7. M8 and M9 must be re-recorded against the revised head.
+8. The browser check is still outstanding, including the revision's new UI states.
 
