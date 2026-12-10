@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | **Draft** — 2026-12-10 (revision 2; awaiting the owner's M3 decision) |
+| Status | **Accepted** — 2026-12-10 (revision 2) |
 | Revision | 2 — 2026-12-10. Applies M3 round 1 findings R1-1 to R1-4 (§1.1, §1.2, §3, §4, §5, §7). Revision 1 (SHA-256 `0b9ef7546b6cc8e105d0956fb12ef787f6a20f0aa2a40925886a9a9f8540cdb3`) was the subject of M3 round 1. |
 | Date | 2026-12-10 |
 | Document kind | Architecture RFC (web presentation contract) |
@@ -12,7 +12,7 @@
 | Followed by | None. |
 | Pre-M2 decision | Owner, 2026-12-10 (brainstorm), approved for documentation: (1) clear the error when any of the four fields changes; (2) clear it at the start of every submit-handler call, before application validation; (3) keep the lock-reason behaviour; (4) do not change the shared mutation hook. Two approaches were rejected: clearing on submit only, because it misses the reported repro (§1.2), and resetting the hook's `error`. |
 | M3 history | **Round 1: Accepted, no blocking findings.** 2026-12-10, on revision 1. The reviewer was a fresh agent that had not authored the spec, and it reviewed against `main` at `bcf92ad`. It ran the existing panel test file (38/38 passing) and confirmed that T1–T4 fail on `main` on their "no alert" assertion. Non-blocking findings: **R1-1** (medium): rule 2 *can* be observed on its own, through a clock moving backwards after a write-stage failure, because `pastManilaInstant` compares against the live `Date.now()`; add a test. **R1-2** (low): an in-flight-guard refusal does not set the hook's `error`. **R1-3** (low): say what happens to an edit made while a write is in flight. **R1-4** (low): give full paths for the host tests. Revision 2 applies all four (§1.1, §1.2, §3, §4, §5, §7; new test T5). Revision 2 has **not** had another independent M3 review: its changes are the corrections the round 1 reviewer specified, applied by the author. |
-| M3 decision | Pending: the owner's decision on round 1's Accept, with R1-1 to R1-4 applied in revision 2. |
+| M3 decision | **Accepted** — 2026-12-10, by the owner, on M3 round 1's Accept, with R1-1 to R1-4 applied in revision 2 (committed in `0b7fc57`; SHA-256 `9a61e73af53ec3b5053e55801754b8afaadf172dfe3201e95b603c00d3906cd1`; that value is from before this row and the Status row were filled in). The owner judged that a second independent review is not needed for these reviewer-requested corrections. **§7.2 accepted:** a field edit also hides a previous lock-refusal reason; the next submit rechecks the lock and shows the reason if it is still held. T1–T5 accepted, including T5's clock-rollback case. The existing lock-reason and retry-key tests stay unchanged, and all five new tests must be shown failing before the fix. This decision authorizes M4 planning only. M6 needs M5 acceptance and the owner's authorization. No push, PR or publication is authorized. |
 
 ---
 
