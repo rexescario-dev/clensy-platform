@@ -527,7 +527,7 @@ describe('/app/laundry intake modal', () => {
     expect(customerOptions()).toHaveLength(0);
     act(() => vi.advanceTimersByTime(300));
     expect(customerOptions().map((option) => option.textContent)).toEqual([
-      'Ana Reyes555-0101',
+      'Ana Reyes555-0101 · ana@example.com',
       'Ana Reyesana.r@example.com',
     ]);
   });
@@ -591,10 +591,10 @@ describe('/app/laundry intake modal', () => {
     act(() => vi.advanceTimersByTime(300));
     searched('%an%');
     // The truncated state comes from this response: its one node is listed, and totalCount 21 > 1.
-    expect(customerOptions().map((option) => option.textContent)).toEqual(['Ana Reyes555-0101']);
-    expect(popup().textContent).toContain('More customers match. Type more of the name to narrow the search.');
+    expect(customerOptions().map((option) => option.textContent)).toEqual(['Ana Reyes555-0101 · ana@example.com']);
+    expect(popup().textContent).toContain('More customers match. Type more of the name, phone or email to narrow the search.');
     expect(popup().textContent).not.toContain('No customers match.');
-    expect(region.textContent).toBe('More customers match. Type more of the name to narrow the search.');
+    expect(region.textContent).toBe('More customers match. Type more of the name, phone or email to narrow the search.');
 
     typeCustomer('ana');
     expect(region.textContent).toBe('Searching…');
@@ -767,7 +767,7 @@ describe('/app/laundry intake modal', () => {
     runFocusTimer();
     expect(document.querySelector('#laundry-customer-error')!.textContent).toBe('customerId must be a string');
     expect(customerField().getAttribute('aria-invalid')).toBe('true');
-    expect(customerField().getAttribute('aria-describedby')).toBe('laundry-customer-error');
+    expect(customerField().getAttribute('aria-describedby')).toBe('laundry-customer-hint laundry-customer-error');
     expect(document.activeElement).toBe(customerField());
     expect(dialog()!.querySelector('[role="alert"]')).toBeNull();
     expect(button('Create order').disabled).toBe(false);

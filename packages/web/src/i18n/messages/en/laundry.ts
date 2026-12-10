@@ -34,10 +34,12 @@ export const laundry = {
     customer: {
       empty: 'No customers match.',
       error: 'Unable to search customers.',
+      hint: 'Search by name, phone or email.',
       label: 'Customer',
-      more: 'More customers match. Type more of the name to narrow the search.',
+      more: 'More customers match. Type more of the name, phone or email to narrow the search.',
       required: 'Select a customer.',
       searching: 'Searching…',
+      selected: 'Selected:',
     },
     failure: 'Unable to create laundry order.',
     fulfillment: {
