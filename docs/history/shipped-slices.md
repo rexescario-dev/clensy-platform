@@ -177,3 +177,11 @@ Shipped in this slice (PR [#238](https://github.com/rexescario-dev/clensy-platfo
 - Spec (Accepted): [2026-11-26-graphql-error-stacktrace-design.md](../superpowers/specs/2026-11-26-graphql-error-stacktrace-design.md)
 - Plan (Accepted): [2026-11-26-graphql-error-stacktrace-plan.md](../superpowers/plans/2026-11-26-graphql-error-stacktrace-plan.md)
 - Current behavior: [local development](../getting-started/local-development.md#debugging)
+
+## Customer search by email and phone (#182)
+
+Shipped in this slice. `CustomerType.email` and `CustomerType.phone` are `@FilterableField`s, so the root `customers` connection's `CustomerFilter` accepts them (and, as the library's consequence, `CustomerSortFields` and the customer relation filters on bookings, invoices and laundry orders do too). The intake customer picker uses them: an `or` of `fullName`, `phone` and `email` `iLike`, plus an exact-email read pinned first. Tenant isolation is unchanged: the client filter is AND-ed with the tenant read authorizer's filter, for the nodes and the `totalCount`. No new endpoint, migration or index; each search statement stays under 100 ms p95 at 10,000 customers per tenant.
+
+- Spec (Accepted): [laundry orders lifecycle, Amendment #182 §9](../superpowers/specs/2026-09-06-laundry-orders-lifecycle-design.md#9-amendment-182--customer-search-by-name-phone-and-email)
+- Plan (Accepted): [2026-12-10-laundry-intake-customer-search-email-phone-plan.md](../superpowers/plans/2026-12-10-laundry-intake-customer-search-email-phone-plan.md)
+- Current behavior: [`apps/web/README.md`](../../apps/web/README.md) (laundry intake dialog)
