@@ -354,6 +354,15 @@ afterEach(() => {
 });
 
 describe('/app/laundry list interactions', () => {
+  // #182 characterization: the order list's own search stays a name-only
+  // filter; only the intake customer search also matches phone and email.
+  it('keeps the order list search a name-only filter', () => {
+    start();
+    act(() => typeSearch('ana@example.com'));
+    act(() => vi.advanceTimersByTime(300));
+    expect(nav.queryVariables.at(-1)?.filter).toEqual({ customer: { fullName: { iLike: '%ana@example.com%' } } });
+  });
+
   it('composes a filter change and a debounced search made before React re-renders', () => {
     start();
     act(() => typeSearch('ana'));
@@ -493,6 +502,40 @@ describe('/app/laundry list interactions', () => {
 });
 
 describe('/app/laundry intake modal', () => {
+  it('shows Selected: and the chosen namesake\'s email, and the next keystroke removes it and the selection', async () => {
+    start();
+    openCreate();
+    expect(dialog()!.textContent).not.toContain('Selected:');
+    typeCustomer('ana');
+    act(() => vi.advanceTimersByTime(300));
+    act(() => customerOptions()[1].click()); // the namesake with no phone
+    expect(customerField().value).toBe('Ana Reyes');
+    expect(dialog()!.textContent).toContain('Selected: ana.r@example.com');
+    expect(dialog()!.textContent).not.toContain('Selected: ana@example.com');
+    typeCustomer('Ana Reyes ');
+    expect(dialog()!.textContent).not.toContain('Selected:');
+    await submitCreate();
+    expect(nav.receiveCalls).toEqual([]);
+    expect(document.querySelector('#laundry-customer-error')!.textContent).toBe('Select a customer.');
+  });
+
+  // #182 characterization: an empty input sends no customer read.
+  it('an empty input sends no customer read, on either query hook', () => {
+    start();
+    openCreate();
+    expect(nav.customerQueries.length).toBeGreaterThan(0);
+    expect(nav.exactQueries.length).toBeGreaterThan(0);
+    typeCustomer('ana');
+    act(() => vi.advanceTimersByTime(300));
+    expect(nav.customerQueries.at(-1)?.skip).toBe(false);
+    expect(nav.exactQueries.at(-1)?.skip).toBe(false);
+    typeCustomer('');
+    typeCustomer('   ');
+    act(() => vi.advanceTimersByTime(300));
+    expect(nav.customerQueries.at(-1)?.skip).toBe(true);
+    expect(nav.exactQueries.at(-1)?.skip).toBe(true);
+  });
+
   it('searches customers by name on the server, 20 at most, never the first 100 unfiltered', () => {
     start();
     expect(nav.customerQueries.every((options) => options.skip === true)).toBe(true);
@@ -767,7 +810,10 @@ describe('/app/laundry intake modal', () => {
     runFocusTimer();
     expect(document.querySelector('#laundry-customer-error')!.textContent).toBe('customerId must be a string');
     expect(customerField().getAttribute('aria-invalid')).toBe('true');
-    expect(customerField().getAttribute('aria-describedby')).toBe('laundry-customer-hint laundry-customer-error');
+    // Error, hint and the selected line coexist in the description (§9.5.5).
+    expect(customerField().getAttribute('aria-describedby')).toBe(
+      'laundry-customer-hint laundry-customer-selection laundry-customer-error',
+    );
     expect(document.activeElement).toBe(customerField());
     expect(dialog()!.querySelector('[role="alert"]')).toBeNull();
     expect(button('Create order').disabled).toBe(false);
