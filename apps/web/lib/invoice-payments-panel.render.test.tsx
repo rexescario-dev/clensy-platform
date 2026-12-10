@@ -640,3 +640,97 @@ describe('InvoicePaymentsPanel historyVersion (#222 spec revision 4)', () => {
     expect(panel.refetch).toHaveBeenLastCalledWith({ id: 'i2', offset: 0 });
   });
 });
+
+describe('InvoicePaymentsPanel stale submit error (#231)', () => {
+  const REFUND_ERROR = "This refund is more than the payment's refundable amount of ₱0.00.";
+  const RECORD_ERROR = 'Server says no.';
+
+  function openRecord() {
+    click(buttons('Record payment')[0]!);
+  }
+
+  function openRefund() {
+    click(refundButtons()[0]!);
+  }
+
+  function alertText(): string | null {
+    return dialog().querySelector('[role="alert"]')?.textContent ?? null;
+  }
+
+  // A write-stage failure with a server message; the setup check.
+  async function failWith(write: Deferred, message: string) {
+    await act(async () => {
+      write.reject({ graphQLErrors: [{ extensions: { originalError: { message } } }] });
+    });
+    expect(alertText()).toBe(message);
+  }
+
+  it.each<[string, () => void]>([
+    ['method', () => choose('GCASH')],
+    ['amount', () => type('input[name="payment-amount"]', '150.00')],
+    ['reference', () => type('input[name="payment-reference"]', 'R-1')],
+    ['paid-at', () => type('input[name="payment-paid-at"]', '2026-11-01T09:30')],
+  ])('refund: editing %s hides the server error', async (_label, edit) => {
+    render('FINANCE');
+    openRefund();
+    choose('CASH');
+    submit();
+    await failWith(panel.refunds[0]!, REFUND_ERROR);
+    edit();
+    expect(alertText()).toBeNull();
+    expect(panel.refund).toHaveBeenCalledTimes(1);
+  });
+
+  it('refund: a resubmit that fails validation shows only the inline error', async () => {
+    render('FINANCE');
+    openRefund();
+    choose('CASH');
+    submit();
+    await failWith(panel.refunds[0]!, REFUND_ERROR);
+    type('input[name="payment-amount"]', '200.01');
+    submit();
+    expect(dialog().textContent).toContain('A refund cannot exceed ₱200.00.');
+    expect(alertText()).toBeNull();
+    expect(panel.refund).toHaveBeenCalledTimes(1);
+  });
+
+  it('record: editing a field hides the server error', async () => {
+    render('FINANCE');
+    openRecord();
+    choose('CASH');
+    submit();
+    await failWith(panel.records[0]!, RECORD_ERROR);
+    type('input[name="payment-reference"]', 'R-1');
+    expect(alertText()).toBeNull();
+    expect(panel.record).toHaveBeenCalledTimes(1);
+  });
+
+  it('record: a resubmit that fails validation shows only the inline error', async () => {
+    render('FINANCE');
+    openRecord();
+    choose('CASH');
+    submit();
+    await failWith(panel.records[0]!, RECORD_ERROR);
+    type('input[name="payment-amount"]', '0');
+    submit();
+    expect(dialog().textContent).toContain('Enter an amount greater than zero.');
+    expect(alertText()).toBeNull();
+    expect(panel.record).toHaveBeenCalledTimes(1);
+  });
+
+  it('record: a resubmit that fails validation without an edit (clock moved back) shows only the inline error', async () => {
+    render('FINANCE');
+    openRecord();
+    choose('CASH');
+    type('input[name="payment-paid-at"]', '2026-11-02T10:00');
+    submit();
+    expect(panel.records[0]!.options.variables.input.paidAt).toBe('2026-11-02T10:00:00+08:00');
+    await failWith(panel.records[0]!, RECORD_ERROR);
+    // 09:30 in Manila, before the edited 10:00.
+    vi.setSystemTime(new Date('2026-11-02T01:30:00.000Z'));
+    submit();
+    expect(dialog().textContent).toContain('Enter a time that is not in the future.');
+    expect(alertText()).toBeNull();
+    expect(panel.record).toHaveBeenCalledTimes(1);
+  });
+});
