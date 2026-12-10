@@ -4,7 +4,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | **Accepted** — 2026-12-11 (revision 1) |
+| Status | **Accepted** — 2026-12-11 (revision 1). **Amendment A1: Accepted** — 2026-12-11, revision 2 (section "Amendment A1"). |
 | M5 history | **Round 1: Accepted, no plan blockers**, 2026-12-11, on revision 1 (SHA-256 `bc08fbd5630cb6dff68c2004c0a1abdc916f2d939e31b0ec3636a406db73f625`). The reviewer was a fresh agent that did not author the plan or the spec and did not review the spec. It executed the plan in a throwaway copy of `2a6b2a8` (`/tmp/claude-1000/s/174771242624/scratchpad/m5/repo`) and every Expected line it ran matched: baselines `@clensy/web` 436, web 2833; Task 1 fail-first 3/3 with the quoted messages, then 3 passed, build exit 0, guard probe TS2578 at `(11,1)`; Task 2 fail-first 5 failed / 2 passed with the quoted messages, Break T and Break U each failed only their own characterization test, numstat `18	3`, 7 passed; Task 3 `tsc` exit 0, `turbo run lint --force` 6/6, `turbo run test --force` 10/10 (web 2840, `@clensy/web` 439, api 1481, ui 124, validation 79, client 15), single-map grep as stated. **N1 (non-blocking):** the closeout inventory omitted the M5 copy; applied below in the inventory. **N2 (non-blocking):** Task 3 Step 5's grep only finds a second map that reuses the same key strings; no change, M7 confirms that `page.tsx` declares no map. **O1 (optional):** the 5th-column and `dt`/`dd` selectors are sound; a column reorder would need the index updated. **O2 (optional):** `keys[status]` would reach `t` for an inherited property name such as `constructor`; no real status hits it, and `bookingStatusBadge` shares it; not applied. |
 | M5 decision | **Accepted** — 2026-12-11, by the owner, on revision 1 on M5 round 1's Accept, with N1 applied as an inventory row (this edit). The owner authorized all M6 and M7 tasks with no commits, pushes or PRs: Task 0's commit and the commit steps of Tasks 1 and 2 are not run, and their `git show --stat HEAD` Expected lines are replaced by `git status --short` and `git diff --stat` checks of the same files. Task 3 Step 6 compares the working tree with `ddbf99e`. The owner requires a stop after M7, before any commit. M7 needs a fresh, independent reviewer (application code). |
 | Date | 2026-12-11 |
@@ -476,6 +476,13 @@ If a step fails for a reason outside this slice's files, stop and report it. Do 
 | M5 throwaway copy `/tmp/claude-1000/s/174771242624/scratchpad/m5/` (`repo/`, a `git archive` of `2a6b2a8` with its own `.git` and `node_modules`; `shim/`, `install.log`, `lint.log`, `test.log`, `page.good`, `jsl.bak`) | Yes (M5 reviewer) | Remove; its results are recorded in the M5 history row | Regenerable; goes with the scratchpad | — |
 | M7 throwaway copy `/tmp/claude-1000/s/174771242624/scratchpad/m7/` (`repo/`, a `git archive` of `2a6b2a8` with the 8 working-tree files overlaid, its own `.git` and `node_modules`; shim; `ff.log`, `b1.log`–`b3.log`, `test.log`, `lint.log`, `tsc.log`, `build.log`, `install.log`) | Yes (M7 reviewer) | Remove; its results are recorded in the M7 record | Regenerable; goes with the scratchpad | — |
 | M6 `pnpm` shim `/tmp/claude-1000/s/174771242624/scratchpad/m6shim/` | Yes (M6) | Remove with the scratchpad | Regenerable | — |
+| M4 amendment A1 throwaway copy `/tmp/claude-1000/s/174771242624/scratchpad/m4a/` (`repo/`, a `git archive` of `782e6a5` with its own `.git` and `node_modules`; `shim/`, `install.log`, `lint.log`, `test.log`, `newtest.txt`) | Yes (M4, A1 pre-validation) | Remove; results recorded in Amendment A1 | Regenerable; goes with the scratchpad | — |
+| M3/M5 A1 reviewer copy `/tmp/claude-1000/s/174771242624/scratchpad/m35a/` (`repo/`, `shim/`, `install.log`, `ff.log`, `pass.log`, `breakV.log`, `breakV2.log`, `probe.log`, `build.log`, `tsc.log`, `lint.log`, `test.log`, `tbl.bak`, `test.bak`) | Yes (A1 reviewer) | Remove; results recorded in the M3 (A1) and M5 (A1) history | Regenerable; goes with the scratchpad | — |
+| M7 (A1) reviewer copy `/tmp/claude-1000/s/174771242624/scratchpad/m7a1/` (`repo/`, `shim/`, `install.log`, `ff.log`, `pass.log`, `break.log`, `tbl.good`, `build.log`, `tsc.log`, `lint.log`, `test.log`) | Yes (M7 (A1) reviewer) | Remove; results recorded in the M7 (A1) record | Regenerable; goes with the scratchpad | — |
+| M6 (A1) helper files `/tmp/claude-1000/s/174771242624/scratchpad/a1-impl.json` | Yes (M6 (A1)) | Remove | Regenerable; goes with the scratchpad | — |
+| M5 A1 round 2 reviewer copy `/tmp/claude-1000/s/174771242624/scratchpad/m5a2/` (`repo/`, `shim/`, `install.log`, `newtest.txt`, `ff.log`, `pass.log`, `break.log`, `tbl.good`, `build.log`, `tsc.log`, `lint.log`, `test.log`) | Yes (M5 A1 round 2 reviewer) | Remove; results recorded in the M5 (A1) history | Regenerable; goes with the scratchpad | — |
+| M7 round 2 reviewer copy and logs `/tmp/claude-1000/s/174771242624/scratchpad/m7r2/` and `m7r2-logs/` | Yes (M7 round 2 reviewer) | Remove; results recorded in the M7 round 2 record | Regenerable; goes with the scratchpad | — |
+| Scratchpad top-level leftovers `/tmp/claude-1000/s/174771242624/scratchpad/{shim/,install.log,page.good,committed.sha}` | Yes (M7 round 2 reviewer; `committed.sha` by the implementer's commit check) | Remove | Regenerable; goes with the scratchpad | — |
 | M3 scratch type checks `/tmp/claude-1000/s/174771242624/scratchpad/{tscheck,m3-247,m3r2-247}/` | Yes (M2, M3 reviewers) | Remove; results are recorded in the spec's M3 history | Regenerable; goes with the scratchpad | — |
 
 No database, container, image or volume is created.
@@ -484,6 +491,91 @@ No database, container, image or volume is created.
 
 - `docs/superpowers/README.md`: add the spec to the web console list (the #248 and #231 precedent).
 - `packages/web/README.md`: mention the `jobs` namespace and `JOB_STATUS_LABEL_KEYS` beside the `BOOKING_STATUS_LABEL_KEYS` paragraph.
+
+## Amendment A1 (Accepted, 2026-12-11; revision 2)
+
+| A1 record | Value |
+| --- | --- |
+| Revision | 2 — 2026-12-11. Applies M5 A1 round 1's blocking B1 (Task A1-1 assertion, Step 4b, Step 5 numstat) and non-blocking N1 (pre-validation claim) and N2 (inventory rows). Revision 1 (plan file SHA-256 `c860becbe6edf0aa0bb09bbbd1d927ed4dd5c7f718a2a0a2a3474006a3a5bc6a`) was the subject of round 1. |
+| M5 history (A1) | **Round 1: Returned for Revision**, 2026-12-11, on revision 1. The reviewer (the same fresh agent that did M3 on spec A1; it authored none of the work) executed the section in a throwaway copy of `782e6a5`; every Expected line matched. **B1 (blocking):** `toContain('data-variant="outline"')` is vacuous, because the pagination buttons always render `data-variant="outline"`; a break with the fallback variant set to `default` left 29 passing. Required: assert the badge span with `toMatch(/<span data-slot="badge" data-variant="outline"[^>]*>constructor</)`; validated by the reviewer (29 passed with the fix, 1 failed / 28 passed under the break, fail-first unchanged). **N1:** Task A1-1 Step 5 was neither claimed nor named. **N2:** inventory rows missing for the reviewer's copy and for M7 round 2 scratchpad leftovers. **O1 (optional, not applied):** the existing `SOME_FUTURE_STATUS` test never asserts its variant; pre-existing and outside A1. Revision 2 applies B1, N1 and N2; the author re-validated B1 in the m4a copy (pass 29, break 1 failed / 28 passed, fail-first `TypeError: path.split is not a function`, numstat `14	0` / `5	1`). |
+| M5 history (A1), round 2 | **Round 2: Accepted, no plan blockers**, 2026-12-11, on revision 2 (plan file SHA-256 `0dc4c9613f40dd1c2a8ef957c09463f2e012e68cf37a0bda192591652dda8709`). A different fresh reviewer, which authored none of the work and did no earlier review, confirmed B1, N1 and N2 applied, reproduced every Expected line in its own copy (`/tmp/claude-1000/s/174771242624/scratchpad/m5a2/`: fail-first 1 failed / 26 passed `TypeError: path.split is not a function`; pass 29; Step 4b 1 failed / 28 passed, only the new test; numstat `14	0` / `5	1`; build 0; web `tsc` 0; lint 6/6; test 10/10 with `@clensy/web` 440, web 2842, api 1481, ui 124, validation 79, client 15), and confirmed that the spec edits made after M3 (A1) are wording only (diffed against the M3-reviewed draft `8941753f…`). Findings: **N1** inventory row for its copy (applied); **O1** Step 4b restore method (applied: `cp` backup and `cmp`); **O2** where Step 5's SHA-256s are recorded (applied: the M7 round 2 record). M5 (A1) decision: **Accepted** on the round 2 outcome under the owner's instruction to fix all findings and run the gates; these three edits followed the decision and are wording only. |
+
+
+Implements spec **Amendment A1** (`docs/superpowers/specs/2026-12-10-jobs-status-labels-design.md`, Accepted 2026-12-11; the remainder of the spec and of this plan stay Accepted). Where this section and the spec disagree, the spec wins. Base: `fix/247-jobs-status-labels` at `782e6a5` (the three grouped commits on top of `2a6b2a8`).
+
+**Delta delivered:**
+- Spec A1 (a), (b), (d) for the jobs page are **already implemented and approved**: the own-entry helper and the two tests from the M7 round 1 resolution, committed in `5d5a487` and approved by M7 round 2. This amendment adds no jobs-page change.
+- Spec A1 (c), §4.6, and §6.4: `BookingDataTable`'s variant lookup counts only own entries (Task A1-1).
+
+**Constraints (from spec A1):** `bookingStatusBadge` treats a status as known only when `BOOKING_STATUS_VARIANT` has an own entry; any other status renders `variant: 'outline'` with the raw status as the label. The four statuses, their variants and labels, other unknown statuses and the `t`-miss fallback are unchanged (§4.5 inv. 7). No other file in `packages/web/src/bookings/` changes; `BOOKING_STATUS_LABEL_KEYS` is untouched.
+
+**Commits:** none planned. Commits happen only on the owner's explicit request, in logical groups, with no co-author line.
+
+**Pre-validation: partial.** Run in the throwaway copy of `782e6a5` (`/tmp/claude-1000/s/174771242624/scratchpad/m4a/repo`): Task A1-1 Steps 2, 4, 4b and 5, with the revision 2 assertion, and every Task A1-2 command (Steps 1–4 were run with the revision 1 assertion; the test-count and exit results do not depend on it). Not run: Task A1-2 Step 5 (it needs the real worktree).
+
+### Task A1-1: own-entry variant lookup in `BookingDataTable` (type: code, TDD) — spec §4.6, §6.4
+
+**Files:** Modify `packages/web/src/bookings/booking-data-table.test.tsx`, `packages/web/src/bookings/booking-data-table.tsx`.
+
+- [ ] **Step 1: Write the failing test.** In `booking-data-table.test.tsx`, immediately after the existing test `falls back to an outline Badge with the raw status string for an unrecognized status` (which ends with `expect(html).toContain('SOME_FUTURE_STATUS');` and `  });`), add:
+
+```tsx
+  // #247 amendment A1 (spec 2026-12-10-jobs-status-labels §4.6): a status
+  // named like an inherited property is not an entry of the variant map, so
+  // it takes the unknown-status fallback instead of reaching `t` and throwing.
+  it('falls back to an outline Badge with the raw status for a status named like an inherited property', () => {
+    const html = renderToStaticMarkup(
+      <BookingDataTable
+        bookings={[{ ...booking, status: 'constructor' as never }]}
+        formatPrice={() => '₱0.00'}
+        pagination={pagination}
+      />,
+    );
+    expect(html).toMatch(/<span data-slot="badge" data-variant="outline"[^>]*>constructor</);
+  });
+```
+
+- [ ] **Step 2: Run and see it fail.** `corepack pnpm --filter @clensy/web exec vitest run src/bookings/booking-data-table.test.tsx`. Expected: 1 failed, 26 passed; the new test fails with `TypeError: path.split is not a function`. Record the output.
+- [ ] **Step 3: Implement.** In `booking-data-table.tsx`, replace:
+
+```ts
+  const variant = BOOKING_STATUS_VARIANT[status];
+  if (!variant) return { variant: 'outline', label: status };
+```
+
+  with:
+
+```ts
+  // Own entries only (#247 amendment A1): a status named like an inherited
+  // property (`constructor`) is unknown, not a key to pass to `t`.
+  const variant = Object.prototype.hasOwnProperty.call(BOOKING_STATUS_VARIANT, status)
+    ? BOOKING_STATUS_VARIANT[status]
+    : undefined;
+  if (!variant) return { variant: 'outline', label: status };
+```
+
+  Make no other edit.
+- [ ] **Step 4: Run and see it pass.** `corepack pnpm --filter @clensy/web exec vitest run src/bookings`. Expected: 2 files, 29 passed (the existing 26 table tests unchanged, the new one, and `booking-status-labels` 2).
+- [ ] **Step 4b: Variant break run (evidence, outside the change).** Copy `booking-data-table.tsx` to a named backup outside the repository, temporarily make the unknown-status fallback return a non-outline variant (for example `default`), run the Step 4 command, then restore the file with `cp` from the backup and check it with `cmp`. Expected: 1 failed, 28 passed; only the new test fails (`expected '<div>…' to match /<span data-slot="badge" data-variant=…/`). This shows the assertion reads the badge itself: the table's pagination buttons also carry `data-variant="outline"` (M5 A1 round 1, B1). Do not stash.
+- [ ] **Step 5: Check the diff.** `git diff --numstat -- packages/web/src/bookings`. Expected: `14	0` for the test file and `5	1` for the component, and no other file.
+
+### Task A1-2: whole-change verification (type: code; no edits expected)
+
+- [ ] **Step 1:** `corepack pnpm --filter @clensy/web run build`. Expected: exit 0.
+- [ ] **Step 2:** `corepack pnpm --filter web exec tsc --noEmit`. Expected: exit 0.
+- [ ] **Step 3:** `corepack pnpm exec turbo run lint --force`. Expected: 6/6, exit 0.
+- [ ] **Step 4:** `corepack pnpm exec turbo run test --force`. Expected: 10/10, exit 0; `@clensy/web` 440 (439 + 1), web 2842, api 1481, ui 124, validation 79, client 15.
+- [ ] **Step 5:** `git status --short` lists only the spec, this plan and the two Task A1-1 files; the seven files approved by M7 round 2 are unchanged (their committed SHA-256s still match the list in the "M7 round 2" record's "Approved bytes").
+
+### Traceability (A1)
+
+| Spec A1 requirement | Where |
+| --- | --- |
+| (a) §4.3 / §4.5 inv. 1 `t`-miss wording; §6.1 (ii) | Spec text; test `shows the raw value when a mapped status has no message (characterization)` in `5d5a487`, Break M evidence in the M7 round 1 resolution |
+| (b) §3 entry = own property; §6.1 (i) | `statusLabel` own-entry check and test `shows a status named like an inherited property as its raw value`, both in `5d5a487` |
+| (c) §4.6 table own-entry check; §4.5 inv. 7 | Task A1-1 Steps 1–5 |
+| (d) §6.4 table test, fails at `ddbf99e` | Task A1-1 Steps 1–2. The table at `782e6a5` is identical to `ddbf99e`'s (`git diff ddbf99e 782e6a5 -- packages/web/src/bookings` is empty), so failing on `782e6a5` is failing at `ddbf99e`. |
+| §10 criterion 6 | M3 (A1) |
 
 ## Gate outcomes
 
@@ -617,6 +709,72 @@ Maintainability goals considered:
 - Test file: the three ClensyI18nProvider override renders differ only in the overrides object; a wrapper helper would save two lines each and hide the override under test. Not worth the indirection.
 Changes: none
 Verification: Before: M7 round 2's uncached run (above). After: not run (no change).
+Externally observable behavior changes: None
+Gate: N/A — proceed to M9 when documentation is due.
+```
+
+### M6 (A1) — Implementation of Amendment A1 (2026-12-11)
+
+Base `782e6a5`; uncommitted (commits only on the owner's request). Evidence: `.superpowers/sdd/2026-12-11-jobs-status-labels-plan/a1-*`.
+
+| Step | Result |
+| --- | --- |
+| A1-1.1 | Test inserted at the stated anchor, from the plan's block. The block carries no leading blank line, so the implementer added the blank separator line between tests that the file uses and that the pre-validated copy has; without it the numstat would be `13	0`. The test file is byte-identical to the pre-validated copy. |
+| A1-1.2 | Fail-first: 1 failed / 26 passed, `TypeError: path.split is not a function`. |
+| A1-1.3 | Replacement applied from the plan's block; the component is byte-identical to the pre-validated copy. |
+| A1-1.4 | `src/bookings`: 2 files, 29 passed. |
+| A1-1.4b | Fallback variant set to `default` (backup + `cp` + `cmp`): 1 failed / 28 passed, only the new test, `expected '<div><div class="hidden sm:block"><di…' to match /<span data-slot="badge" data-variant=…/`. Restored, `cmp` clean. |
+| A1-1.5 | `14	0` test, `5	1` component, no other file under `packages/web/src/bookings`. |
+| A1-2.1–2.2 | `@clensy/web` build 0; web `tsc --noEmit` 0. |
+| A1-2.3 | `turbo run lint --force` 6/6. |
+| A1-2.4 | `turbo run test --force` 10/10: `@clensy/web` 440, web 2842, api 1481, ui 124, validation 79, client 15. |
+| A1-2.5 | `git status --short`: the spec, this plan and the two Task A1-1 files only. The seven M7 round 2 approved files still match their SHA-256s. |
+
+**Deviation:** the blank separator line in A1-1.1 (formatting only).
+
+### M7 (A1) — Code review of Amendment A1 (2026-12-11)
+
+**Reviewer:** a fresh, independent agent (Opus) that implemented nothing, wrote or reviewed none of the spec, plan or amendment, and did no earlier review. This record is written by the implementer and cites that review. Worktree untouched; everything ran in its own copy (`/tmp/claude-1000/s/174771242624/scratchpad/m7a1/`).
+
+```text
+Decision: Approved for merge
+Subject: fix/247-jobs-status-labels, the uncommitted A1 change set on HEAD 782e6a5
+Accepted specification: docs/superpowers/specs/2026-12-10-jobs-status-labels-design.md (revision 3 + Amendment A1)
+Accepted implementation plan: docs/superpowers/plans/2026-12-11-jobs-status-labels-plan.md (revision 1 + Amendment A1 revision 2)
+Plan tasks reviewed:
+- A1-1 Steps 1–5 (incl. 4b): ✓ (Step 1 with the recorded blank-line deviation)
+- A1-2 Steps 1–5: ✓
+Verification evidence (reviewer's copy, uncached): fail-first on 782e6a5's component 1 failed / 26 passed (TypeError: path.split is not a function); src/bookings 29 passed; Step 4b break 1 failed / 28 passed, only the new test; @clensy/web build 0; web tsc 0; turbo lint --force 6/6; turbo test --force 10/10 (@clensy/web 440, web 2842, api 1481, ui 124, validation 79, client 15); the seven M7 round 2 files unchanged at HEAD and in the tree; no other production change.
+Review summary: the narrowest fix meeting §4.6; four statuses, other unknown statuses, the t-miss fallback and BOOKING_STATUS_LABEL_KEYS unchanged (inv. 7); the test is non-vacuous on both the throw and the badge variant.
+Blocking findings: None (no merge blockers)
+Gate: merge per human/project norms; commits only on the owner's request.
+```
+
+| Id | Kind | Finding | Disposition |
+| --- | --- | --- | --- |
+| N1 | Non-blocking | The "M5 history (A1)" row had a third cell, hiding round 2 and the decision in rendered Markdown. | Fixed: round 2 is its own row. |
+| N2 | Non-blocking | The A1 section intro still called spec A1 "Draft". | Fixed: "Accepted 2026-12-11". |
+| N3 | Non-blocking | No inventory row for the reviewer's copy. | Fixed: row added (and one for the M6 (A1) helper file). |
+| O1 | Optional | §1.1 and §4.6 cite `booking-data-table.tsx:228–234` at `ddbf99e`. | No change: correct as pinned to `ddbf99e`. |
+
+**Approved bytes (A1).** `packages/web/src/bookings/booking-data-table.tsx` `08c5a19744e9dcc346d5639890ca9214c74c7249d8a57ce9895c2051c283be6a`; `packages/web/src/bookings/booking-data-table.test.tsx` `84608937bffe27ca7daff0c2ac7c3724f8177ef344f5c95a25ea557b8059a3d7`. A commit of A1 MUST contain exactly these, and the seven M7 round 2 files MUST stay as listed there, or M7 is repeated. The N1–N3 fixes above change only this plan.
+
+### M8 (A1) — Refactoring: N/A (2026-12-11)
+
+```text
+Decision: N/A
+Subject: fix/247-jobs-status-labels, A1 approved bytes
+Scope:
+- packages/web/src/bookings/booking-data-table.tsx (bookingStatusBadge)
+- packages/web/src/bookings/booking-data-table.test.tsx (the A1 case)
+Accepted specification: docs/superpowers/specs/2026-12-10-jobs-status-labels-design.md (+ A1)
+Accepted implementation plan: docs/superpowers/plans/2026-12-11-jobs-status-labels-plan.md (+ A1)
+M7 / authorization: Approved for merge (M7 (A1)); the owner asked for M8.
+Maintainability goals considered:
+- Share one own-entry status resolver between bookingStatusBadge and the jobs page's statusLabel: rejected for the same reason as M8 before A1; it needs a new public @clensy/web export (an API change), which M8 excludes.
+- Name the own-entry check as a local helper in booking-data-table.tsx: rejected; it has one call site, and the inline comment already names the rule.
+Changes: none
+Verification: Before: M7 (A1)'s uncached run. After: not run (no change).
 Externally observable behavior changes: None
 Gate: N/A — proceed to M9 when documentation is due.
 ```
