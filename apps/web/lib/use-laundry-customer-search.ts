@@ -59,12 +59,13 @@ export function mergeLaundryCustomerResults(
 }
 
 // The trimmed text is searched once typing pauses. The searched text starts
-// empty, so even a first non-empty text waits out the debounce, and an
-// empty input sends no query, at once rather than after the debounce. Options
-// are returned only when the searched text is the input's text and both reads
-// have settled: while they differ, or either read is loading, the result is `loading` with no options, so a
-// result for an older text is never offered for a newer one. `truncated`
-// says the server counted more matches than the page holds.
+// empty, so even a first non-empty text waits out the debounce, and an empty
+// input sends no query, at once rather than after the debounce. Options are
+// returned only when the searched text is the input's text and both reads
+// have settled: while they differ, or either read is loading, the result is
+// `loading` with no options, so a result for an older text is never offered
+// for a newer one. `truncated` says the server counted more matches than the
+// page holds.
 export function useLaundryCustomerSearch(query: string): LaundryCustomerSearch {
   const text = query.trim();
   const [searched, setSearched] = useState('');
