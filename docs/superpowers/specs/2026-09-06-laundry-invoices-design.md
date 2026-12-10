@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| **Status** | Accepted — 2026-09-06. [Amendment #39](#9-amendment-39--payment-recording) Accepted — 2026-11-02; where §9 replaces a sentence in §§1–8, §9 governs. [Amendment #222](#10-amendment-222--invoice-voiding-and-replacement) Accepted — 2026-12-09; where §10 replaces a sentence in §§1–9, §10 governs. |
+| **Status** | Accepted — 2026-09-06. [Amendment #39](#9-amendment-39--payment-recording) Accepted — 2026-11-02; where §9 replaces a sentence in §§1–8, §9 governs. [Amendment #222](#10-amendment-222--invoice-voiding-and-replacement) Accepted — 2026-12-09; where §10 replaces a sentence in §§1–9, §10 governs. [Amendment #42](#11-amendment-42--logistics-fee-lines) **Draft** — 2026-12-11 (logistics fee lines); the remainder stays Accepted. |
 | **Kind** | Architecture RFC (product behavior/contracts for this slice, not a process specification) |
 | **Date** | 2026-09-06 |
 | **Revision note** | M3 round 1 (reviewer: project owner) returned the Draft with ten corrections plus commentary — not a redesign: whole-invoice-immutability wording split into an immutable commercial snapshot vs. the #39-mutable `amountPaidMinorUnits` / `paymentStatus` (§1, §3, §4.4, §4.8); thesis reworded to "`PRICED` or any later status" (§1); `customerId` reframed as a stable association, not a customer-identity snapshot (§3, §5); an explicit non-empty-`order.lines` eligibility guard so zero-line invoices are structurally impossible (§4.3); unresolvable catalog id → `BadRequestException` before the write transaction (§4.4); `uq_invoice_laundry_order` → `ConflictException` vs. `uq_invoice_number` → propagated integrity error (§4.6, §4.8); invoice reads guarded by `AuthGuard` + `VIEW_ROLES` at every entry point (§4.7); `0 <= amountPaid <= total` stated as an application/domain invariant, not a DB `CHECK` (§4.5); `VOID` annotated as an invoice-lifecycle state, not a payment outcome (§3); the future-correction-document concern demoted to a secondary benefit (§4.4, §5). M3 round 2 resolved the two decisions round 1 had deferred (see M3 decision). |
@@ -446,3 +446,34 @@ The commercial snapshot of an existing invoice, numbering (numbers are never reu
 ### 10.3 Acceptance for this amendment
 
 - M3 accepts it together with the #222 specification. Neither moves to Accepted without the other.
+
+## 11. Amendment #42 — logistics fee lines
+
+| Field | Value |
+| --- | --- |
+| **Status** | **Draft** — 2026-12-11. Goes to M3 together with the [#42 specification](2026-12-11-laundry-logistics-design.md) and Amendment #42 to the [laundry orders lifecycle spec](2026-09-06-laundry-orders-lifecycle-design.md#10-amendment-42--collection-intake-and-logistics-coupling). None moves to Accepted without the others. |
+| **Date** | 2026-12-11 |
+| **Tracking** | [#42](https://github.com/rexescario-dev/clensy-platform/issues/42) |
+| **Kind** | Slice-local amendment of this architecture RFC. Not a second specification. |
+| **Depends on** | This specification (Accepted, with Amendments #39 and #222). [Laundry collection & return delivery logistics](2026-12-11-laundry-logistics-design.md) (Draft, #42), which owns legs, fees and the fee lock. This section records only the delta to the invoice contract. |
+
+### 11.1 What this amendment changes
+
+1. **Line kind** (§4.2). `InvoiceLine` gains `kind`: `ORDER_LINE | COLLECTION_FEE | RETURN_DELIVERY_FEE`, persisted as `invoice_line_kind_enum`, `NOT NULL DEFAULT 'ORDER_LINE'`. Existing lines are `ORDER_LINE`. A partial unique index on `("invoiceId", kind) WHERE kind <> 'ORDER_LINE'` allows at most one line of each fee kind per invoice.
+2. **Line copy** (§4.4). After copying the order's lines, generation reads the order's logistics fees through the logistics read contract and copies each fee above zero as one line: `kind` by direction, `description` `"Collection"` or `"Return delivery"`, `quantity 1`, `unit FLAT`, `rateMinorUnits = amountMinorUnits = fee`. A zero fee adds no line. The fee is frozen on the invoice line like any other line.
+3. **Totals** (§4.5). `subtotalMinorUnits` and `totalMinorUnits` include fee lines. `computeInvoiceTotals` is unchanged. The invoice total may now exceed the order's `totalMinorUnits`, which stays the sum of the order's priced lines.
+4. **Order lock at generation** (§4.6). Inside its transaction, generation locks the laundry order row before reading fees, so it serializes with a fee change (#42 §4.8).
+5. **Eligibility** (§3, §4.3). `AWAITING_COLLECTION` is added to the statuses that can never be invoiced. It is also unpriced, so check 1 already refuses it.
+6. **Replacement** (Amendment #222). A replacement invoice copies the order's current fees, which may differ from the void invoice's only if a fee was changed after the void.
+7. **Remainder sentences this amendment supersedes.** Where any of the following still say what is listed, items 1–6 govern:
+    - §1 thesis: invoice lines are copied from "each `LaundryOrderLine`" only, and "no structural coupling to … logistics (#42)". Lines now also come from logistics fees, read through a contract. The invoice holds no leg id.
+    - §4.2: `InvoiceLine` as a copy of a `LaundryOrderLine` only.
+    - §8 non-goals: logistics charges.
+
+### 11.2 What it does not change
+
+The commercial snapshot of an existing invoice, numbering, the generation invariants (`amountPaid = 0`, `UNPAID`), the roles and input of `generateInvoiceFromOrder`, the read roles, payment recording (#39) and voiding (#222). Existing invoices are not changed and get no fee lines.
+
+### 11.3 Acceptance for this amendment
+
+- M3 accepts it together with the #42 specification and Amendment #42 to the lifecycle spec.
