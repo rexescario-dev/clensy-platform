@@ -487,7 +487,7 @@ If a step fails for a reason outside this slice's files, stop and report it. Do 
 
 No database, container, image or volume is created.
 
-## M9 candidates (not tasks of this plan)
+## M9 candidates (not tasks of this plan; both applied at M9)
 
 - `docs/superpowers/README.md`: add the spec to the web console list (the #248 and #231 precedent).
 - `packages/web/README.md`: mention the `jobs` namespace and `JOB_STATUS_LABEL_KEYS` beside the `BOOKING_STATUS_LABEL_KEYS` paragraph.
@@ -778,3 +778,40 @@ Verification: Before: M7 (A1)'s uncached run. After: not run (no change).
 Externally observable behavior changes: None
 Gate: N/A — proceed to M9 when documentation is due.
 ```
+
+### M9 — Documentation (2026-12-11)
+
+```text
+Decision: Complete
+Subject: fix/247-jobs-status-labels (head 75d2fd7; not merged, not pushed)
+Accepted specification: docs/superpowers/specs/2026-12-10-jobs-status-labels-design.md (revision 3 + Amendment A1)
+Accepted implementation plan: docs/superpowers/plans/2026-12-11-jobs-status-labels-plan.md (revision 1 + Amendment A1 revision 2)
+M7: Approved for merge (round 2 on b3c9d09/5d5a487 bytes; M7 (A1) on 7d8fa23 bytes)
+M8: N/A (both rounds)
+Documentation scope:
+- docs/superpowers/README.md
+- packages/web/README.md
+- this plan (M9 and M10 records)
+Updated artifacts:
+- docs/superpowers/README.md ← spec Accepted with Amendment A1; plan added (M9 candidate 1)
+- packages/web/README.md ← JOB_STATUS_LABEL_KEYS, JobStatus and the jobs namespace exported (b3c9d09); own-entry fallback in BookingDataTable (7d8fa23, spec §4.6) (M9 candidate 2)
+Editorial changes:
+- None
+Content updates:
+- Web console spec index: new "Jobs status labels" row, Accepted, with Amendment A1 (#247)
+- Plans count 91 → 92 (92 plan files in plans/ on this branch)
+- packages/web README: the booking-status paragraph names the /app/jobs drawer as a consumer and the own-entry fallback; a new paragraph describes JOB_STATUS_LABEL_KEYS, JobStatus and the jobs namespace
+Verification:
+- Links checked: both new spec links and the jobs source paths resolve from each README's directory
+- Heading hierarchy checked: no headings added
+- Status consistency checked: index "Accepted, with Amendment A1" matches the spec's Status row
+- Cross-references checked: exports named match packages/web/src/index.ts:7–8
+- Terminology checked: "own entry" as defined in spec §3 (A1)
+- Duplicates / outdated refs checked: no other index row for #247; history/shipped-slices.md not applicable (no API behavior change)
+- Formatting: prettier is not installed at the workspace root, so no prettier check was run; the edits follow the surrounding row and paragraph style
+Gate: Documentation complete. Code/behavior/contracts unchanged by this stage.
+```
+
+### M10 — Workflow validation: N/A (2026-12-11)
+
+No workflow asset changed: `git diff --name-only main -- docs/workflows workflow.yaml .claude` is empty. Per CLAUDE.md and the #231 precedent, M10 is N/A.
