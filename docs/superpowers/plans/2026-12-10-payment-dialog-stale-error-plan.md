@@ -166,6 +166,7 @@ If a step fails for a reason outside this slice's files, stop and report it. Do 
 | --- | --- | --- | --- | --- |
 | Branch `docs/231-payment-dialog-stale-server-error` (local) | Yes | Remove | Automatic, after its worktree is removed (`git branch -d`) | — |
 | Branch `docs/231-payment-dialog-stale-server-error` (remote, if pushed) | Yes | Remove | Explicit owner approval at closeout, naming the branch and its tip | — |
+| M7 round 2 throwaway copy `/tmp/claude-1000/s/085816852311/scratchpad/m7r2/repo` (a `git archive` of `14ad230` with its own `node_modules`; not a git worktree), with `scratchpad/m7r2/scripts/probe.py` and `scratchpad/m7r2/install.log` | Yes (M7 round 2 reviewer) | Remove; its results are recorded in the M7 round 2 record | Regenerable; goes with the scratchpad | — |
 | Worktree `.worktrees/231-payment-dialog-stale-error` | Yes (Task 0A) | Remove | Automatic once clean and the evidence is archived | `/home/rex/Project/ContextForge/repositories/clensy-platform/evidence/231/` |
 | `.worktrees/231-payment-dialog-stale-error/node_modules` and other build output | Yes | Remove with the worktree | Regenerable | — |
 | Slice evidence `.superpowers/sdd/2026-12-10-payment-dialog-stale-error-plan/` in the worktree (M6 step logs, fail-first and rule-2 runs) | Yes | Archive | Automatic (local copy, `sha256sum` manifest) | `/home/rex/Project/ContextForge/repositories/clensy-platform/evidence/231/` |
@@ -221,7 +222,7 @@ No database, container, image or volume is created.
 
 ### M7 round 1 findings: resolution (2026-12-10)
 
-The owner asked for every M7 round 1 finding to be resolved, and then for M7 to be repeated and M8 to run. The change is one added test. No production code, spec requirement or plan task changed. The test is a **characterization test**: it pins behaviour that `6f0b67a` already has.
+The owner asked for every M7 round 1 finding to be resolved, and then for M7 to be repeated and M8 to run. This is a **pre-merge resumption of M6 under the Accepted plan**, not a follow-up on a shipped slice. It meets the conditions of CLAUDE.md's test-only path: only a test file and this plan's record changed, with no production code, configuration or dependency change, and no spec requirement or plan task added, removed or changed. That is why M2–M5 were not re-run (M7 round 2 R2-2). M8 runs because the owner asked for it. The change is one added test. No production code, spec requirement or plan task changed. The test is a **characterization test**: it pins behaviour that `6f0b67a` already has.
 
 | Finding | Resolution |
 | --- | --- |
@@ -230,6 +231,36 @@ The owner asked for every M7 round 1 finding to be resolved, and then for M7 to 
 | R1-3 | Information only. Spec §4.2 allows that order, so no change is needed. |
 | R1-4 | Information only. A commit message cannot be changed without rewriting history, which this workflow never does, so no change. |
 
+### M7 round 2 — Code review (2026-12-10)
+
+**Reviewer:** a fresh independent agent on the most capable model. It did not implement the change and was not the M3, M5 or M7 round 1 reviewer. **Subject:** the whole branch `bcf92ad..14ad230`. The review record is `m7r2-review.md` in the slice evidence folder.
+
+**Decision: Approved for merge.** No blocking findings. Approved head `A` = `14ad2305db36529bf179d4909418b266162556aa`; merge base `M` = `bcf92ad`.
+
+- **Plan tasks:** 0, 0A, 1 and 2 all ✓. The R1-1 test (`ef52556`) is correct, not vacuous, and correctly labelled characterization, with a valid break run. The resolutions of R1-2 to R1-4 are adequate. Commit hygiene is good.
+- **Re-runs:** four related files 207/207; `web` suite 2833 in 73 files; `web` `tsc` exit 0; `web` lint exit 0. The committed panel file's hash equals the Step 4 hash. The hook and `packages/` are unchanged, and no existing test line was removed.
+- **Mutation probes** in a throwaway copy of `14ad230`:
+  - no clear in the reference handler: 3 tests fail;
+  - the R1-1 break: only the R1-1 test fails (line 751);
+  - an edit suppresses the alert until the dialog reopens: only the R1-1 test fails (line 754, the "rechecks the lock" half; R2-4);
+  - the clear moved before the in-flight guard: all pass, as §4.2 allows;
+  - no clear in `handleSubmit`: only T5 fails;
+  - only the first failure ever shows: the R1-1 test and the existing lock test fail.
+- **Non-blocking, all resolved in this record:**
+  - **R2-1:** the Gate status M7 row is updated to round 2 and `14ad230` (below).
+  - **R2-2:** the path sentence is added to the resolution section above.
+  - **R2-3:** the ledger `progress.md` gains the F1 line, and `tsc` exit 0 is recorded (`f1-tsc.txt` is empty on success; the round 2 reviewer re-ran it with exit 0).
+  - **R2-4:** probe P3 is cited above.
+  - **R2-5:** information only; no change.
+
+### M8 — Refactoring: N/A (2026-12-10)
+
+M7 round 2 approved `14ad230`. The owner asked for M8 on 2026-12-10.
+
+- **Scope considered:** `PaymentDialog`'s `handleSubmit` and its four `onChange` handlers (`apps/web/components/billing/invoice-payments-panel.tsx`), and the #231 `describe` in `apps/web/lib/invoice-payments-panel.render.test.tsx`.
+- **Candidate considered:** a shared helper for the four handlers' `setFailed(false)`. It would save one line per handler, but it would hide which state each handler resets. The handlers already differ in what else they reset (method, paid-at), so the helper would add indirection without making anything clearer.
+- **Decision: N/A.** The production change is a single flag reset added in five places, with nothing worth restructuring. The tests follow the file's existing helper style. Refactoring risk would outweigh any benefit.
+
 ### Gate status
 
 | Gate | Result |
@@ -237,5 +268,6 @@ The owner asked for every M7 round 1 finding to be resolved, and then for M7 to 
 | M2/M3 | Spec Accepted (revision 2; owner, 2026-12-10) |
 | M4/M5 | Plan Accepted (revision 3; owner, 2026-12-10) |
 | M6 | Complete |
-| M7 | Approved (independent; `6f0b67a`) |
-| M8–M10 | Not yet run |
+| M7 | Approved (independent, round 2; `14ad230`). Round 1 approved `6f0b67a`; its findings were resolved in `ef52556` and `14ad230` |
+| M8 | N/A |
+| M9–M10 | Not yet run |
