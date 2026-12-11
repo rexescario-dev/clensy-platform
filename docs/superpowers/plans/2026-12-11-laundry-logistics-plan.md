@@ -4,11 +4,11 @@
 
 | Field | Value |
 | --- | --- |
-| Status | **Accepted** (M5 round 4), 2026-12-11 — M4 revision 4. M6 Complete; M7 Approved for merge (round 3); M8 N/A; M9 Complete; M10 N/A. **M6 Complete** 2026-12-11 (owner-authorized, subagent by subagent with a fresh reviewer per task). Uncommitted: the owner has not authorized any commit of the spec, plan or implementation. |
+| Status | **Accepted** (M5 round 4), 2026-12-11 — M4 revision 4. M6 Complete; M7 Approved for merge (fresh review of the updated head plus the R7/R7b remediation, `m7-review-n-r2.md`; see "Branch update against main and M7 on the new head"); M8 N/A; M9 Complete; M10 N/A. **M6 Complete** 2026-12-11 (owner-authorized, subagent by subagent with a fresh reviewer per task). Committed in eight grouped commits on the owner's request and opened as [PR #273](https://github.com/rexescario-dev/clensy-platform/pull/273), then updated against `main` with the owner's approval. |
 | M5 history | **Round 1** (2026-12-11, fresh independent reviewer, read-only, nothing executed; reviewed revision 1 uncommitted): **Returned for Revision**. Four blockers: (1) the new root operations are 8 mutations + 2 queries = 10, not 11 (counts 66 → 76, 68 → 78); (2) `laundry.module.di.spec.ts`, `billing.module.di.spec.ts` and `tenant-read-authorizers` turn red in Tasks 3–7 and were in no task, and the module-graph spec asserted edges before they exist; (3) Task 9 missed the direct `LaundryOrdersService` constructions and `receive` callers in seven suites, which `tsc` also type-checks; (4) Task 10 and Task 7 case 6 pin already-correct behavior without characterization records, and two named break runs would not make their tests fail. Decisions a, m, s, w, x, y verified. Revision 2 resolves all four and applies the non-blocking notes: see "M5 round 1 resolution". **Round 2** (same reviewer, revision 2): **Returned for Revision**. B1–B3 and most of B4 verified resolved. One blocker: the breaks for concurrency cases 3 and 5 disabled only the unique-index backstop, which the order lock and the in-transaction check keep from being reached, so the cases would still pass. Revision 3 restates both breaks and applies round 2 notes 1–5: see "M5 round 2 resolution". **Round 3** (same reviewer, revision 3): **Returned for Revision**. The round 2 blocker and notes verified resolved; one new blocker: Task 10 case 2 expected `SCHEDULED` after a fail, but scheduling from `FAILED` emits `RESCHEDULED` (spec §4.5). Revision 4 corrects that one word. **Round 4** (same reviewer, revision 4): **Accepted**, no plan blockers. Every round 1–3 verification still holds (counts 76 and 78, acyclic wiring, DI overrides, caller lists, characterization breaks, owner clarifications 1 and 2, web coverage, closeout inventory). Carried forward: the two "Notes for M9"; the case 3 break must read the existing leg outside the aborted transaction (an M6 edit); M7 needs a fresh independent reviewer on the most capable model. |
 | Date | 2026-12-11 |
 | Tracking issue | [#42](https://github.com/rexescario-dev/clensy-platform/issues/42) "Pickup, Delivery & Logistics for Laundry Orders" |
-| Branch | `feat/42-laundry-logistics` (worktree `.worktrees/42-laundry-logistics`). It carries the Accepted spec, both Amendments #42 and this plan; M6 continues on it. One PR for spec, plan and implementation (process spec §2.8). |
+| Branch | `feat/42-laundry-logistics` (worktree `.worktrees/42-laundry-logistics`). It carries the Accepted spec, both Amendments #42, this plan and the implementation. One PR for spec, plan and implementation (process spec §2.8). |
 | Implements (Accepted) | [Laundry Collection & Return Delivery Logistics](../specs/2026-12-11-laundry-logistics-design.md), **Accepted** 2026-12-11 (M3 round 3, fresh independent reviewer; owner confirmed §5.1 calls 1–13 and 4a with two clarifications, revision 4). [Amendment #42 to the lifecycle spec](../specs/2026-09-06-laundry-orders-lifecycle-design.md#10-amendment-42--collection-intake-and-logistics-coupling) (§10) and [Amendment #42 to the invoices spec](../specs/2026-09-06-laundry-invoices-design.md#11-amendment-42--logistics-fee-lines) (§11), Accepted with it. |
 | Relies on (Accepted) | #39 payments (unchanged), #222 invoice voiding (unchanged), Customers & properties, Multi-tenant architecture (§4.2 relation fields, §4.4 composite FKs, release gate), Admin foundation. The [#222 plan](2026-12-09-invoice-voiding-plan.md) for the row-lock test helper and the migration-suite pattern. |
 | Authority | Where this plan and the Accepted spec disagree, the **spec wins** and this plan must be revised. File names, helper names, copy keys, constraint names, error-message wording not fixed by the spec, task order and test layout are planning decisions, not product semantics. |
@@ -814,7 +814,7 @@ The two original "Notes for M9" bullets (`tenantId` not exposed; §4.10 complete
 
 ```text
 Decision: Complete
-Subject: branch feat/42-laundry-logistics, uncommitted (base db650ae; not merged, not pushed)
+Subject: branch feat/42-laundry-logistics, uncommitted at the time of this record (base db650ae; not merged, not pushed). It was committed afterwards, see the header Status row
 Accepted specification: docs/superpowers/specs/2026-12-11-laundry-logistics-design.md (revision 4 + M9 clarifications), with Amendment #42 in the lifecycle spec (§10) and the invoices spec (§11)
 Accepted implementation plan: docs/superpowers/plans/2026-12-11-laundry-logistics-plan.md (revision 4)
 M7: Approved for merge (round 3, implementation tree 4f96a29d6077a7178caa99fbdd6ed6605cc5a31a)
@@ -829,7 +829,7 @@ Documentation scope:
 Updated artifacts:
 - logistics spec §4.9 ← "Notes for M9" bullet 1: `tenantId` is not a GraphQL field (checked against logistics.types.ts header comment and the type's fields, and the laundry order type's comment)
 - logistics spec §4.10 bullet 3 ← "Notes for M9" bullet 2: complete-first then cancel succeeds, cancel-first refuses the completion (checked against logistics.concurrency.e2e-spec.ts cases 1a and 1b); revision-history row gets an M9 note
-- docs/superpowers/README.md ← spec Accepted: new index row; Amendment #42 named on the "Laundry orders & lifecycle" and "Laundry invoices" rows; plans count 92 → 93 (93 files in plans/ on this branch)
+- docs/superpowers/README.md ← spec Accepted: new index row; Amendment #42 named on the "Laundry orders & lifecycle" and "Laundry invoices" rows; plans count 92 → 93 (93 files in plans/ on this branch at the time; 94 after the update against `main` brought in #247's plan, commit `97cdf3b`)
 - docs/history/shipped-slices.md ← new section "Laundry collection & return delivery logistics (#42)": statuses and intake, operations and roles, order coupling, completion guard, fee lines and fee lock, in-transaction generation, invoice-total ceiling, migration 1791216000000-CreateLaundryLogistics
 - docs/features/laundry.md ← lifecycle diagram and intake method; new "Collection and return delivery (#42)" section with "Invoices and fee lines" and the ceiling; spec links
 - packages/web/README.md ← LaundryIntakeMethod, the laundry-logistics-actions exports (packages/web/src/index.ts lines 28–40), LaundryIntakeMethodFieldset, the collection step in progress
@@ -866,7 +866,7 @@ No workflow asset changed. `git diff --name-only 7686f09 -- docs/workflows workf
 | M9 | **Complete** |
 | M10 | N/A |
 | Branch | `feat/42-laundry-logistics` |
-| PR | n/a (no PR; not authorized) |
+| PR | n/a at the time of this report; later [PR #273](https://github.com/rexescario-dev/clensy-platform/pull/273) |
 | Status | **Ready for PR** |
 
 ### Shipped
@@ -887,3 +887,96 @@ No workflow asset changed. `git diff --name-only 7686f09 -- docs/workflows workf
 ### Next Gate
 
 **PR** (owner request required; nothing is committed, pushed or merged).
+
+## Branch update against main and M7 on the new head
+
+After the M9–M10 report the owner asked for the slice to be committed by logical group and opened as a PR. The eight commits `6e46efc..cbd540a` were pushed and opened as [PR #273](https://github.com/rexescario-dev/clensy-platform/pull/273). Their tree differs from the round 3 approved tree `4f96a29` only in seven documentation files. The readiness run (CLAUDE.md "Merge preflight") found the PR `BEHIND`. The owner approved the update push, and the branch was updated with `git merge --no-ff origin/main` and an ordinary push. There was no rebase and no force-push.
+
+| Value | |
+| --- | --- |
+| A (approved head) | `cbd540ae7a59f5b4190a52836f521cf5564d0254` |
+| M (merge base) | `7686f09f211e1afac37c81fdad4628dff7f9b027` |
+| B (`main` merged in) | `593e4309c160f9267b2ef83be54d048524fd29ec` (#247 jobs status labels) |
+| N (new head) | `97cdf3bc7eced4a791998afe92559edbbd8daa84`: merge `374e556`, then `97cdf3b`, which sets the spec index plan count to 94 |
+| `git diff M A \| git patch-id --stable` | `e688f7f6953ba39dd7fe213b773340f4059f6f5b` |
+| `git diff B N \| git patch-id --stable` | `27319e3be000fd014a26f983890a49173c4e4867` |
+| `git diff --no-renames --name-only M B` | The 13 files of #247: `apps/web/app/app/jobs/page.tsx`, `apps/web/lib/jobs-status-labels.render.test.tsx`, `docs/superpowers/README.md`, `docs/superpowers/plans/2026-12-11-jobs-status-labels-plan.md`, `docs/superpowers/specs/2026-12-10-jobs-status-labels-design.md`, `packages/web/README.md`, `packages/web/src/bookings/booking-data-table.test.tsx`, `packages/web/src/bookings/booking-data-table.tsx`, `packages/web/src/i18n/messages.ts`, `packages/web/src/i18n/messages/en/jobs.ts`, `packages/web/src/index.ts`, `packages/web/src/jobs/job-status-labels.test.ts`, `packages/web/src/jobs/job-status-labels.ts` |
+| `git diff --no-renames --name-only M A` | The slice's 172 files |
+
+| Carry-over condition (step 4) | Outcome |
+| --- | --- |
+| 1. No conflicts | **Pass** |
+| 2. Identical patch ID | **Fail** |
+| 3. No overlap | **Fail**: `docs/superpowers/README.md`, `packages/web/README.md` and `packages/web/src/index.ts` are in both lists |
+| 4. No dependency or shared-configuration file | **Pass** |
+
+The approval did not carry over, so M7 was repeated on N as a fresh, independent review on the most capable model (`.superpowers/sdd/2026-12-11-laundry-logistics-plan/m7-review-n.md`).
+- **Result: Approved for merge** on `97cdf3b`, with 0 Critical, 0 Important and 2 Minor findings.
+- The slice diffs `M..A` and `B..N` differ only in the plan count line. The merged `packages/web/src/index.ts` keeps both the jobs and the logistics exports.
+
+Local checks on N before the push (`evidence/update-verify/`):
+- api lint: exit 0;
+- api unit tests: 1719 passed;
+- api e2e: 872 passed, 1 skipped.
+
+All four required PR checks then passed on N, and the readiness run reported `CLEAN`.
+
+### M7 on N: resolution of the two Minor findings (owner request, 2026-12-11)
+
+| Finding | Resolution |
+| --- | --- |
+| **1. The plan record is stale on N.** The Status row says "Uncommitted", the M9 outcome subject says "uncommitted", the plan count is 93, and the branch update is not recorded. | **Fixed (docs).** The Status and Branch rows are brought up to date. The M9 outcome and the M9–M10 report keep their wording as of their time, with a pointer to the later state (committed; count 94). This section records the branch update with every value step 4 requires. The M6 completion report is historical and unchanged. |
+| **2. The saved-address pickers show at most 100 properties.** The server's `PLATFORM_PAGE_MAX` is 100, and the pickers ignored `pageInfo.hasNextPage`. | **Fixed (R7).** The picker now says when the list is truncated instead of hiding it silently, following the order page's existing truncation pattern (`hasMoreInvoices`, order lines). `SavedAddressState` `ready` carries `hasMore` from `customerProperties.pageInfo.hasNextPage` in both the intake dialog and the Add return delivery dialog. When it is true, a notice reads "Only the first 100 saved addresses are listed. To use another, choose “Enter an address” and type it in." (`logistics.address.savedTruncated`), and the select's `aria-describedby` includes it. No server, GraphQL operation, @clensy/ui or shared dialog change. No requirement changes: spec §4.13 still offers a saved address or a typed one. |
+
+R7 evidence (`.superpowers/sdd/2026-12-11-laundry-logistics-plan/rem7-report.md`):
+- **Red first:** a new test in `laundry-logistics-section.render.test.tsx` and one in `laundry-list-page.interaction.test.tsx` failed before the change (2 failed, 92 passed).
+- **Green after the change:** the three touched files pass, 100 tests. `laundry-presentation-contract.test.ts` gains the new key in its key union.
+- **Break run:** forcing `hasMore: false` in the Add return delivery dialog makes its new test fail. The break was restored.
+- **Static checks:** web and @clensy/web typecheck and lint exit 0.
+
+**R7b** resolves the round's second Minor finding: the page size 100 was written in three places. `SAVED_ADDRESS_PAGE_LIMIT = 100` (`laundry-logistics-address-fields.tsx`, matching the server's `PLATFORM_PAGE_MAX`) is now used by both queries. The copy reads "Only the first {max} saved addresses are listed. …", and `{max}` is filled in where the notice is built. The rendered text is unchanged, and the existing tests still assert "100".
+
+**Verification on the revised tree:**
+- R7, `evidence/rem7-verify/`: `pnpm lint --force`, `pnpm test --force` and `pnpm build --force` all exit 0. Tests passed: api 1719, web 3061, @clensy/web 1867, client 19, ui 124, validation 79.
+- R7b, `evidence/rem7b-verify/`: lint, test and build for `web` and `@clensy/web` exit 0. Tests passed: web 3061, @clensy/web 1867.
+- API e2e was not re-run, because no API file changed after `evidence/update-verify/` (872 passed, 1 skipped).
+
+### M7 on the revised tree
+
+| Round | Subject | Reviewer | Result | Record |
+| --- | --- | --- | --- | --- |
+| N | `97cdf3b` (branch update) | Fresh independent agent, most capable model | **Approved for merge**: 0 Critical, 0 Important, 2 Minor | `.superpowers/sdd/2026-12-11-laundry-logistics-plan/m7-review-n.md` |
+| N r2 | `97cdf3b` plus the R7 and plan-record changes | Fresh independent agent, most capable model (not the implementer) | **Approved for merge**: 0 Critical, 0 Important, 2 Minor. (1) The plan must cite this review, the new head and the update evidence: resolved by this M9 record. (2) The 100 was duplicated: resolved by R7b. | `.superpowers/sdd/2026-12-11-laundry-logistics-plan/m7-review-n-r2.md` |
+| N r2, R7b re-review | the same reviewer, scoped to R7b | the same | **Approved for merge**: Minor 2 resolved, no new findings | the same file, "R7b re-review" section |
+
+After the review, `docs/features/laundry.md` gained one sentence on the saved-address picker, as part of M9; this plan also changed. Those are the only changes, and they are committed together with the R7 and R7b code.
+
+### M8 — Refactoring: N/A (R7/R7b)
+
+R7b already removed the one duplication the review found, and no other refactoring candidate was identified, so M8 is N/A.
+
+### M9 — Documentation: Complete (R7/R7b)
+
+- `docs/features/laundry.md`, Legs bullet: staff pick a saved address or type one in. The picker lists the first 100 and says when there are more.
+- This plan:
+  - the header Status and Branch rows;
+  - pointers from the M9 outcome and the M9–M10 report to the later state;
+  - this section, with the citations M7 asked for.
+- The spec is unchanged: §4.13 already offers a saved address or a typed one, and the notice adds no requirement. The spec index, shipped slices and `packages/web/README.md` are unchanged; the new constant is app-internal, not a `@clensy/web` export.
+
+### M10 — Workflow validation: N/A (R7/R7b)
+
+No workflow asset changed: `git diff --name-only HEAD -- docs/workflows workflow.yaml .claude` and `git status --porcelain` on the same paths print nothing.
+
+## Slice Completion Report (M7–M10, after the branch update)
+
+| Field | Result |
+| --- | --- |
+| Slice | #42 Laundry collection and return-delivery logistics |
+| M7 | **Approved for merge** (fresh review of `97cdf3b` plus R7/R7b, `m7-review-n-r2.md`) |
+| M8 | N/A |
+| M9 | **Complete** |
+| M10 | N/A |
+| Branch | `feat/42-laundry-logistics` |
+| PR | [#273](https://github.com/rexescario-dev/clensy-platform/pull/273) |
+| Status | **Ready to commit and push**, pending the owner's approval. After the push: the four required checks, then the readiness run. |
