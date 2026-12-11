@@ -77,6 +77,10 @@ const CUSTOM_SURFACE_ENTITIES: Record<string, string> = {
   AdminUserEntity:
     'Read only via the custom `admins` query; AdminsService lists by the principal tenant (#68).',
   AuditEventEntity: 'Not exposed through GraphQL.',
+  LaundryLogisticsEntity:
+    'Read only via `laundryLogistics`; LaundryLogisticsService scopes by the principal tenant (#42)',
+  LaundryLogisticsEventEntity:
+    'Read only via `laundryLogistics`; LaundryLogisticsService scopes by the principal tenant (#42)',
   LaundryOrderLineEntity:
     'Child rows of LaundryOrder; read only via LaundryOrder.lines and LaundryOrdersService (#87).',
   PaymentEntity:
@@ -95,6 +99,16 @@ const CUSTOM_OBJECT_FIELDS: Record<string, string> = {
     'JobResolver @ResolveField via JobRelationLoaders keyed by the principal tenant (#86).',
   'CurrentAdmin.tenantLabelOverrides':
     "CurrentAdminLabelOverridesResolver @ResolveField; its parent is built only from the principal, so it reads the principal's own tenant's labels (#118).",
+  'LaundryLogistics.address':
+    'Plain value built by LaundryLogisticsService for the principal tenant; no resolver (#42)',
+  'LaundryLogistics.assignedStaff':
+    'Plain value built by LaundryLogisticsService for the principal tenant; no resolver (#42)',
+  'LaundryLogistics.events':
+    'Plain value built by LaundryLogisticsService for the principal tenant; no resolver (#42)',
+  'LaundryLogisticsEvent.actorStaff':
+    'Plain value built by LaundryLogisticsService for the principal tenant; no resolver (#42)',
+  'LaundryLogisticsEvent.assignedStaff':
+    'Plain value built by LaundryLogisticsService for the principal tenant; no resolver (#42)',
   'LaundryOrderLine.pricingSnapshot':
     'TypeORM embeddable stored on the line row.',
   'LaundryPricePreview.lines':

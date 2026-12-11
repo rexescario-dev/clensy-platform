@@ -134,6 +134,12 @@ async function matchesMissing(
         outcome.totalCount === 0
         ? null
         : `expected an empty connection, got ${describeOutcome(outcome)}`;
+    case 'emptyList':
+      return outcome.kind === 'OK' &&
+        outcome.ids.length === 0 &&
+        outcome.totalCount === null
+        ? null
+        : `expected an empty list, got ${describeOutcome(outcome)}`;
     case 'excludes':
       return checkUnfilteredList(ctx.dataSource, {
         tenantId: attacker.tenantId,

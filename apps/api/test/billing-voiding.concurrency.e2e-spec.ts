@@ -15,6 +15,7 @@ import { PricingUnit } from '../src/modules/catalog/domain/pricing-unit';
 import { CustomerEntity } from '../src/modules/customers/infrastructure/persistence/customer.entity';
 import { LaundryOrdersService } from '../src/modules/laundry/application/services/laundry-orders.service';
 import { LaundryFulfillmentType } from '../src/modules/laundry/domain/laundry-fulfillment-type';
+import { LaundryIntakeMethod } from '../src/modules/laundry/domain/laundry-intake-method';
 import { PaymentsService } from '../src/modules/payments/application/services/payments.service';
 import { PaymentMethod } from '../src/modules/payments/domain/payment-method';
 import { PaymentEntity } from '../src/modules/payments/infrastructure/persistence/payment.entity';
@@ -65,7 +66,9 @@ describe('Invoice voiding concurrency (real Postgres)', () => {
       actorId,
       customerId: fixture.customerId,
       tenantId,
+      actorRole: Role.TENANT_OWNER,
       fulfillmentType: LaundryFulfillmentType.PICKUP,
+      intakeMethod: LaundryIntakeMethod.DROP_OFF,
     });
     await laundryOrders.weigh({
       actorId,

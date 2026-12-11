@@ -71,6 +71,38 @@ export async function holdInvoiceNumberCounterLock(
   };
 }
 
+// A test-held laundry order row lock (#42 plan decision x), the same shape
+// as `holdInvoiceRowLock`. Every logistics command, laundry's own verbs and
+// billing's generation take `pessimistic_write` on the order row first
+// (Laundry Logistics spec §4.10), so the calls under test queue on it in the
+// order they were started.
+export async function holdLaundryOrderRowLock(
+  dataSource: DataSource,
+  orderId: string,
+): Promise<InvoiceRowLock> {
+  const queryRunner = dataSource.createQueryRunner();
+  await queryRunner.connect();
+  await queryRunner.startTransaction();
+  const rows: unknown[] = await queryRunner.query(
+    'SELECT 1 FROM "laundry_order_entity" WHERE "id" = $1 FOR UPDATE',
+    [orderId],
+  );
+  if (rows.length !== 1) {
+    await queryRunner.rollbackTransaction();
+    await queryRunner.release();
+    throw new Error(`holdLaundryOrderRowLock: order ${orderId} not found`);
+  }
+  return {
+    release: async () => {
+      try {
+        await queryRunner.commitTransaction();
+      } finally {
+        await queryRunner.release();
+      }
+    },
+  };
+}
+
 // Backends of this database, other than the poller, waiting on a row lock.
 // Only `transactionid` (waiting for the holder's transaction) and `tuple`
 // (queued behind the head waiter) count; advisory-lock waits, such as the

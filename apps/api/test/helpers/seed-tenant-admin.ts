@@ -51,6 +51,9 @@ export async function createTestTenant(
 // (RESTRICT) never sees an original deleted while its refund exists. They
 // go before invoices (`fk_payment_invoice_tenant`, RESTRICT) and before the
 // tenant's admins (`fk_payment_recorded_by_staff_tenant`, RESTRICT).
+// Laundry logistics events and legs (#42) are tenant-owned and deleted by
+// `tenantId`, events first, before the laundry orders and the admins they
+// reference.
 export async function removeTestTenants(
   dataSource: DataSource,
   tenantIds: readonly string[],
@@ -83,6 +86,18 @@ export async function removeTestTenants(
   );
   await dataSource.query(
     `DELETE FROM "invoice_entity" WHERE "tenantId" = ANY($1)`,
+    [ids],
+  );
+  // #42 decision u: logistics events, then legs, before the orders they
+  // reference (`fk_laundry_logistics_event_leg_tenant`,
+  // `fk_laundry_logistics_order_tenant`, RESTRICT) and before the tenant's
+  // admins (the staff and actor FKs, RESTRICT).
+  await dataSource.query(
+    `DELETE FROM "laundry_logistics_event_entity" WHERE "tenantId" = ANY($1)`,
+    [ids],
+  );
+  await dataSource.query(
+    `DELETE FROM "laundry_logistics_entity" WHERE "tenantId" = ANY($1)`,
     [ids],
   );
   await dataSource.query(

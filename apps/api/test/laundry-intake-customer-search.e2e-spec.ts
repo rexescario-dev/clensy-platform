@@ -226,7 +226,23 @@ describe('laundry intake customer search (e2e)', () => {
     const received = await gql(
       schedulerCookie,
       `mutation($i: ReceiveLaundryOrderInput!){ receiveLaundryOrder(input:$i){ id } }`,
-      { i: { customerId: customerIds.anaSecond, fulfillmentType: 'DELIVERY' } },
+      {
+        i: {
+          customerId: customerIds.anaSecond,
+          fulfillmentType: 'DELIVERY',
+          // Amendment #42 §10: a `DELIVERY` intake books its return trip.
+          returnDelivery: {
+            address: {
+              addressLabel: 'Home',
+              addressLine1: '1 Laundry Lane',
+              city: 'Makati',
+              postalCode: '1200',
+              region: 'Metro Manila',
+            },
+            feeMinorUnits: 0,
+          },
+        },
+      },
     );
     expect(received.body.errors).toBeUndefined();
     const id = received.body.data.receiveLaundryOrder.id;

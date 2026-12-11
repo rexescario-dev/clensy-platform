@@ -9,6 +9,12 @@ import { AddOnEntity } from '../src/modules/catalog/infrastructure/persistence/a
 import { PricingRuleEntity } from '../src/modules/catalog/infrastructure/persistence/pricing-rule.entity';
 import { ServiceEntity } from '../src/modules/catalog/infrastructure/persistence/service.entity';
 import { CustomersService } from '../src/modules/customers/application/services/customers.service';
+import { PropertiesService } from '../src/modules/customers/application/services/properties.service';
+import { AdminsService } from '../src/modules/admins/application/services/admins.service';
+import { LaundryLogisticsLegWriter } from '../src/modules/logistics/application/services/laundry-logistics-leg-writer';
+import { LaundryLogisticsReader } from '../src/modules/logistics/application/services/laundry-logistics-reader';
+import { LaundryLogisticsEventEntity } from '../src/modules/logistics/infrastructure/persistence/laundry-logistics-event.entity';
+import { LaundryLogisticsEntity } from '../src/modules/logistics/infrastructure/persistence/laundry-logistics.entity';
 import { CustomerEntity } from '../src/modules/customers/infrastructure/persistence/customer.entity';
 import { PropertyEntity } from '../src/modules/customers/infrastructure/persistence/property.entity';
 import { BookingEntity } from '../src/modules/bookings/infrastructure/persistence/booking.entity';
@@ -16,6 +22,8 @@ import { TeamEntity } from '../src/modules/cleaners/infrastructure/persistence/t
 import { CleanerEntity } from '../src/modules/cleaners/infrastructure/persistence/cleaner.entity';
 import { LaundryOrdersService } from '../src/modules/laundry/application/services/laundry-orders.service';
 import { LaundryFulfillmentType } from '../src/modules/laundry/domain/laundry-fulfillment-type';
+import { LaundryIntakeMethod } from '../src/modules/laundry/domain/laundry-intake-method';
+import { Role } from '../src/platform/auth/domain/role';
 import { LaundryOrderStatus } from '../src/modules/laundry/domain/laundry-order-status';
 import { LaundryOrderStatusTransitionPolicy } from '../src/modules/laundry/domain/laundry-order-status-transition-policy';
 import { LaundryOrderEntity } from '../src/modules/laundry/infrastructure/persistence/laundry-order.entity';
@@ -53,6 +61,10 @@ const ENTITIES = [
   CleanerEntity,
   AuditEventEntity,
   TenantEntity, // CustomerEntity#tenant / PropertyEntity#tenant (#82)
+  // The service's logistics core collaborators (#42 Task 9): intake creates
+  // legs, `complete` reads open return legs.
+  LaundryLogisticsEntity,
+  LaundryLogisticsEventEntity,
 ];
 
 const makeDataSource = () =>
@@ -62,10 +74,34 @@ const makeDataSource = () =>
   });
 
 const TRUNCATE =
-  'TRUNCATE TABLE "laundry_order_line_entity", "laundry_order_entity", "booking_entity", "pricing_rule_entity", "add_on_entity", "service_entity", "customer_entity", "property_entity", "team_entity", "audit_event_entity" CASCADE';
+  'TRUNCATE TABLE "laundry_logistics_event_entity", "laundry_logistics_entity", "laundry_order_line_entity", "laundry_order_entity", "booking_entity", "pricing_rule_entity", "add_on_entity", "service_entity", "customer_entity", "property_entity", "team_entity", "audit_event_entity" CASCADE';
 
 interface AuditLoggerMock {
   log: jest.Mock;
+}
+
+// `LaundryOrdersService`'s two logistics core dependencies (#42 Task 9;
+// plan decisions q, r), built from the test `DataSource`.
+function buildLogisticsCore(
+  ds: DataSource,
+  auditLogger: AuditLoggerMock,
+): [LaundryLogisticsLegWriter, LaundryLogisticsReader] {
+  return [
+    new LaundryLogisticsLegWriter(
+      new PropertiesService(
+        ds,
+        ds.getRepository(PropertyEntity),
+        ds.getRepository(CustomerEntity),
+        auditLogger,
+      ),
+      new AdminsService(ds, auditLogger),
+      auditLogger,
+    ),
+    new LaundryLogisticsReader(
+      ds.getRepository(LaundryLogisticsEntity),
+      ds.getRepository(LaundryLogisticsEventEntity),
+    ),
+  ];
 }
 
 function buildLaundryService(
@@ -102,13 +138,13 @@ function buildLaundryService(
   const laundry = new LaundryOrdersService(
     ds,
     ds.getRepository(LaundryOrderEntity),
-    ds.getRepository(LaundryOrderLineEntity),
     new LaundryOrderStatusTransitionPolicy(),
     customers,
     pricing,
     services,
     addOns,
     auditLogger,
+    ...buildLogisticsCore(ds, auditLogger),
   );
   return { addOns, customers, laundry, pricing, services };
 }
@@ -202,7 +238,9 @@ describe('LaundryOrdersService (real Postgres)', () => {
       actorId: 'actor-1',
       customerId: customer.id,
       tenantId: TENANT_ID,
+      actorRole: Role.TENANT_OWNER,
       fulfillmentType: LaundryFulfillmentType.PICKUP,
+      intakeMethod: LaundryIntakeMethod.DROP_OFF,
     });
     expect(order.status).toBe(LaundryOrderStatus.RECEIVED);
 
@@ -301,7 +339,9 @@ describe('LaundryOrdersService (real Postgres)', () => {
       actorId: 'actor-1',
       customerId: customer.id,
       tenantId: TENANT_ID,
+      actorRole: Role.TENANT_OWNER,
       fulfillmentType: LaundryFulfillmentType.PICKUP,
+      intakeMethod: LaundryIntakeMethod.DROP_OFF,
     });
     order = await svc.laundry.weigh({
       actorId: 'actor-1',
@@ -335,7 +375,9 @@ describe('LaundryOrdersService (real Postgres)', () => {
       actorId: 'actor-1',
       customerId: customer.id,
       tenantId: TENANT_ID,
+      actorRole: Role.TENANT_OWNER,
       fulfillmentType: LaundryFulfillmentType.PICKUP,
+      intakeMethod: LaundryIntakeMethod.DROP_OFF,
     });
     order = await svc.laundry.weigh({
       actorId: 'actor-1',
@@ -380,11 +422,16 @@ describe('LaundryOrdersService (real Postgres)', () => {
 
   it('rejects a second price call on an already-PRICED order and leaves the snapshot byte-for-byte unchanged', async () => {
     const { customer, service, addOn } = await fixture();
+    // `PICKUP` (was `DELIVERY`; #42 Task 9): a `DELIVERY` intake now
+    // creates a return-delivery leg, whose event needs a real staff actor;
+    // the fulfillment type is irrelevant to the double-price refusal.
     let order = await svc.laundry.receive({
       actorId: 'actor-1',
       customerId: customer.id,
       tenantId: TENANT_ID,
-      fulfillmentType: LaundryFulfillmentType.DELIVERY,
+      actorRole: Role.TENANT_OWNER,
+      fulfillmentType: LaundryFulfillmentType.PICKUP,
+      intakeMethod: LaundryIntakeMethod.DROP_OFF,
     });
     order = await svc.laundry.weigh({
       actorId: 'actor-1',
@@ -432,7 +479,9 @@ describe('LaundryOrdersService (real Postgres)', () => {
       actorId: 'actor-1',
       customerId: customer.id,
       tenantId: TENANT_ID,
+      actorRole: Role.TENANT_OWNER,
       fulfillmentType: LaundryFulfillmentType.PICKUP,
+      intakeMethod: LaundryIntakeMethod.DROP_OFF,
     });
     order = await svc.laundry.weigh({
       actorId: 'actor-1',
@@ -473,7 +522,9 @@ describe('LaundryOrdersService (real Postgres)', () => {
         actorId: 'actor-1',
         customerId: customer.id,
         tenantId: TENANT_ID,
+        actorRole: Role.TENANT_OWNER,
         fulfillmentType: LaundryFulfillmentType.PICKUP,
+        intakeMethod: LaundryIntakeMethod.DROP_OFF,
       });
       order = await svc.laundry.weigh({
         actorId: 'actor-1',

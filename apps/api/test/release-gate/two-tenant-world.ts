@@ -20,9 +20,15 @@ import { ChecklistItemEntity } from '../../src/modules/jobs/infrastructure/persi
 import { ChecklistEntity } from '../../src/modules/jobs/infrastructure/persistence/checklist.entity';
 import { CleaningJobEntity } from '../../src/modules/jobs/infrastructure/persistence/cleaning-job.entity';
 import { LaundryFulfillmentType } from '../../src/modules/laundry/domain/laundry-fulfillment-type';
+import { LaundryIntakeMethod } from '../../src/modules/laundry/domain/laundry-intake-method';
 import { LaundryOrderStatus } from '../../src/modules/laundry/domain/laundry-order-status';
 import { LaundryOrderLineEntity } from '../../src/modules/laundry/infrastructure/persistence/laundry-order-line.entity';
 import { LaundryOrderEntity } from '../../src/modules/laundry/infrastructure/persistence/laundry-order.entity';
+import { LaundryLogisticsDirection } from '../../src/modules/logistics/domain/laundry-logistics-direction';
+import { LaundryLogisticsEventType } from '../../src/modules/logistics/domain/laundry-logistics-event-type';
+import { LaundryLogisticsStatus } from '../../src/modules/logistics/domain/laundry-logistics-status';
+import { LaundryLogisticsEventEntity } from '../../src/modules/logistics/infrastructure/persistence/laundry-logistics-event.entity';
+import { LaundryLogisticsEntity } from '../../src/modules/logistics/infrastructure/persistence/laundry-logistics.entity';
 import { deriveInvoicePayment } from '../../src/modules/payments/domain/derive-invoice-payment';
 import { PaymentMethod } from '../../src/modules/payments/domain/payment-method';
 import { PaymentRecordStatus } from '../../src/modules/payments/domain/payment-record-status';
@@ -45,6 +51,7 @@ import { TENANT_ROLES } from './role-matrix';
 // probes' `prepare` hooks use to create fresh, disposable targets.
 const PAST = new Date('2020-01-01T00:00:00.000Z');
 const UNPRICED = new Set([
+  LaundryOrderStatus.AWAITING_COLLECTION,
   LaundryOrderStatus.RECEIVED,
   LaundryOrderStatus.WEIGHED,
 ]);
@@ -60,6 +67,8 @@ export interface TenantWorld {
   jobId: string;
   jobItemIds: string[];
   laundryOrderId: string;
+  // #42: the world order's `COMPLETED` collection leg.
+  logisticsLegId: string;
   name: 'A' | 'B';
   paymentId: string;
   pricingRuleId: string;
@@ -277,6 +286,7 @@ export class Fixtures {
     world: TenantWorld,
     status: LaundryOrderStatus,
     fulfillmentType: LaundryFulfillmentType = LaundryFulfillmentType.PICKUP,
+    intakeMethod: LaundryIntakeMethod = LaundryIntakeMethod.DROP_OFF,
   ): Promise<string> {
     const priced = !UNPRICED.has(status);
     const orders = this.dataSource.getRepository(LaundryOrderEntity);
@@ -285,9 +295,14 @@ export class Fixtures {
         customerId: world.customerId,
         tenantId: world.tenantId,
         fulfillmentType,
+        intakeMethod,
         status,
         totalMinorUnits: priced ? 2000 : null,
-        weightGrams: status === LaundryOrderStatus.RECEIVED ? null : 2000,
+        weightGrams:
+          status === LaundryOrderStatus.RECEIVED ||
+          status === LaundryOrderStatus.AWAITING_COLLECTION
+            ? null
+            : 2000,
       }),
     );
     if (priced) {
@@ -312,6 +327,66 @@ export class Fixtures {
       );
     }
     return order.id;
+  }
+
+  // #42 (decision v): one logistics leg on the world's order (or `orderId`)
+  // with a typed address, plus its `CREATED` event (state after creation:
+  // `UNSCHEDULED`, no time, no staff), acted by the world's `TENANT_OWNER`.
+  // `scheduledAt` / `completedAt` follow the leg CHECKs for `status`.
+  async logisticsLeg(
+    world: TenantWorld,
+    options: {
+      direction: LaundryLogisticsDirection;
+      orderId?: string;
+      status: LaundryLogisticsStatus;
+    },
+  ): Promise<string> {
+    const feeMinorUnits = 5000;
+    const legs = this.dataSource.getRepository(LaundryLogisticsEntity);
+    const leg = await legs.save(
+      legs.create({
+        assignedStaffId: null,
+        laundryOrderId: options.orderId ?? world.laundryOrderId,
+        sourcePropertyId: null,
+        tenantId: world.tenantId,
+        accessNotes: null,
+        addressLabel: `Gate Address ${this.label()}`,
+        addressLine1: '1 Gate Street',
+        addressLine2: null,
+        city: 'Gate City',
+        completedAt:
+          options.status === LaundryLogisticsStatus.COMPLETED
+            ? new Date()
+            : null,
+        direction: options.direction,
+        feeMinorUnits,
+        lastFailureReason: null,
+        postalCode: '00000',
+        region: 'GC',
+        scheduledAt:
+          options.status === LaundryLogisticsStatus.UNSCHEDULED ||
+          options.status === LaundryLogisticsStatus.CANCELLED
+            ? null
+            : this.future(),
+        status: options.status,
+      }),
+    );
+    const events = this.dataSource.getRepository(LaundryLogisticsEventEntity);
+    await events.save(
+      events.create({
+        actorStaffId: world.principals[Role.TENANT_OWNER].id,
+        assignedStaffId: null,
+        legId: leg.id,
+        tenantId: world.tenantId,
+        feeMinorUnits,
+        reason: null,
+        scheduledAt: null,
+        sequence: 1,
+        status: LaundryLogisticsStatus.UNSCHEDULED,
+        type: LaundryLogisticsEventType.CREATED,
+      }),
+    );
+    return leg.id;
   }
 
   async invoice(world: TenantWorld): Promise<string> {
@@ -452,6 +527,7 @@ async function buildTenantWorld(
     invoiceId: '',
     jobId: '',
     laundryOrderId: '',
+    logisticsLegId: '',
     paymentId: '',
     pricingRuleId: pricingRuleId as string,
     propertyId,
@@ -468,10 +544,18 @@ async function buildTenantWorld(
   const job = await fixtures.job(partial, { itemsCompleted: false });
   partial.jobId = job.jobId;
   partial.jobItemIds = job.itemIds;
+  // #42 (decision v): a collected order, so both logistics tables hold a
+  // row of each tenant.
   partial.laundryOrderId = await fixtures.laundryOrder(
     partial,
     LaundryOrderStatus.RECEIVED,
+    LaundryFulfillmentType.PICKUP,
+    LaundryIntakeMethod.COLLECTION,
   );
+  partial.logisticsLegId = await fixtures.logisticsLeg(partial, {
+    direction: LaundryLogisticsDirection.COLLECTION,
+    status: LaundryLogisticsStatus.COMPLETED,
+  });
   partial.invoiceId = await fixtures.invoice(partial);
   partial.paymentId = await fixtures.payment(partial);
   return partial;

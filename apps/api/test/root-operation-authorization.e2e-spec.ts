@@ -52,7 +52,7 @@ describe('Root operation authorization (#90 sweep guard)', () => {
   });
 
   it('classifies exactly the live schema root fields, per operation (no unclassified, no stale)', () => {
-    expect(schemaKeys).toHaveLength(66);
+    expect(schemaKeys).toHaveLength(76);
     expect([...schemaKeys].sort()).toEqual(Object.keys(CLASSIFICATION).sort());
   });
 

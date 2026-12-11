@@ -361,7 +361,7 @@ describe('Laundry & Billing tenant isolation (e2e)', () => {
       const checked: string[] = [];
       for (const type of Object.values(schema.getTypeMap())) {
         if (
-          !/^(LaundryOrder|LaundryPricePreview|Invoice|ReceiveLaundry|WeighLaundry|PriceLaundry|GenerateInvoice)/.test(
+          !/^(LaundryOrder|LaundryPricePreview|LaundryLogistics|Invoice|ReceiveLaundry|WeighLaundry|PriceLaundry|GenerateInvoice|CreateLaundryReturnDelivery|ScheduleLaundryLogistics|AssignLaundryLogistics|ChangeLaundryLogistics)/.test(
             type.name,
           )
         ) {
@@ -400,6 +400,21 @@ describe('Laundry & Billing tenant isolation (e2e)', () => {
           'GenerateInvoiceFromOrderInput',
           'LaundryPricePreview',
           'LaundryPricePreviewLine',
+          // #42 logistics types and inputs (plan decision m: no tenantId).
+          'LaundryLogistics',
+          'LaundryLogisticsAddress',
+          'LaundryLogisticsEvent',
+          'LaundryLogisticsStaff',
+          'LaundryLogisticsAddressInput',
+          // Registered by `ReceiveLaundryOrderInput.collection` /
+          // `.returnDelivery` (#42 Task 9).
+          'LaundryLogisticsLegInput',
+          'LaundryLogisticsLegRefInput',
+          'LaundryLogisticsReasonInput',
+          'CreateLaundryReturnDeliveryLegInput',
+          'ScheduleLaundryLogisticsLegInput',
+          'AssignLaundryLogisticsStaffInput',
+          'ChangeLaundryLogisticsFeeInput',
         ]),
       );
       // The relation filters generated for `customer` / `laundryOrder`.
@@ -463,11 +478,25 @@ describe('Laundry & Billing tenant isolation (e2e)', () => {
       // computed estimate for the principal tenant's order (#159, Amendment
       // #164 §8.4.5); the two #39 payment mutations return `Payment` (its
       // tenant isolation is pinned by the release-gate probes and the
-      // payments suites; `Payment.invoice` is in `expected` above).
+      // payments suites; `Payment.invoice` is in `expected` above). The #42
+      // logistics roots return `LaundryLogistics` or `StaffOption`, never a
+      // laundry/invoice entity type: `LaundryLogisticsService` scopes each by
+      // the principal tenant (a leg by `{ id, tenantId }`, the list by the
+      // order and tenant), pinned by the release-gate logistics probes.
       const valueRoots = [
         'Query.previewLaundryOrderPrice',
         'Mutation.recordInvoicePayment',
         'Mutation.refundInvoicePayment',
+        'Query.laundryLogistics',
+        'Query.assignableLaundryLogisticsStaff',
+        'Mutation.createLaundryReturnDeliveryLeg',
+        'Mutation.scheduleLaundryLogisticsLeg',
+        'Mutation.assignLaundryLogisticsStaff',
+        'Mutation.startLaundryLogisticsLeg',
+        'Mutation.completeLaundryLogisticsLeg',
+        'Mutation.failLaundryLogisticsLeg',
+        'Mutation.cancelLaundryLogisticsLeg',
+        'Mutation.changeLaundryLogisticsFee',
       ];
       // Each exemption must name a live root field, so a renamed or removed
       // root cannot leave a stale entry behind.

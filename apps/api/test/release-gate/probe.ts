@@ -41,8 +41,13 @@ export type OkExpectation =
   | { id: (args: ProbeArgs) => string; kind: 'returnsId' }
   | { kind: 'createdInOwnTenant'; table: string };
 
+// `emptyList` (#42): a plain list read keyed by a tenant-owned parent id
+// (`laundryLogistics(laundryOrderId)`) answers a foreign parent with `[]`,
+// exactly as it answers a never-existed id (the control). `excludes` does
+// not fit it: that form requires the whole own-tenant table count.
 export type MissingForm =
   | { kind: 'emptyConnection' }
+  | { kind: 'emptyList' }
   | { kind: 'error'; status: 400 | 404 }
   | { kind: 'excludes'; table: string }
   | { kind: 'null' };

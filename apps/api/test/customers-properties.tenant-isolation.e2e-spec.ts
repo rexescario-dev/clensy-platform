@@ -559,7 +559,22 @@ describe('Customers & Properties tenant isolation (e2e)', () => {
   describe('cross-tenant receiveLaundryOrder', () => {
     it("throws NotFound for another tenant's customerId", async () => {
       const response = await gql(cookieB, RECEIVE_LAUNDRY_ORDER_MUTATION, {
-        input: { customerId: customerA.id, fulfillmentType: 'DELIVERY' },
+        // A typed `returnDelivery` (Amendment #42 §10) so the request passes
+        // the intake's leg-presence check and reaches the customer lookup.
+        input: {
+          customerId: customerA.id,
+          fulfillmentType: 'DELIVERY',
+          returnDelivery: {
+            address: {
+              addressLabel: 'Home',
+              addressLine1: '1 Laundry Lane',
+              city: 'Makati',
+              postalCode: '1200',
+              region: 'Metro Manila',
+            },
+            feeMinorUnits: 0,
+          },
+        },
       });
       expect(response.body.data?.receiveLaundryOrder).toBeUndefined();
       expect(errorStatus(response)).toBe(404);

@@ -15,6 +15,7 @@ import { PricingUnit } from '../src/modules/catalog/domain/pricing-unit';
 import { CustomerEntity } from '../src/modules/customers/infrastructure/persistence/customer.entity';
 import { PropertyEntity } from '../src/modules/customers/infrastructure/persistence/property.entity';
 import { LaundryFulfillmentType } from '../src/modules/laundry/domain/laundry-fulfillment-type';
+import { LaundryIntakeMethod } from '../src/modules/laundry/domain/laundry-intake-method';
 import { LaundryOrdersService } from '../src/modules/laundry/application/services/laundry-orders.service';
 import { LaundryOrderEntity } from '../src/modules/laundry/infrastructure/persistence/laundry-order.entity';
 import { LaundryOrderLineEntity } from '../src/modules/laundry/infrastructure/persistence/laundry-order-line.entity';
@@ -284,7 +285,9 @@ describe('Catalog tenant isolation (e2e)', () => {
       actorId: ownerAId,
       customerId: customerA.id,
       tenantId: tenantA,
+      actorRole: Role.TENANT_OWNER,
       fulfillmentType: LaundryFulfillmentType.PICKUP,
+      intakeMethod: LaundryIntakeMethod.DROP_OFF,
     });
     await laundryOrdersService.weigh({
       actorId: ownerAId,
@@ -308,7 +311,9 @@ describe('Catalog tenant isolation (e2e)', () => {
       actorId: ownerBId,
       customerId: customerB.id,
       tenantId: tenantB,
+      actorRole: Role.TENANT_OWNER,
       fulfillmentType: LaundryFulfillmentType.PICKUP,
+      intakeMethod: LaundryIntakeMethod.DROP_OFF,
     });
     await laundryOrdersService.weigh({
       actorId: ownerBId,
