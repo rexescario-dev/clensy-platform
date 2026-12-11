@@ -1,0 +1,110 @@
+fragment LaundryLogisticsStaff on LaundryLogisticsStaff {
+  id
+  email
+  isActive
+}
+
+fragment LaundryLogisticsLeg on LaundryLogistics {
+  id
+  laundryOrderId
+  direction
+  address {
+    addressLabel
+    addressLine1
+    addressLine2
+    city
+    region
+    postalCode
+    accessNotes
+  }
+  sourcePropertyId
+  feeMinorUnits
+  scheduledAt
+  assignedStaff {
+    ...LaundryLogisticsStaff
+  }
+  status
+  completedAt
+  lastFailureReason
+  createdAt
+  updatedAt
+  events {
+    id
+    sequence
+    type
+    status
+    scheduledAt
+    assignedStaff {
+      ...LaundryLogisticsStaff
+    }
+    feeMinorUnits
+    reason
+    actorStaff {
+      id
+      email
+      isActive
+    }
+    occurredAt
+  }
+}
+
+query LaundryLogistics($laundryOrderId: ID!) {
+  laundryLogistics(laundryOrderId: $laundryOrderId) {
+    ...LaundryLogisticsLeg
+  }
+}
+
+query AssignableLaundryLogisticsStaff {
+  assignableLaundryLogisticsStaff {
+    id
+    email
+  }
+}
+
+mutation CreateLaundryReturnDeliveryLeg($input: CreateLaundryReturnDeliveryLegInput!) {
+  createLaundryReturnDeliveryLeg(input: $input) {
+    ...LaundryLogisticsLeg
+  }
+}
+
+mutation ScheduleLaundryLogisticsLeg($input: ScheduleLaundryLogisticsLegInput!) {
+  scheduleLaundryLogisticsLeg(input: $input) {
+    ...LaundryLogisticsLeg
+  }
+}
+
+mutation AssignLaundryLogisticsStaff($input: AssignLaundryLogisticsStaffInput!) {
+  assignLaundryLogisticsStaff(input: $input) {
+    ...LaundryLogisticsLeg
+  }
+}
+
+mutation StartLaundryLogisticsLeg($input: LaundryLogisticsLegRefInput!) {
+  startLaundryLogisticsLeg(input: $input) {
+    ...LaundryLogisticsLeg
+  }
+}
+
+mutation FailLaundryLogisticsLeg($input: LaundryLogisticsReasonInput!) {
+  failLaundryLogisticsLeg(input: $input) {
+    ...LaundryLogisticsLeg
+  }
+}
+
+mutation CompleteLaundryLogisticsLeg($input: LaundryLogisticsLegRefInput!) {
+  completeLaundryLogisticsLeg(input: $input) {
+    ...LaundryLogisticsLeg
+  }
+}
+
+mutation CancelLaundryLogisticsLeg($input: LaundryLogisticsReasonInput!) {
+  cancelLaundryLogisticsLeg(input: $input) {
+    ...LaundryLogisticsLeg
+  }
+}
+
+mutation ChangeLaundryLogisticsFee($input: ChangeLaundryLogisticsFeeInput!) {
+  changeLaundryLogisticsFee(input: $input) {
+    ...LaundryLogisticsLeg
+  }
+}

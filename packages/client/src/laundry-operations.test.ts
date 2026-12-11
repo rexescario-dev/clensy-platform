@@ -1,7 +1,18 @@
 import { print, visit, type DocumentNode } from 'graphql';
 import { describe, expect, it } from 'vitest';
 import {
+  AssignLaundryLogisticsStaffDocument,
+  AssignableLaundryLogisticsStaffDocument,
+  CancelLaundryLogisticsLegDocument,
+  ChangeLaundryLogisticsFeeDocument,
+  CompleteLaundryLogisticsLegDocument,
+  CreateLaundryReturnDeliveryLegDocument,
+  FailLaundryLogisticsLegDocument,
+  InvoiceDetailFragmentDoc,
   InvoiceForOrderDocument,
+  LaundryLogisticsDocument,
+  ScheduleLaundryLogisticsLegDocument,
+  StartLaundryLogisticsLegDocument,
   LaundryOrderDocument,
   LaundryOrdersDocument,
   PreviewLaundryOrderPriceDocument,
@@ -128,5 +139,43 @@ describe('laundry operations', () => {
     expect(printed).toContain(
       'sorting: [{ field: issueDate, direction: DESC }, { field: createdAt, direction: DESC }]',
     );
+  });
+
+  // #42 §4.13: the intake method on the order, the fee line kind on invoices.
+  it('selects intakeMethod on the order row and detail', () => {
+    expect(fieldNames(LaundryOrderDocument)).toContain('intakeMethod');
+    expect(fieldNames(LaundryOrdersDocument)).toContain('intakeMethod');
+  });
+
+  it('selects kind on every invoice line', () => {
+    expect(selectionsUnder(InvoiceDetailFragmentDoc, 'nodes')[0]).toContain('kind');
+  });
+
+  // #42 §4.9: legs read with their history, staff shown with isActive.
+  it('reads logistics legs with events, sequence and the acting staff', () => {
+    const printed = print(LaundryLogisticsDocument);
+    expect(printed).toContain('laundryLogistics(laundryOrderId: $laundryOrderId)');
+    expect(selectionsUnder(LaundryLogisticsDocument, 'events')[0]).toContain('sequence');
+    expect(selectionsUnder(LaundryLogisticsDocument, 'actorStaff')).toEqual([['id', 'email', 'isActive']]);
+    expect(selectionsUnder(AssignableLaundryLogisticsStaffDocument, 'assignableLaundryLogisticsStaff')).toEqual([
+      ['id', 'email'],
+    ]);
+  });
+
+  it('returns the leg fragment from every logistics mutation', () => {
+    const documents = [
+      CreateLaundryReturnDeliveryLegDocument,
+      ScheduleLaundryLogisticsLegDocument,
+      AssignLaundryLogisticsStaffDocument,
+      StartLaundryLogisticsLegDocument,
+      FailLaundryLogisticsLegDocument,
+      CompleteLaundryLogisticsLegDocument,
+      CancelLaundryLogisticsLegDocument,
+      ChangeLaundryLogisticsFeeDocument,
+    ];
+    for (const document of documents) {
+      expect(print(document)).toContain('...LaundryLogisticsLeg');
+      expect(print(document)).toContain('fragment LaundryLogisticsLeg on LaundryLogistics');
+    }
   });
 });

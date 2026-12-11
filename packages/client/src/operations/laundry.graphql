@@ -2,6 +2,7 @@ fragment LaundryOrderRow on LaundryOrder {
   id
   status
   fulfillmentType
+  intakeMethod
   weightGrams
   totalMinorUnits
   createdAt

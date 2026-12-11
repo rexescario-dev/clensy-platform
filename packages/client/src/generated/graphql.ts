@@ -30,6 +30,11 @@ export type AdminScope =
   | 'PLATFORM'
   | 'TENANT';
 
+export type AssignLaundryLogisticsStaffInput = {
+  assignedStaffId?: string | number | null | undefined;
+  legId: string | number;
+};
+
 export type AssignTeamToJobInput = {
   jobId: string | number;
   teamId: string | number;
@@ -122,6 +127,11 @@ export type BookingStatusFilterComparison = {
 export type BooleanFieldComparison = {
   is?: boolean | null | undefined;
   isNot?: boolean | null | undefined;
+};
+
+export type ChangeLaundryLogisticsFeeInput = {
+  feeMinorUnits: number;
+  legId: string | number;
 };
 
 export type CleanerFilter = {
@@ -223,6 +233,15 @@ export type CreateJobFromBookingInput = {
   bookingId: string | number;
 };
 
+export type CreateLaundryReturnDeliveryLegInput = {
+  address?: LaundryLogisticsAddressInput | null | undefined;
+  assignedStaffId?: string | number | null | undefined;
+  feeMinorUnits: number;
+  laundryOrderId: string | number;
+  propertyId?: string | number | null | undefined;
+  scheduledAt?: unknown;
+};
+
 export type CreatePricingRuleInput = {
   addOnId?: string | number | null | undefined;
   effectiveFrom?: unknown;
@@ -317,6 +336,11 @@ export type IdFilterComparison = {
   notLike?: string | number | null | undefined;
 };
 
+export type InvoiceLineKind =
+  | 'COLLECTION_FEE'
+  | 'ORDER_LINE'
+  | 'RETURN_DELIVERY_FEE';
+
 export type InvoicePaymentStatus =
   | 'OVERPAID'
   | 'PAID'
@@ -388,6 +412,78 @@ export type LaundryFulfillmentTypeFilterComparison = {
   notLike?: LaundryFulfillmentType | null | undefined;
 };
 
+export type LaundryIntakeMethod =
+  | 'COLLECTION'
+  | 'DROP_OFF';
+
+export type LaundryIntakeMethodFilterComparison = {
+  eq?: LaundryIntakeMethod | null | undefined;
+  gt?: LaundryIntakeMethod | null | undefined;
+  gte?: LaundryIntakeMethod | null | undefined;
+  iLike?: LaundryIntakeMethod | null | undefined;
+  in?: Array<LaundryIntakeMethod> | null | undefined;
+  is?: boolean | null | undefined;
+  isNot?: boolean | null | undefined;
+  like?: LaundryIntakeMethod | null | undefined;
+  lt?: LaundryIntakeMethod | null | undefined;
+  lte?: LaundryIntakeMethod | null | undefined;
+  neq?: LaundryIntakeMethod | null | undefined;
+  notILike?: LaundryIntakeMethod | null | undefined;
+  notIn?: Array<LaundryIntakeMethod> | null | undefined;
+  notLike?: LaundryIntakeMethod | null | undefined;
+};
+
+export type LaundryLogisticsAddressInput = {
+  accessNotes?: string | null | undefined;
+  addressLabel: string;
+  addressLine1: string;
+  addressLine2?: string | null | undefined;
+  city: string;
+  postalCode: string;
+  region: string;
+};
+
+export type LaundryLogisticsDirection =
+  | 'COLLECTION'
+  | 'RETURN_DELIVERY';
+
+export type LaundryLogisticsEventType =
+  | 'CANCELLED'
+  | 'COMPLETED'
+  | 'CREATED'
+  | 'EN_ROUTE'
+  | 'FAILED'
+  | 'FEE_CHANGED'
+  | 'RESCHEDULED'
+  | 'SCHEDULED'
+  | 'STAFF_ASSIGNED'
+  | 'STAFF_UNASSIGNED';
+
+export type LaundryLogisticsLegInput = {
+  address?: LaundryLogisticsAddressInput | null | undefined;
+  assignedStaffId?: string | number | null | undefined;
+  feeMinorUnits: number;
+  propertyId?: string | number | null | undefined;
+  scheduledAt?: unknown;
+};
+
+export type LaundryLogisticsLegRefInput = {
+  legId: string | number;
+};
+
+export type LaundryLogisticsReasonInput = {
+  legId: string | number;
+  reason: string;
+};
+
+export type LaundryLogisticsStatus =
+  | 'CANCELLED'
+  | 'COMPLETED'
+  | 'EN_ROUTE'
+  | 'FAILED'
+  | 'SCHEDULED'
+  | 'UNSCHEDULED';
+
 export type LaundryOrderAddOnInput = {
   addOnId: string | number;
   quantity?: number | null | undefined;
@@ -400,6 +496,7 @@ export type LaundryOrderFilter = {
   customerId?: IdFilterComparison | null | undefined;
   fulfillmentType?: LaundryFulfillmentTypeFilterComparison | null | undefined;
   id?: IdFilterComparison | null | undefined;
+  intakeMethod?: LaundryIntakeMethodFilterComparison | null | undefined;
   or?: Array<LaundryOrderFilter> | null | undefined;
   status?: LaundryOrderStatusFilterComparison | null | undefined;
 };
@@ -429,9 +526,11 @@ export type LaundryOrderSortFields =
   | 'customerId'
   | 'fulfillmentType'
   | 'id'
+  | 'intakeMethod'
   | 'status';
 
 export type LaundryOrderStatus =
+  | 'AWAITING_COLLECTION'
   | 'AWAITING_DELIVERY'
   | 'AWAITING_PAYMENT'
   | 'AWAITING_PICKUP'
@@ -517,8 +616,11 @@ export type PropertyFilter = {
 };
 
 export type ReceiveLaundryOrderInput = {
+  collection?: LaundryLogisticsLegInput | null | undefined;
   customerId: string | number;
   fulfillmentType: LaundryFulfillmentType;
+  intakeMethod?: LaundryIntakeMethod;
+  returnDelivery?: LaundryLogisticsLegInput | null | undefined;
 };
 
 export type RecordInvoicePaymentInput = {
@@ -547,6 +649,11 @@ export type Role =
   | 'SCHEDULER'
   | 'SUPER_ADMIN'
   | 'TENANT_OWNER';
+
+export type ScheduleLaundryLogisticsLegInput = {
+  legId: string | number;
+  scheduledAt: unknown;
+};
 
 export type ServiceFilter = {
   active?: BooleanFieldComparison | null | undefined;
@@ -701,7 +808,7 @@ export type AdminsQuery = { admins: Array<{ id: string, email: string, role: Rol
 
 export type InvoiceRowFragment = { id: string, invoiceNumber: string, totalMinorUnits: number, amountDueMinorUnits: number, paymentStatus: InvoicePaymentStatus, issueDate: unknown, customer: { id: string, fullName: string } };
 
-export type InvoiceDetailFragment = { laundryOrderId: string, customerId: string, subtotalMinorUnits: number, discountMinorUnits: number, amountPaidMinorUnits: number, paymentTerms: InvoicePaymentTerms, dueDate: unknown, createdAt: unknown, voidedAt: unknown, voidedByStaffId: string | null, voidReason: string | null, replacesInvoiceId: string | null, id: string, invoiceNumber: string, totalMinorUnits: number, amountDueMinorUnits: number, paymentStatus: InvoicePaymentStatus, issueDate: unknown, laundryOrder: { id: string }, lines: { nodes: Array<{ id: string, description: string, unit: PricingUnit, quantity: number, rateMinorUnits: number, amountMinorUnits: number }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } };
+export type InvoiceDetailFragment = { laundryOrderId: string, customerId: string, subtotalMinorUnits: number, discountMinorUnits: number, amountPaidMinorUnits: number, paymentTerms: InvoicePaymentTerms, dueDate: unknown, createdAt: unknown, voidedAt: unknown, voidedByStaffId: string | null, voidReason: string | null, replacesInvoiceId: string | null, id: string, invoiceNumber: string, totalMinorUnits: number, amountDueMinorUnits: number, paymentStatus: InvoicePaymentStatus, issueDate: unknown, laundryOrder: { id: string }, lines: { nodes: Array<{ id: string, kind: InvoiceLineKind, description: string, unit: PricingUnit, quantity: number, rateMinorUnits: number, amountMinorUnits: number }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } };
 
 export type InvoicesQueryVariables = Exact<{
   paging?: OffsetPaging | null | undefined;
@@ -716,7 +823,7 @@ export type InvoiceQueryVariables = Exact<{
 }>;
 
 
-export type InvoiceQuery = { invoice: { laundryOrderId: string, customerId: string, subtotalMinorUnits: number, discountMinorUnits: number, amountPaidMinorUnits: number, paymentTerms: InvoicePaymentTerms, dueDate: unknown, createdAt: unknown, voidedAt: unknown, voidedByStaffId: string | null, voidReason: string | null, replacesInvoiceId: string | null, id: string, invoiceNumber: string, totalMinorUnits: number, amountDueMinorUnits: number, paymentStatus: InvoicePaymentStatus, issueDate: unknown, laundryOrder: { id: string }, lines: { nodes: Array<{ id: string, description: string, unit: PricingUnit, quantity: number, rateMinorUnits: number, amountMinorUnits: number }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } } | null };
+export type InvoiceQuery = { invoice: { laundryOrderId: string, customerId: string, subtotalMinorUnits: number, discountMinorUnits: number, amountPaidMinorUnits: number, paymentTerms: InvoicePaymentTerms, dueDate: unknown, createdAt: unknown, voidedAt: unknown, voidedByStaffId: string | null, voidReason: string | null, replacesInvoiceId: string | null, id: string, invoiceNumber: string, totalMinorUnits: number, amountDueMinorUnits: number, paymentStatus: InvoicePaymentStatus, issueDate: unknown, laundryOrder: { id: string }, lines: { nodes: Array<{ id: string, kind: InvoiceLineKind, description: string, unit: PricingUnit, quantity: number, rateMinorUnits: number, amountMinorUnits: number }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } } | null };
 
 export type InvoiceForOrderQueryVariables = Exact<{
   laundryOrderId: string | number;
@@ -737,7 +844,7 @@ export type VoidInvoiceMutationVariables = Exact<{
 }>;
 
 
-export type VoidInvoiceMutation = { voidInvoice: { laundryOrderId: string, customerId: string, subtotalMinorUnits: number, discountMinorUnits: number, amountPaidMinorUnits: number, paymentTerms: InvoicePaymentTerms, dueDate: unknown, createdAt: unknown, voidedAt: unknown, voidedByStaffId: string | null, voidReason: string | null, replacesInvoiceId: string | null, id: string, invoiceNumber: string, totalMinorUnits: number, amountDueMinorUnits: number, paymentStatus: InvoicePaymentStatus, issueDate: unknown, laundryOrder: { id: string }, lines: { nodes: Array<{ id: string, description: string, unit: PricingUnit, quantity: number, rateMinorUnits: number, amountMinorUnits: number }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } } };
+export type VoidInvoiceMutation = { voidInvoice: { laundryOrderId: string, customerId: string, subtotalMinorUnits: number, discountMinorUnits: number, amountPaidMinorUnits: number, paymentTerms: InvoicePaymentTerms, dueDate: unknown, createdAt: unknown, voidedAt: unknown, voidedByStaffId: string | null, voidReason: string | null, replacesInvoiceId: string | null, id: string, invoiceNumber: string, totalMinorUnits: number, amountDueMinorUnits: number, paymentStatus: InvoicePaymentStatus, issueDate: unknown, laundryOrder: { id: string }, lines: { nodes: Array<{ id: string, kind: InvoiceLineKind, description: string, unit: PricingUnit, quantity: number, rateMinorUnits: number, amountMinorUnits: number }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } } };
 
 export type PaymentRowFragment = { id: string, invoiceId: string, type: PaymentType, method: PaymentMethod, amountMinorUnits: number, reference: string | null, status: PaymentRecordStatus, paidAt: unknown, refundedPaymentId: string | null, recordedByStaffId: string | null, createdAt: unknown, refundableMinorUnits: number | null };
 
@@ -950,9 +1057,9 @@ export type CompleteJobMutationVariables = Exact<{
 
 export type CompleteJobMutation = { completeJob: { id: string, scheduledAt: unknown, status: JobStatus, createdAt: unknown, updatedAt: unknown, booking: { id: string, scheduledAt: unknown, status: BookingStatus, customer: { id: string, fullName: string }, property: { id: string, addressLine1: string }, service: { id: string, name: string }, team: { id: string, name: string } | null }, team: { id: string, name: string } | null, checklist: { id: string, items: { nodes: Array<{ id: string, label: string, position: number, completed: boolean, completedAt: unknown }>, pageInfo: { hasNextPage: boolean | null } } } } };
 
-export type LaundryOrderRowFragment = { id: string, status: LaundryOrderStatus, fulfillmentType: LaundryFulfillmentType, weightGrams: number | null, totalMinorUnits: number | null, createdAt: unknown, customer: { id: string, fullName: string } };
+export type LaundryOrderRowFragment = { id: string, status: LaundryOrderStatus, fulfillmentType: LaundryFulfillmentType, intakeMethod: LaundryIntakeMethod, weightGrams: number | null, totalMinorUnits: number | null, createdAt: unknown, customer: { id: string, fullName: string } };
 
-export type LaundryOrderDetailFragment = { updatedAt: unknown, id: string, status: LaundryOrderStatus, fulfillmentType: LaundryFulfillmentType, weightGrams: number | null, totalMinorUnits: number | null, createdAt: unknown, lines: { nodes: Array<{ id: string, serviceId: string | null, addOnId: string | null, createdAt: unknown, pricingSnapshot: { rateMinorUnits: number, unit: PricingUnit, quantity: number, amountMinorUnits: number, minimumChargeMinorUnits: number | null, minimumChargeApplied: boolean, pricingRuleId: string | null, description: string } }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } };
+export type LaundryOrderDetailFragment = { updatedAt: unknown, id: string, status: LaundryOrderStatus, fulfillmentType: LaundryFulfillmentType, intakeMethod: LaundryIntakeMethod, weightGrams: number | null, totalMinorUnits: number | null, createdAt: unknown, lines: { nodes: Array<{ id: string, serviceId: string | null, addOnId: string | null, createdAt: unknown, pricingSnapshot: { rateMinorUnits: number, unit: PricingUnit, quantity: number, amountMinorUnits: number, minimumChargeMinorUnits: number | null, minimumChargeApplied: boolean, pricingRuleId: string | null, description: string } }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } };
 
 export type LaundryOrdersQueryVariables = Exact<{
   paging?: OffsetPaging | null | undefined;
@@ -961,14 +1068,14 @@ export type LaundryOrdersQueryVariables = Exact<{
 }>;
 
 
-export type LaundryOrdersQuery = { laundryOrders: { totalCount: number, pageInfo: { hasNextPage: boolean | null, hasPreviousPage: boolean | null }, nodes: Array<{ id: string, status: LaundryOrderStatus, fulfillmentType: LaundryFulfillmentType, weightGrams: number | null, totalMinorUnits: number | null, createdAt: unknown, customer: { id: string, fullName: string } }> } };
+export type LaundryOrdersQuery = { laundryOrders: { totalCount: number, pageInfo: { hasNextPage: boolean | null, hasPreviousPage: boolean | null }, nodes: Array<{ id: string, status: LaundryOrderStatus, fulfillmentType: LaundryFulfillmentType, intakeMethod: LaundryIntakeMethod, weightGrams: number | null, totalMinorUnits: number | null, createdAt: unknown, customer: { id: string, fullName: string } }> } };
 
 export type LaundryOrderQueryVariables = Exact<{
   id: string | number;
 }>;
 
 
-export type LaundryOrderQuery = { laundryOrder: { updatedAt: unknown, id: string, status: LaundryOrderStatus, fulfillmentType: LaundryFulfillmentType, weightGrams: number | null, totalMinorUnits: number | null, createdAt: unknown, lines: { nodes: Array<{ id: string, serviceId: string | null, addOnId: string | null, createdAt: unknown, pricingSnapshot: { rateMinorUnits: number, unit: PricingUnit, quantity: number, amountMinorUnits: number, minimumChargeMinorUnits: number | null, minimumChargeApplied: boolean, pricingRuleId: string | null, description: string } }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } } | null };
+export type LaundryOrderQuery = { laundryOrder: { updatedAt: unknown, id: string, status: LaundryOrderStatus, fulfillmentType: LaundryFulfillmentType, intakeMethod: LaundryIntakeMethod, weightGrams: number | null, totalMinorUnits: number | null, createdAt: unknown, lines: { nodes: Array<{ id: string, serviceId: string | null, addOnId: string | null, createdAt: unknown, pricingSnapshot: { rateMinorUnits: number, unit: PricingUnit, quantity: number, amountMinorUnits: number, minimumChargeMinorUnits: number | null, minimumChargeApplied: boolean, pricingRuleId: string | null, description: string } }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } } | null };
 
 export type PreviewLaundryOrderPriceQueryVariables = Exact<{
   input: PriceLaundryOrderInput;
@@ -989,98 +1096,98 @@ export type WeighLaundryOrderMutationVariables = Exact<{
 }>;
 
 
-export type WeighLaundryOrderMutation = { weighLaundryOrder: { updatedAt: unknown, id: string, status: LaundryOrderStatus, fulfillmentType: LaundryFulfillmentType, weightGrams: number | null, totalMinorUnits: number | null, createdAt: unknown, lines: { nodes: Array<{ id: string, serviceId: string | null, addOnId: string | null, createdAt: unknown, pricingSnapshot: { rateMinorUnits: number, unit: PricingUnit, quantity: number, amountMinorUnits: number, minimumChargeMinorUnits: number | null, minimumChargeApplied: boolean, pricingRuleId: string | null, description: string } }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } } };
+export type WeighLaundryOrderMutation = { weighLaundryOrder: { updatedAt: unknown, id: string, status: LaundryOrderStatus, fulfillmentType: LaundryFulfillmentType, intakeMethod: LaundryIntakeMethod, weightGrams: number | null, totalMinorUnits: number | null, createdAt: unknown, lines: { nodes: Array<{ id: string, serviceId: string | null, addOnId: string | null, createdAt: unknown, pricingSnapshot: { rateMinorUnits: number, unit: PricingUnit, quantity: number, amountMinorUnits: number, minimumChargeMinorUnits: number | null, minimumChargeApplied: boolean, pricingRuleId: string | null, description: string } }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } } };
 
 export type PriceLaundryOrderMutationVariables = Exact<{
   input: PriceLaundryOrderInput;
 }>;
 
 
-export type PriceLaundryOrderMutation = { priceLaundryOrder: { updatedAt: unknown, id: string, status: LaundryOrderStatus, fulfillmentType: LaundryFulfillmentType, weightGrams: number | null, totalMinorUnits: number | null, createdAt: unknown, lines: { nodes: Array<{ id: string, serviceId: string | null, addOnId: string | null, createdAt: unknown, pricingSnapshot: { rateMinorUnits: number, unit: PricingUnit, quantity: number, amountMinorUnits: number, minimumChargeMinorUnits: number | null, minimumChargeApplied: boolean, pricingRuleId: string | null, description: string } }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } } };
+export type PriceLaundryOrderMutation = { priceLaundryOrder: { updatedAt: unknown, id: string, status: LaundryOrderStatus, fulfillmentType: LaundryFulfillmentType, intakeMethod: LaundryIntakeMethod, weightGrams: number | null, totalMinorUnits: number | null, createdAt: unknown, lines: { nodes: Array<{ id: string, serviceId: string | null, addOnId: string | null, createdAt: unknown, pricingSnapshot: { rateMinorUnits: number, unit: PricingUnit, quantity: number, amountMinorUnits: number, minimumChargeMinorUnits: number | null, minimumChargeApplied: boolean, pricingRuleId: string | null, description: string } }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } } };
 
 export type MarkLaundryOrderAwaitingPaymentMutationVariables = Exact<{
   input: LaundryOrderRefInput;
 }>;
 
 
-export type MarkLaundryOrderAwaitingPaymentMutation = { markLaundryOrderAwaitingPayment: { updatedAt: unknown, id: string, status: LaundryOrderStatus, fulfillmentType: LaundryFulfillmentType, weightGrams: number | null, totalMinorUnits: number | null, createdAt: unknown, lines: { nodes: Array<{ id: string, serviceId: string | null, addOnId: string | null, createdAt: unknown, pricingSnapshot: { rateMinorUnits: number, unit: PricingUnit, quantity: number, amountMinorUnits: number, minimumChargeMinorUnits: number | null, minimumChargeApplied: boolean, pricingRuleId: string | null, description: string } }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } } };
+export type MarkLaundryOrderAwaitingPaymentMutation = { markLaundryOrderAwaitingPayment: { updatedAt: unknown, id: string, status: LaundryOrderStatus, fulfillmentType: LaundryFulfillmentType, intakeMethod: LaundryIntakeMethod, weightGrams: number | null, totalMinorUnits: number | null, createdAt: unknown, lines: { nodes: Array<{ id: string, serviceId: string | null, addOnId: string | null, createdAt: unknown, pricingSnapshot: { rateMinorUnits: number, unit: PricingUnit, quantity: number, amountMinorUnits: number, minimumChargeMinorUnits: number | null, minimumChargeApplied: boolean, pricingRuleId: string | null, description: string } }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } } };
 
 export type MarkLaundryOrderPaidMutationVariables = Exact<{
   input: LaundryOrderRefInput;
 }>;
 
 
-export type MarkLaundryOrderPaidMutation = { markLaundryOrderPaid: { updatedAt: unknown, id: string, status: LaundryOrderStatus, fulfillmentType: LaundryFulfillmentType, weightGrams: number | null, totalMinorUnits: number | null, createdAt: unknown, lines: { nodes: Array<{ id: string, serviceId: string | null, addOnId: string | null, createdAt: unknown, pricingSnapshot: { rateMinorUnits: number, unit: PricingUnit, quantity: number, amountMinorUnits: number, minimumChargeMinorUnits: number | null, minimumChargeApplied: boolean, pricingRuleId: string | null, description: string } }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } } };
+export type MarkLaundryOrderPaidMutation = { markLaundryOrderPaid: { updatedAt: unknown, id: string, status: LaundryOrderStatus, fulfillmentType: LaundryFulfillmentType, intakeMethod: LaundryIntakeMethod, weightGrams: number | null, totalMinorUnits: number | null, createdAt: unknown, lines: { nodes: Array<{ id: string, serviceId: string | null, addOnId: string | null, createdAt: unknown, pricingSnapshot: { rateMinorUnits: number, unit: PricingUnit, quantity: number, amountMinorUnits: number, minimumChargeMinorUnits: number | null, minimumChargeApplied: boolean, pricingRuleId: string | null, description: string } }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } } };
 
 export type StartLaundryProcessingMutationVariables = Exact<{
   input: LaundryOrderRefInput;
 }>;
 
 
-export type StartLaundryProcessingMutation = { startLaundryProcessing: { updatedAt: unknown, id: string, status: LaundryOrderStatus, fulfillmentType: LaundryFulfillmentType, weightGrams: number | null, totalMinorUnits: number | null, createdAt: unknown, lines: { nodes: Array<{ id: string, serviceId: string | null, addOnId: string | null, createdAt: unknown, pricingSnapshot: { rateMinorUnits: number, unit: PricingUnit, quantity: number, amountMinorUnits: number, minimumChargeMinorUnits: number | null, minimumChargeApplied: boolean, pricingRuleId: string | null, description: string } }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } } };
+export type StartLaundryProcessingMutation = { startLaundryProcessing: { updatedAt: unknown, id: string, status: LaundryOrderStatus, fulfillmentType: LaundryFulfillmentType, intakeMethod: LaundryIntakeMethod, weightGrams: number | null, totalMinorUnits: number | null, createdAt: unknown, lines: { nodes: Array<{ id: string, serviceId: string | null, addOnId: string | null, createdAt: unknown, pricingSnapshot: { rateMinorUnits: number, unit: PricingUnit, quantity: number, amountMinorUnits: number, minimumChargeMinorUnits: number | null, minimumChargeApplied: boolean, pricingRuleId: string | null, description: string } }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } } };
 
 export type MarkLaundryOrderReadyMutationVariables = Exact<{
   input: LaundryOrderRefInput;
 }>;
 
 
-export type MarkLaundryOrderReadyMutation = { markLaundryOrderReady: { updatedAt: unknown, id: string, status: LaundryOrderStatus, fulfillmentType: LaundryFulfillmentType, weightGrams: number | null, totalMinorUnits: number | null, createdAt: unknown, lines: { nodes: Array<{ id: string, serviceId: string | null, addOnId: string | null, createdAt: unknown, pricingSnapshot: { rateMinorUnits: number, unit: PricingUnit, quantity: number, amountMinorUnits: number, minimumChargeMinorUnits: number | null, minimumChargeApplied: boolean, pricingRuleId: string | null, description: string } }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } } };
+export type MarkLaundryOrderReadyMutation = { markLaundryOrderReady: { updatedAt: unknown, id: string, status: LaundryOrderStatus, fulfillmentType: LaundryFulfillmentType, intakeMethod: LaundryIntakeMethod, weightGrams: number | null, totalMinorUnits: number | null, createdAt: unknown, lines: { nodes: Array<{ id: string, serviceId: string | null, addOnId: string | null, createdAt: unknown, pricingSnapshot: { rateMinorUnits: number, unit: PricingUnit, quantity: number, amountMinorUnits: number, minimumChargeMinorUnits: number | null, minimumChargeApplied: boolean, pricingRuleId: string | null, description: string } }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } } };
 
 export type MarkLaundryOrderAwaitingPickupMutationVariables = Exact<{
   input: LaundryOrderRefInput;
 }>;
 
 
-export type MarkLaundryOrderAwaitingPickupMutation = { markLaundryOrderAwaitingPickup: { updatedAt: unknown, id: string, status: LaundryOrderStatus, fulfillmentType: LaundryFulfillmentType, weightGrams: number | null, totalMinorUnits: number | null, createdAt: unknown, lines: { nodes: Array<{ id: string, serviceId: string | null, addOnId: string | null, createdAt: unknown, pricingSnapshot: { rateMinorUnits: number, unit: PricingUnit, quantity: number, amountMinorUnits: number, minimumChargeMinorUnits: number | null, minimumChargeApplied: boolean, pricingRuleId: string | null, description: string } }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } } };
+export type MarkLaundryOrderAwaitingPickupMutation = { markLaundryOrderAwaitingPickup: { updatedAt: unknown, id: string, status: LaundryOrderStatus, fulfillmentType: LaundryFulfillmentType, intakeMethod: LaundryIntakeMethod, weightGrams: number | null, totalMinorUnits: number | null, createdAt: unknown, lines: { nodes: Array<{ id: string, serviceId: string | null, addOnId: string | null, createdAt: unknown, pricingSnapshot: { rateMinorUnits: number, unit: PricingUnit, quantity: number, amountMinorUnits: number, minimumChargeMinorUnits: number | null, minimumChargeApplied: boolean, pricingRuleId: string | null, description: string } }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } } };
 
 export type MarkLaundryOrderAwaitingDeliveryMutationVariables = Exact<{
   input: LaundryOrderRefInput;
 }>;
 
 
-export type MarkLaundryOrderAwaitingDeliveryMutation = { markLaundryOrderAwaitingDelivery: { updatedAt: unknown, id: string, status: LaundryOrderStatus, fulfillmentType: LaundryFulfillmentType, weightGrams: number | null, totalMinorUnits: number | null, createdAt: unknown, lines: { nodes: Array<{ id: string, serviceId: string | null, addOnId: string | null, createdAt: unknown, pricingSnapshot: { rateMinorUnits: number, unit: PricingUnit, quantity: number, amountMinorUnits: number, minimumChargeMinorUnits: number | null, minimumChargeApplied: boolean, pricingRuleId: string | null, description: string } }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } } };
+export type MarkLaundryOrderAwaitingDeliveryMutation = { markLaundryOrderAwaitingDelivery: { updatedAt: unknown, id: string, status: LaundryOrderStatus, fulfillmentType: LaundryFulfillmentType, intakeMethod: LaundryIntakeMethod, weightGrams: number | null, totalMinorUnits: number | null, createdAt: unknown, lines: { nodes: Array<{ id: string, serviceId: string | null, addOnId: string | null, createdAt: unknown, pricingSnapshot: { rateMinorUnits: number, unit: PricingUnit, quantity: number, amountMinorUnits: number, minimumChargeMinorUnits: number | null, minimumChargeApplied: boolean, pricingRuleId: string | null, description: string } }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } } };
 
 export type CompleteLaundryOrderMutationVariables = Exact<{
   input: LaundryOrderRefInput;
 }>;
 
 
-export type CompleteLaundryOrderMutation = { completeLaundryOrder: { updatedAt: unknown, id: string, status: LaundryOrderStatus, fulfillmentType: LaundryFulfillmentType, weightGrams: number | null, totalMinorUnits: number | null, createdAt: unknown, lines: { nodes: Array<{ id: string, serviceId: string | null, addOnId: string | null, createdAt: unknown, pricingSnapshot: { rateMinorUnits: number, unit: PricingUnit, quantity: number, amountMinorUnits: number, minimumChargeMinorUnits: number | null, minimumChargeApplied: boolean, pricingRuleId: string | null, description: string } }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } } };
+export type CompleteLaundryOrderMutation = { completeLaundryOrder: { updatedAt: unknown, id: string, status: LaundryOrderStatus, fulfillmentType: LaundryFulfillmentType, intakeMethod: LaundryIntakeMethod, weightGrams: number | null, totalMinorUnits: number | null, createdAt: unknown, lines: { nodes: Array<{ id: string, serviceId: string | null, addOnId: string | null, createdAt: unknown, pricingSnapshot: { rateMinorUnits: number, unit: PricingUnit, quantity: number, amountMinorUnits: number, minimumChargeMinorUnits: number | null, minimumChargeApplied: boolean, pricingRuleId: string | null, description: string } }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } } };
 
 export type CancelLaundryOrderMutationVariables = Exact<{
   input: LaundryOrderRefInput;
 }>;
 
 
-export type CancelLaundryOrderMutation = { cancelLaundryOrder: { updatedAt: unknown, id: string, status: LaundryOrderStatus, fulfillmentType: LaundryFulfillmentType, weightGrams: number | null, totalMinorUnits: number | null, createdAt: unknown, lines: { nodes: Array<{ id: string, serviceId: string | null, addOnId: string | null, createdAt: unknown, pricingSnapshot: { rateMinorUnits: number, unit: PricingUnit, quantity: number, amountMinorUnits: number, minimumChargeMinorUnits: number | null, minimumChargeApplied: boolean, pricingRuleId: string | null, description: string } }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } } };
+export type CancelLaundryOrderMutation = { cancelLaundryOrder: { updatedAt: unknown, id: string, status: LaundryOrderStatus, fulfillmentType: LaundryFulfillmentType, intakeMethod: LaundryIntakeMethod, weightGrams: number | null, totalMinorUnits: number | null, createdAt: unknown, lines: { nodes: Array<{ id: string, serviceId: string | null, addOnId: string | null, createdAt: unknown, pricingSnapshot: { rateMinorUnits: number, unit: PricingUnit, quantity: number, amountMinorUnits: number, minimumChargeMinorUnits: number | null, minimumChargeApplied: boolean, pricingRuleId: string | null, description: string } }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } } };
 
 export type RejectLaundryOrderMutationVariables = Exact<{
   input: LaundryOrderRefInput;
 }>;
 
 
-export type RejectLaundryOrderMutation = { rejectLaundryOrder: { updatedAt: unknown, id: string, status: LaundryOrderStatus, fulfillmentType: LaundryFulfillmentType, weightGrams: number | null, totalMinorUnits: number | null, createdAt: unknown, lines: { nodes: Array<{ id: string, serviceId: string | null, addOnId: string | null, createdAt: unknown, pricingSnapshot: { rateMinorUnits: number, unit: PricingUnit, quantity: number, amountMinorUnits: number, minimumChargeMinorUnits: number | null, minimumChargeApplied: boolean, pricingRuleId: string | null, description: string } }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } } };
+export type RejectLaundryOrderMutation = { rejectLaundryOrder: { updatedAt: unknown, id: string, status: LaundryOrderStatus, fulfillmentType: LaundryFulfillmentType, intakeMethod: LaundryIntakeMethod, weightGrams: number | null, totalMinorUnits: number | null, createdAt: unknown, lines: { nodes: Array<{ id: string, serviceId: string | null, addOnId: string | null, createdAt: unknown, pricingSnapshot: { rateMinorUnits: number, unit: PricingUnit, quantity: number, amountMinorUnits: number, minimumChargeMinorUnits: number | null, minimumChargeApplied: boolean, pricingRuleId: string | null, description: string } }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } } };
 
 export type MarkLaundryOrderLostMutationVariables = Exact<{
   input: LaundryOrderRefInput;
 }>;
 
 
-export type MarkLaundryOrderLostMutation = { markLaundryOrderLost: { updatedAt: unknown, id: string, status: LaundryOrderStatus, fulfillmentType: LaundryFulfillmentType, weightGrams: number | null, totalMinorUnits: number | null, createdAt: unknown, lines: { nodes: Array<{ id: string, serviceId: string | null, addOnId: string | null, createdAt: unknown, pricingSnapshot: { rateMinorUnits: number, unit: PricingUnit, quantity: number, amountMinorUnits: number, minimumChargeMinorUnits: number | null, minimumChargeApplied: boolean, pricingRuleId: string | null, description: string } }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } } };
+export type MarkLaundryOrderLostMutation = { markLaundryOrderLost: { updatedAt: unknown, id: string, status: LaundryOrderStatus, fulfillmentType: LaundryFulfillmentType, intakeMethod: LaundryIntakeMethod, weightGrams: number | null, totalMinorUnits: number | null, createdAt: unknown, lines: { nodes: Array<{ id: string, serviceId: string | null, addOnId: string | null, createdAt: unknown, pricingSnapshot: { rateMinorUnits: number, unit: PricingUnit, quantity: number, amountMinorUnits: number, minimumChargeMinorUnits: number | null, minimumChargeApplied: boolean, pricingRuleId: string | null, description: string } }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } } };
 
 export type MarkLaundryOrderDamagedMutationVariables = Exact<{
   input: LaundryOrderRefInput;
 }>;
 
 
-export type MarkLaundryOrderDamagedMutation = { markLaundryOrderDamaged: { updatedAt: unknown, id: string, status: LaundryOrderStatus, fulfillmentType: LaundryFulfillmentType, weightGrams: number | null, totalMinorUnits: number | null, createdAt: unknown, lines: { nodes: Array<{ id: string, serviceId: string | null, addOnId: string | null, createdAt: unknown, pricingSnapshot: { rateMinorUnits: number, unit: PricingUnit, quantity: number, amountMinorUnits: number, minimumChargeMinorUnits: number | null, minimumChargeApplied: boolean, pricingRuleId: string | null, description: string } }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } } };
+export type MarkLaundryOrderDamagedMutation = { markLaundryOrderDamaged: { updatedAt: unknown, id: string, status: LaundryOrderStatus, fulfillmentType: LaundryFulfillmentType, intakeMethod: LaundryIntakeMethod, weightGrams: number | null, totalMinorUnits: number | null, createdAt: unknown, lines: { nodes: Array<{ id: string, serviceId: string | null, addOnId: string | null, createdAt: unknown, pricingSnapshot: { rateMinorUnits: number, unit: PricingUnit, quantity: number, amountMinorUnits: number, minimumChargeMinorUnits: number | null, minimumChargeApplied: boolean, pricingRuleId: string | null, description: string } }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } } };
 
 export type RefundLaundryOrderMutationVariables = Exact<{
   input: LaundryOrderRefInput;
 }>;
 
 
-export type RefundLaundryOrderMutation = { refundLaundryOrder: { updatedAt: unknown, id: string, status: LaundryOrderStatus, fulfillmentType: LaundryFulfillmentType, weightGrams: number | null, totalMinorUnits: number | null, createdAt: unknown, lines: { nodes: Array<{ id: string, serviceId: string | null, addOnId: string | null, createdAt: unknown, pricingSnapshot: { rateMinorUnits: number, unit: PricingUnit, quantity: number, amountMinorUnits: number, minimumChargeMinorUnits: number | null, minimumChargeApplied: boolean, pricingRuleId: string | null, description: string } }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } } };
+export type RefundLaundryOrderMutation = { refundLaundryOrder: { updatedAt: unknown, id: string, status: LaundryOrderStatus, fulfillmentType: LaundryFulfillmentType, intakeMethod: LaundryIntakeMethod, weightGrams: number | null, totalMinorUnits: number | null, createdAt: unknown, lines: { nodes: Array<{ id: string, serviceId: string | null, addOnId: string | null, createdAt: unknown, pricingSnapshot: { rateMinorUnits: number, unit: PricingUnit, quantity: number, amountMinorUnits: number, minimumChargeMinorUnits: number | null, minimumChargeApplied: boolean, pricingRuleId: string | null, description: string } }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } } };
 
 export type LoginMutationVariables = Exact<{
   loginInput: LoginInput;
@@ -1088,6 +1195,78 @@ export type LoginMutationVariables = Exact<{
 
 
 export type LoginMutation = { login: { success: boolean, admin: { id: string, role: Role, scope: AdminScope, tenantId: string | null } } };
+
+export type LaundryLogisticsStaffFragment = { id: string, email: string, isActive: boolean };
+
+export type LaundryLogisticsLegFragment = { id: string, laundryOrderId: string, direction: LaundryLogisticsDirection, sourcePropertyId: string | null, feeMinorUnits: number, scheduledAt: unknown, status: LaundryLogisticsStatus, completedAt: unknown, lastFailureReason: string | null, createdAt: unknown, updatedAt: unknown, address: { addressLabel: string, addressLine1: string, addressLine2: string | null, city: string, region: string, postalCode: string, accessNotes: string | null }, assignedStaff: { id: string, email: string, isActive: boolean } | null, events: Array<{ id: string, sequence: number, type: LaundryLogisticsEventType, status: LaundryLogisticsStatus, scheduledAt: unknown, feeMinorUnits: number, reason: string | null, occurredAt: unknown, assignedStaff: { id: string, email: string, isActive: boolean } | null, actorStaff: { id: string, email: string, isActive: boolean } }> };
+
+export type LaundryLogisticsQueryVariables = Exact<{
+  laundryOrderId: string | number;
+}>;
+
+
+export type LaundryLogisticsQuery = { laundryLogistics: Array<{ id: string, laundryOrderId: string, direction: LaundryLogisticsDirection, sourcePropertyId: string | null, feeMinorUnits: number, scheduledAt: unknown, status: LaundryLogisticsStatus, completedAt: unknown, lastFailureReason: string | null, createdAt: unknown, updatedAt: unknown, address: { addressLabel: string, addressLine1: string, addressLine2: string | null, city: string, region: string, postalCode: string, accessNotes: string | null }, assignedStaff: { id: string, email: string, isActive: boolean } | null, events: Array<{ id: string, sequence: number, type: LaundryLogisticsEventType, status: LaundryLogisticsStatus, scheduledAt: unknown, feeMinorUnits: number, reason: string | null, occurredAt: unknown, assignedStaff: { id: string, email: string, isActive: boolean } | null, actorStaff: { id: string, email: string, isActive: boolean } }> }> };
+
+export type AssignableLaundryLogisticsStaffQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type AssignableLaundryLogisticsStaffQuery = { assignableLaundryLogisticsStaff: Array<{ id: string, email: string }> };
+
+export type CreateLaundryReturnDeliveryLegMutationVariables = Exact<{
+  input: CreateLaundryReturnDeliveryLegInput;
+}>;
+
+
+export type CreateLaundryReturnDeliveryLegMutation = { createLaundryReturnDeliveryLeg: { id: string, laundryOrderId: string, direction: LaundryLogisticsDirection, sourcePropertyId: string | null, feeMinorUnits: number, scheduledAt: unknown, status: LaundryLogisticsStatus, completedAt: unknown, lastFailureReason: string | null, createdAt: unknown, updatedAt: unknown, address: { addressLabel: string, addressLine1: string, addressLine2: string | null, city: string, region: string, postalCode: string, accessNotes: string | null }, assignedStaff: { id: string, email: string, isActive: boolean } | null, events: Array<{ id: string, sequence: number, type: LaundryLogisticsEventType, status: LaundryLogisticsStatus, scheduledAt: unknown, feeMinorUnits: number, reason: string | null, occurredAt: unknown, assignedStaff: { id: string, email: string, isActive: boolean } | null, actorStaff: { id: string, email: string, isActive: boolean } }> } };
+
+export type ScheduleLaundryLogisticsLegMutationVariables = Exact<{
+  input: ScheduleLaundryLogisticsLegInput;
+}>;
+
+
+export type ScheduleLaundryLogisticsLegMutation = { scheduleLaundryLogisticsLeg: { id: string, laundryOrderId: string, direction: LaundryLogisticsDirection, sourcePropertyId: string | null, feeMinorUnits: number, scheduledAt: unknown, status: LaundryLogisticsStatus, completedAt: unknown, lastFailureReason: string | null, createdAt: unknown, updatedAt: unknown, address: { addressLabel: string, addressLine1: string, addressLine2: string | null, city: string, region: string, postalCode: string, accessNotes: string | null }, assignedStaff: { id: string, email: string, isActive: boolean } | null, events: Array<{ id: string, sequence: number, type: LaundryLogisticsEventType, status: LaundryLogisticsStatus, scheduledAt: unknown, feeMinorUnits: number, reason: string | null, occurredAt: unknown, assignedStaff: { id: string, email: string, isActive: boolean } | null, actorStaff: { id: string, email: string, isActive: boolean } }> } };
+
+export type AssignLaundryLogisticsStaffMutationVariables = Exact<{
+  input: AssignLaundryLogisticsStaffInput;
+}>;
+
+
+export type AssignLaundryLogisticsStaffMutation = { assignLaundryLogisticsStaff: { id: string, laundryOrderId: string, direction: LaundryLogisticsDirection, sourcePropertyId: string | null, feeMinorUnits: number, scheduledAt: unknown, status: LaundryLogisticsStatus, completedAt: unknown, lastFailureReason: string | null, createdAt: unknown, updatedAt: unknown, address: { addressLabel: string, addressLine1: string, addressLine2: string | null, city: string, region: string, postalCode: string, accessNotes: string | null }, assignedStaff: { id: string, email: string, isActive: boolean } | null, events: Array<{ id: string, sequence: number, type: LaundryLogisticsEventType, status: LaundryLogisticsStatus, scheduledAt: unknown, feeMinorUnits: number, reason: string | null, occurredAt: unknown, assignedStaff: { id: string, email: string, isActive: boolean } | null, actorStaff: { id: string, email: string, isActive: boolean } }> } };
+
+export type StartLaundryLogisticsLegMutationVariables = Exact<{
+  input: LaundryLogisticsLegRefInput;
+}>;
+
+
+export type StartLaundryLogisticsLegMutation = { startLaundryLogisticsLeg: { id: string, laundryOrderId: string, direction: LaundryLogisticsDirection, sourcePropertyId: string | null, feeMinorUnits: number, scheduledAt: unknown, status: LaundryLogisticsStatus, completedAt: unknown, lastFailureReason: string | null, createdAt: unknown, updatedAt: unknown, address: { addressLabel: string, addressLine1: string, addressLine2: string | null, city: string, region: string, postalCode: string, accessNotes: string | null }, assignedStaff: { id: string, email: string, isActive: boolean } | null, events: Array<{ id: string, sequence: number, type: LaundryLogisticsEventType, status: LaundryLogisticsStatus, scheduledAt: unknown, feeMinorUnits: number, reason: string | null, occurredAt: unknown, assignedStaff: { id: string, email: string, isActive: boolean } | null, actorStaff: { id: string, email: string, isActive: boolean } }> } };
+
+export type FailLaundryLogisticsLegMutationVariables = Exact<{
+  input: LaundryLogisticsReasonInput;
+}>;
+
+
+export type FailLaundryLogisticsLegMutation = { failLaundryLogisticsLeg: { id: string, laundryOrderId: string, direction: LaundryLogisticsDirection, sourcePropertyId: string | null, feeMinorUnits: number, scheduledAt: unknown, status: LaundryLogisticsStatus, completedAt: unknown, lastFailureReason: string | null, createdAt: unknown, updatedAt: unknown, address: { addressLabel: string, addressLine1: string, addressLine2: string | null, city: string, region: string, postalCode: string, accessNotes: string | null }, assignedStaff: { id: string, email: string, isActive: boolean } | null, events: Array<{ id: string, sequence: number, type: LaundryLogisticsEventType, status: LaundryLogisticsStatus, scheduledAt: unknown, feeMinorUnits: number, reason: string | null, occurredAt: unknown, assignedStaff: { id: string, email: string, isActive: boolean } | null, actorStaff: { id: string, email: string, isActive: boolean } }> } };
+
+export type CompleteLaundryLogisticsLegMutationVariables = Exact<{
+  input: LaundryLogisticsLegRefInput;
+}>;
+
+
+export type CompleteLaundryLogisticsLegMutation = { completeLaundryLogisticsLeg: { id: string, laundryOrderId: string, direction: LaundryLogisticsDirection, sourcePropertyId: string | null, feeMinorUnits: number, scheduledAt: unknown, status: LaundryLogisticsStatus, completedAt: unknown, lastFailureReason: string | null, createdAt: unknown, updatedAt: unknown, address: { addressLabel: string, addressLine1: string, addressLine2: string | null, city: string, region: string, postalCode: string, accessNotes: string | null }, assignedStaff: { id: string, email: string, isActive: boolean } | null, events: Array<{ id: string, sequence: number, type: LaundryLogisticsEventType, status: LaundryLogisticsStatus, scheduledAt: unknown, feeMinorUnits: number, reason: string | null, occurredAt: unknown, assignedStaff: { id: string, email: string, isActive: boolean } | null, actorStaff: { id: string, email: string, isActive: boolean } }> } };
+
+export type CancelLaundryLogisticsLegMutationVariables = Exact<{
+  input: LaundryLogisticsReasonInput;
+}>;
+
+
+export type CancelLaundryLogisticsLegMutation = { cancelLaundryLogisticsLeg: { id: string, laundryOrderId: string, direction: LaundryLogisticsDirection, sourcePropertyId: string | null, feeMinorUnits: number, scheduledAt: unknown, status: LaundryLogisticsStatus, completedAt: unknown, lastFailureReason: string | null, createdAt: unknown, updatedAt: unknown, address: { addressLabel: string, addressLine1: string, addressLine2: string | null, city: string, region: string, postalCode: string, accessNotes: string | null }, assignedStaff: { id: string, email: string, isActive: boolean } | null, events: Array<{ id: string, sequence: number, type: LaundryLogisticsEventType, status: LaundryLogisticsStatus, scheduledAt: unknown, feeMinorUnits: number, reason: string | null, occurredAt: unknown, assignedStaff: { id: string, email: string, isActive: boolean } | null, actorStaff: { id: string, email: string, isActive: boolean } }> } };
+
+export type ChangeLaundryLogisticsFeeMutationVariables = Exact<{
+  input: ChangeLaundryLogisticsFeeInput;
+}>;
+
+
+export type ChangeLaundryLogisticsFeeMutation = { changeLaundryLogisticsFee: { id: string, laundryOrderId: string, direction: LaundryLogisticsDirection, sourcePropertyId: string | null, feeMinorUnits: number, scheduledAt: unknown, status: LaundryLogisticsStatus, completedAt: unknown, lastFailureReason: string | null, createdAt: unknown, updatedAt: unknown, address: { addressLabel: string, addressLine1: string, addressLine2: string | null, city: string, region: string, postalCode: string, accessNotes: string | null }, assignedStaff: { id: string, email: string, isActive: boolean } | null, events: Array<{ id: string, sequence: number, type: LaundryLogisticsEventType, status: LaundryLogisticsStatus, scheduledAt: unknown, feeMinorUnits: number, reason: string | null, occurredAt: unknown, assignedStaff: { id: string, email: string, isActive: boolean } | null, actorStaff: { id: string, email: string, isActive: boolean } }> } };
 
 export type LogoutMutationVariables = Exact<{ [key: string]: never; }>;
 
@@ -1215,6 +1394,7 @@ export const InvoiceDetailFragmentDoc = gql`
   lines {
     nodes {
       id
+      kind
       description
       unit
       quantity
@@ -1297,6 +1477,7 @@ export const LaundryOrderRowFragmentDoc = gql`
   id
   status
   fulfillmentType
+  intakeMethod
   weightGrams
   totalMinorUnits
   createdAt
@@ -1333,6 +1514,58 @@ export const LaundryOrderDetailFragmentDoc = gql`
   }
 }
     ${LaundryOrderRowFragmentDoc}`;
+export const LaundryLogisticsStaffFragmentDoc = gql`
+    fragment LaundryLogisticsStaff on LaundryLogisticsStaff {
+  id
+  email
+  isActive
+}
+    `;
+export const LaundryLogisticsLegFragmentDoc = gql`
+    fragment LaundryLogisticsLeg on LaundryLogistics {
+  id
+  laundryOrderId
+  direction
+  address {
+    addressLabel
+    addressLine1
+    addressLine2
+    city
+    region
+    postalCode
+    accessNotes
+  }
+  sourcePropertyId
+  feeMinorUnits
+  scheduledAt
+  assignedStaff {
+    ...LaundryLogisticsStaff
+  }
+  status
+  completedAt
+  lastFailureReason
+  createdAt
+  updatedAt
+  events {
+    id
+    sequence
+    type
+    status
+    scheduledAt
+    assignedStaff {
+      ...LaundryLogisticsStaff
+    }
+    feeMinorUnits
+    reason
+    actorStaff {
+      id
+      email
+      isActive
+    }
+    occurredAt
+  }
+}
+    ${LaundryLogisticsStaffFragmentDoc}`;
 export const AddOnsDocument = gql`
     query AddOns($paging: OffsetPaging, $filter: AddOnFilter, $sorting: [AddOnSort!]) {
   addOns(paging: $paging, filter: $filter, sorting: $sorting) {
@@ -3626,6 +3859,356 @@ export function useLoginMutation(baseOptions?: Apollo.MutationHookOptions<LoginM
 export type LoginMutationHookResult = ReturnType<typeof useLoginMutation>;
 export type LoginMutationResult = Apollo.MutationResult<LoginMutation>;
 export type LoginMutationOptions = Apollo.BaseMutationOptions<LoginMutation, LoginMutationVariables>;
+export const LaundryLogisticsDocument = gql`
+    query LaundryLogistics($laundryOrderId: ID!) {
+  laundryLogistics(laundryOrderId: $laundryOrderId) {
+    ...LaundryLogisticsLeg
+  }
+}
+    ${LaundryLogisticsLegFragmentDoc}`;
+
+/**
+ * __useLaundryLogisticsQuery__
+ *
+ * To run a query within a React component, call `useLaundryLogisticsQuery` and pass it any options that fit your needs.
+ * When your component renders, `useLaundryLogisticsQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useLaundryLogisticsQuery({
+ *   variables: {
+ *      laundryOrderId: // value for 'laundryOrderId'
+ *   },
+ * });
+ */
+export function useLaundryLogisticsQuery(baseOptions: Apollo.QueryHookOptions<LaundryLogisticsQuery, LaundryLogisticsQueryVariables> & ({ variables: LaundryLogisticsQueryVariables; skip?: boolean; } | { skip: boolean; }) ) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useQuery<LaundryLogisticsQuery, LaundryLogisticsQueryVariables>(LaundryLogisticsDocument, options);
+      }
+export function useLaundryLogisticsLazyQuery(baseOptions?: Apollo.LazyQueryHookOptions<LaundryLogisticsQuery, LaundryLogisticsQueryVariables>) {
+          const options = {...defaultOptions, ...baseOptions}
+          return Apollo.useLazyQuery<LaundryLogisticsQuery, LaundryLogisticsQueryVariables>(LaundryLogisticsDocument, options);
+        }
+// @ts-ignore
+export function useLaundryLogisticsSuspenseQuery(baseOptions?: Apollo.SuspenseQueryHookOptions<LaundryLogisticsQuery, LaundryLogisticsQueryVariables>): Apollo.UseSuspenseQueryResult<LaundryLogisticsQuery, LaundryLogisticsQueryVariables>;
+export function useLaundryLogisticsSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<LaundryLogisticsQuery, LaundryLogisticsQueryVariables>): Apollo.UseSuspenseQueryResult<LaundryLogisticsQuery | undefined, LaundryLogisticsQueryVariables>;
+export function useLaundryLogisticsSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<LaundryLogisticsQuery, LaundryLogisticsQueryVariables>) {
+          const options = baseOptions === Apollo.skipToken ? baseOptions : {...defaultOptions, ...baseOptions}
+          return Apollo.useSuspenseQuery<LaundryLogisticsQuery, LaundryLogisticsQueryVariables>(LaundryLogisticsDocument, options);
+        }
+export type LaundryLogisticsQueryHookResult = ReturnType<typeof useLaundryLogisticsQuery>;
+export type LaundryLogisticsLazyQueryHookResult = ReturnType<typeof useLaundryLogisticsLazyQuery>;
+export type LaundryLogisticsSuspenseQueryHookResult = ReturnType<typeof useLaundryLogisticsSuspenseQuery>;
+export type LaundryLogisticsQueryResult = Apollo.QueryResult<LaundryLogisticsQuery, LaundryLogisticsQueryVariables>;
+export const AssignableLaundryLogisticsStaffDocument = gql`
+    query AssignableLaundryLogisticsStaff {
+  assignableLaundryLogisticsStaff {
+    id
+    email
+  }
+}
+    `;
+
+/**
+ * __useAssignableLaundryLogisticsStaffQuery__
+ *
+ * To run a query within a React component, call `useAssignableLaundryLogisticsStaffQuery` and pass it any options that fit your needs.
+ * When your component renders, `useAssignableLaundryLogisticsStaffQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useAssignableLaundryLogisticsStaffQuery({
+ *   variables: {
+ *   },
+ * });
+ */
+export function useAssignableLaundryLogisticsStaffQuery(baseOptions?: Apollo.QueryHookOptions<AssignableLaundryLogisticsStaffQuery, AssignableLaundryLogisticsStaffQueryVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useQuery<AssignableLaundryLogisticsStaffQuery, AssignableLaundryLogisticsStaffQueryVariables>(AssignableLaundryLogisticsStaffDocument, options);
+      }
+export function useAssignableLaundryLogisticsStaffLazyQuery(baseOptions?: Apollo.LazyQueryHookOptions<AssignableLaundryLogisticsStaffQuery, AssignableLaundryLogisticsStaffQueryVariables>) {
+          const options = {...defaultOptions, ...baseOptions}
+          return Apollo.useLazyQuery<AssignableLaundryLogisticsStaffQuery, AssignableLaundryLogisticsStaffQueryVariables>(AssignableLaundryLogisticsStaffDocument, options);
+        }
+// @ts-ignore
+export function useAssignableLaundryLogisticsStaffSuspenseQuery(baseOptions?: Apollo.SuspenseQueryHookOptions<AssignableLaundryLogisticsStaffQuery, AssignableLaundryLogisticsStaffQueryVariables>): Apollo.UseSuspenseQueryResult<AssignableLaundryLogisticsStaffQuery, AssignableLaundryLogisticsStaffQueryVariables>;
+export function useAssignableLaundryLogisticsStaffSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<AssignableLaundryLogisticsStaffQuery, AssignableLaundryLogisticsStaffQueryVariables>): Apollo.UseSuspenseQueryResult<AssignableLaundryLogisticsStaffQuery | undefined, AssignableLaundryLogisticsStaffQueryVariables>;
+export function useAssignableLaundryLogisticsStaffSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<AssignableLaundryLogisticsStaffQuery, AssignableLaundryLogisticsStaffQueryVariables>) {
+          const options = baseOptions === Apollo.skipToken ? baseOptions : {...defaultOptions, ...baseOptions}
+          return Apollo.useSuspenseQuery<AssignableLaundryLogisticsStaffQuery, AssignableLaundryLogisticsStaffQueryVariables>(AssignableLaundryLogisticsStaffDocument, options);
+        }
+export type AssignableLaundryLogisticsStaffQueryHookResult = ReturnType<typeof useAssignableLaundryLogisticsStaffQuery>;
+export type AssignableLaundryLogisticsStaffLazyQueryHookResult = ReturnType<typeof useAssignableLaundryLogisticsStaffLazyQuery>;
+export type AssignableLaundryLogisticsStaffSuspenseQueryHookResult = ReturnType<typeof useAssignableLaundryLogisticsStaffSuspenseQuery>;
+export type AssignableLaundryLogisticsStaffQueryResult = Apollo.QueryResult<AssignableLaundryLogisticsStaffQuery, AssignableLaundryLogisticsStaffQueryVariables>;
+export const CreateLaundryReturnDeliveryLegDocument = gql`
+    mutation CreateLaundryReturnDeliveryLeg($input: CreateLaundryReturnDeliveryLegInput!) {
+  createLaundryReturnDeliveryLeg(input: $input) {
+    ...LaundryLogisticsLeg
+  }
+}
+    ${LaundryLogisticsLegFragmentDoc}`;
+export type CreateLaundryReturnDeliveryLegMutationFn = Apollo.MutationFunction<CreateLaundryReturnDeliveryLegMutation, CreateLaundryReturnDeliveryLegMutationVariables>;
+
+/**
+ * __useCreateLaundryReturnDeliveryLegMutation__
+ *
+ * To run a mutation, you first call `useCreateLaundryReturnDeliveryLegMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useCreateLaundryReturnDeliveryLegMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [createLaundryReturnDeliveryLegMutation, { data, loading, error }] = useCreateLaundryReturnDeliveryLegMutation({
+ *   variables: {
+ *      input: // value for 'input'
+ *   },
+ * });
+ */
+export function useCreateLaundryReturnDeliveryLegMutation(baseOptions?: Apollo.MutationHookOptions<CreateLaundryReturnDeliveryLegMutation, CreateLaundryReturnDeliveryLegMutationVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useMutation<CreateLaundryReturnDeliveryLegMutation, CreateLaundryReturnDeliveryLegMutationVariables>(CreateLaundryReturnDeliveryLegDocument, options);
+      }
+export type CreateLaundryReturnDeliveryLegMutationHookResult = ReturnType<typeof useCreateLaundryReturnDeliveryLegMutation>;
+export type CreateLaundryReturnDeliveryLegMutationResult = Apollo.MutationResult<CreateLaundryReturnDeliveryLegMutation>;
+export type CreateLaundryReturnDeliveryLegMutationOptions = Apollo.BaseMutationOptions<CreateLaundryReturnDeliveryLegMutation, CreateLaundryReturnDeliveryLegMutationVariables>;
+export const ScheduleLaundryLogisticsLegDocument = gql`
+    mutation ScheduleLaundryLogisticsLeg($input: ScheduleLaundryLogisticsLegInput!) {
+  scheduleLaundryLogisticsLeg(input: $input) {
+    ...LaundryLogisticsLeg
+  }
+}
+    ${LaundryLogisticsLegFragmentDoc}`;
+export type ScheduleLaundryLogisticsLegMutationFn = Apollo.MutationFunction<ScheduleLaundryLogisticsLegMutation, ScheduleLaundryLogisticsLegMutationVariables>;
+
+/**
+ * __useScheduleLaundryLogisticsLegMutation__
+ *
+ * To run a mutation, you first call `useScheduleLaundryLogisticsLegMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useScheduleLaundryLogisticsLegMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [scheduleLaundryLogisticsLegMutation, { data, loading, error }] = useScheduleLaundryLogisticsLegMutation({
+ *   variables: {
+ *      input: // value for 'input'
+ *   },
+ * });
+ */
+export function useScheduleLaundryLogisticsLegMutation(baseOptions?: Apollo.MutationHookOptions<ScheduleLaundryLogisticsLegMutation, ScheduleLaundryLogisticsLegMutationVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useMutation<ScheduleLaundryLogisticsLegMutation, ScheduleLaundryLogisticsLegMutationVariables>(ScheduleLaundryLogisticsLegDocument, options);
+      }
+export type ScheduleLaundryLogisticsLegMutationHookResult = ReturnType<typeof useScheduleLaundryLogisticsLegMutation>;
+export type ScheduleLaundryLogisticsLegMutationResult = Apollo.MutationResult<ScheduleLaundryLogisticsLegMutation>;
+export type ScheduleLaundryLogisticsLegMutationOptions = Apollo.BaseMutationOptions<ScheduleLaundryLogisticsLegMutation, ScheduleLaundryLogisticsLegMutationVariables>;
+export const AssignLaundryLogisticsStaffDocument = gql`
+    mutation AssignLaundryLogisticsStaff($input: AssignLaundryLogisticsStaffInput!) {
+  assignLaundryLogisticsStaff(input: $input) {
+    ...LaundryLogisticsLeg
+  }
+}
+    ${LaundryLogisticsLegFragmentDoc}`;
+export type AssignLaundryLogisticsStaffMutationFn = Apollo.MutationFunction<AssignLaundryLogisticsStaffMutation, AssignLaundryLogisticsStaffMutationVariables>;
+
+/**
+ * __useAssignLaundryLogisticsStaffMutation__
+ *
+ * To run a mutation, you first call `useAssignLaundryLogisticsStaffMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useAssignLaundryLogisticsStaffMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [assignLaundryLogisticsStaffMutation, { data, loading, error }] = useAssignLaundryLogisticsStaffMutation({
+ *   variables: {
+ *      input: // value for 'input'
+ *   },
+ * });
+ */
+export function useAssignLaundryLogisticsStaffMutation(baseOptions?: Apollo.MutationHookOptions<AssignLaundryLogisticsStaffMutation, AssignLaundryLogisticsStaffMutationVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useMutation<AssignLaundryLogisticsStaffMutation, AssignLaundryLogisticsStaffMutationVariables>(AssignLaundryLogisticsStaffDocument, options);
+      }
+export type AssignLaundryLogisticsStaffMutationHookResult = ReturnType<typeof useAssignLaundryLogisticsStaffMutation>;
+export type AssignLaundryLogisticsStaffMutationResult = Apollo.MutationResult<AssignLaundryLogisticsStaffMutation>;
+export type AssignLaundryLogisticsStaffMutationOptions = Apollo.BaseMutationOptions<AssignLaundryLogisticsStaffMutation, AssignLaundryLogisticsStaffMutationVariables>;
+export const StartLaundryLogisticsLegDocument = gql`
+    mutation StartLaundryLogisticsLeg($input: LaundryLogisticsLegRefInput!) {
+  startLaundryLogisticsLeg(input: $input) {
+    ...LaundryLogisticsLeg
+  }
+}
+    ${LaundryLogisticsLegFragmentDoc}`;
+export type StartLaundryLogisticsLegMutationFn = Apollo.MutationFunction<StartLaundryLogisticsLegMutation, StartLaundryLogisticsLegMutationVariables>;
+
+/**
+ * __useStartLaundryLogisticsLegMutation__
+ *
+ * To run a mutation, you first call `useStartLaundryLogisticsLegMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useStartLaundryLogisticsLegMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [startLaundryLogisticsLegMutation, { data, loading, error }] = useStartLaundryLogisticsLegMutation({
+ *   variables: {
+ *      input: // value for 'input'
+ *   },
+ * });
+ */
+export function useStartLaundryLogisticsLegMutation(baseOptions?: Apollo.MutationHookOptions<StartLaundryLogisticsLegMutation, StartLaundryLogisticsLegMutationVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useMutation<StartLaundryLogisticsLegMutation, StartLaundryLogisticsLegMutationVariables>(StartLaundryLogisticsLegDocument, options);
+      }
+export type StartLaundryLogisticsLegMutationHookResult = ReturnType<typeof useStartLaundryLogisticsLegMutation>;
+export type StartLaundryLogisticsLegMutationResult = Apollo.MutationResult<StartLaundryLogisticsLegMutation>;
+export type StartLaundryLogisticsLegMutationOptions = Apollo.BaseMutationOptions<StartLaundryLogisticsLegMutation, StartLaundryLogisticsLegMutationVariables>;
+export const FailLaundryLogisticsLegDocument = gql`
+    mutation FailLaundryLogisticsLeg($input: LaundryLogisticsReasonInput!) {
+  failLaundryLogisticsLeg(input: $input) {
+    ...LaundryLogisticsLeg
+  }
+}
+    ${LaundryLogisticsLegFragmentDoc}`;
+export type FailLaundryLogisticsLegMutationFn = Apollo.MutationFunction<FailLaundryLogisticsLegMutation, FailLaundryLogisticsLegMutationVariables>;
+
+/**
+ * __useFailLaundryLogisticsLegMutation__
+ *
+ * To run a mutation, you first call `useFailLaundryLogisticsLegMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useFailLaundryLogisticsLegMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [failLaundryLogisticsLegMutation, { data, loading, error }] = useFailLaundryLogisticsLegMutation({
+ *   variables: {
+ *      input: // value for 'input'
+ *   },
+ * });
+ */
+export function useFailLaundryLogisticsLegMutation(baseOptions?: Apollo.MutationHookOptions<FailLaundryLogisticsLegMutation, FailLaundryLogisticsLegMutationVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useMutation<FailLaundryLogisticsLegMutation, FailLaundryLogisticsLegMutationVariables>(FailLaundryLogisticsLegDocument, options);
+      }
+export type FailLaundryLogisticsLegMutationHookResult = ReturnType<typeof useFailLaundryLogisticsLegMutation>;
+export type FailLaundryLogisticsLegMutationResult = Apollo.MutationResult<FailLaundryLogisticsLegMutation>;
+export type FailLaundryLogisticsLegMutationOptions = Apollo.BaseMutationOptions<FailLaundryLogisticsLegMutation, FailLaundryLogisticsLegMutationVariables>;
+export const CompleteLaundryLogisticsLegDocument = gql`
+    mutation CompleteLaundryLogisticsLeg($input: LaundryLogisticsLegRefInput!) {
+  completeLaundryLogisticsLeg(input: $input) {
+    ...LaundryLogisticsLeg
+  }
+}
+    ${LaundryLogisticsLegFragmentDoc}`;
+export type CompleteLaundryLogisticsLegMutationFn = Apollo.MutationFunction<CompleteLaundryLogisticsLegMutation, CompleteLaundryLogisticsLegMutationVariables>;
+
+/**
+ * __useCompleteLaundryLogisticsLegMutation__
+ *
+ * To run a mutation, you first call `useCompleteLaundryLogisticsLegMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useCompleteLaundryLogisticsLegMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [completeLaundryLogisticsLegMutation, { data, loading, error }] = useCompleteLaundryLogisticsLegMutation({
+ *   variables: {
+ *      input: // value for 'input'
+ *   },
+ * });
+ */
+export function useCompleteLaundryLogisticsLegMutation(baseOptions?: Apollo.MutationHookOptions<CompleteLaundryLogisticsLegMutation, CompleteLaundryLogisticsLegMutationVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useMutation<CompleteLaundryLogisticsLegMutation, CompleteLaundryLogisticsLegMutationVariables>(CompleteLaundryLogisticsLegDocument, options);
+      }
+export type CompleteLaundryLogisticsLegMutationHookResult = ReturnType<typeof useCompleteLaundryLogisticsLegMutation>;
+export type CompleteLaundryLogisticsLegMutationResult = Apollo.MutationResult<CompleteLaundryLogisticsLegMutation>;
+export type CompleteLaundryLogisticsLegMutationOptions = Apollo.BaseMutationOptions<CompleteLaundryLogisticsLegMutation, CompleteLaundryLogisticsLegMutationVariables>;
+export const CancelLaundryLogisticsLegDocument = gql`
+    mutation CancelLaundryLogisticsLeg($input: LaundryLogisticsReasonInput!) {
+  cancelLaundryLogisticsLeg(input: $input) {
+    ...LaundryLogisticsLeg
+  }
+}
+    ${LaundryLogisticsLegFragmentDoc}`;
+export type CancelLaundryLogisticsLegMutationFn = Apollo.MutationFunction<CancelLaundryLogisticsLegMutation, CancelLaundryLogisticsLegMutationVariables>;
+
+/**
+ * __useCancelLaundryLogisticsLegMutation__
+ *
+ * To run a mutation, you first call `useCancelLaundryLogisticsLegMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useCancelLaundryLogisticsLegMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [cancelLaundryLogisticsLegMutation, { data, loading, error }] = useCancelLaundryLogisticsLegMutation({
+ *   variables: {
+ *      input: // value for 'input'
+ *   },
+ * });
+ */
+export function useCancelLaundryLogisticsLegMutation(baseOptions?: Apollo.MutationHookOptions<CancelLaundryLogisticsLegMutation, CancelLaundryLogisticsLegMutationVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useMutation<CancelLaundryLogisticsLegMutation, CancelLaundryLogisticsLegMutationVariables>(CancelLaundryLogisticsLegDocument, options);
+      }
+export type CancelLaundryLogisticsLegMutationHookResult = ReturnType<typeof useCancelLaundryLogisticsLegMutation>;
+export type CancelLaundryLogisticsLegMutationResult = Apollo.MutationResult<CancelLaundryLogisticsLegMutation>;
+export type CancelLaundryLogisticsLegMutationOptions = Apollo.BaseMutationOptions<CancelLaundryLogisticsLegMutation, CancelLaundryLogisticsLegMutationVariables>;
+export const ChangeLaundryLogisticsFeeDocument = gql`
+    mutation ChangeLaundryLogisticsFee($input: ChangeLaundryLogisticsFeeInput!) {
+  changeLaundryLogisticsFee(input: $input) {
+    ...LaundryLogisticsLeg
+  }
+}
+    ${LaundryLogisticsLegFragmentDoc}`;
+export type ChangeLaundryLogisticsFeeMutationFn = Apollo.MutationFunction<ChangeLaundryLogisticsFeeMutation, ChangeLaundryLogisticsFeeMutationVariables>;
+
+/**
+ * __useChangeLaundryLogisticsFeeMutation__
+ *
+ * To run a mutation, you first call `useChangeLaundryLogisticsFeeMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useChangeLaundryLogisticsFeeMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [changeLaundryLogisticsFeeMutation, { data, loading, error }] = useChangeLaundryLogisticsFeeMutation({
+ *   variables: {
+ *      input: // value for 'input'
+ *   },
+ * });
+ */
+export function useChangeLaundryLogisticsFeeMutation(baseOptions?: Apollo.MutationHookOptions<ChangeLaundryLogisticsFeeMutation, ChangeLaundryLogisticsFeeMutationVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useMutation<ChangeLaundryLogisticsFeeMutation, ChangeLaundryLogisticsFeeMutationVariables>(ChangeLaundryLogisticsFeeDocument, options);
+      }
+export type ChangeLaundryLogisticsFeeMutationHookResult = ReturnType<typeof useChangeLaundryLogisticsFeeMutation>;
+export type ChangeLaundryLogisticsFeeMutationResult = Apollo.MutationResult<ChangeLaundryLogisticsFeeMutation>;
+export type ChangeLaundryLogisticsFeeMutationOptions = Apollo.BaseMutationOptions<ChangeLaundryLogisticsFeeMutation, ChangeLaundryLogisticsFeeMutationVariables>;
 export const LogoutDocument = gql`
     mutation Logout {
   logout
