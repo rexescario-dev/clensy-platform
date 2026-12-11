@@ -15,7 +15,9 @@ export interface LaundryFulfillmentFieldsetProps {
 const OPTIONS: readonly LaundryFulfillmentType[] = ['PICKUP', 'DELIVERY'];
 
 // How the finished laundry comes back, chosen once at intake (lifecycle spec
-// §8.4.4: immutable after create; delivery does not schedule a route). Two
+// §8.4.4: immutable after create). Choosing delivery makes the intake dialog
+// ask for the return-delivery leg (#42 spec §4.13), which replaced the old
+// "delivery does not schedule a route" note; this fieldset only picks. Two
 // native radios in a fieldset; each whole row is the radio's label, but the
 // radio is named by its title alone and described by its description, so
 // the description is read once (#181).

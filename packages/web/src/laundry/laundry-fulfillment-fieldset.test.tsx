@@ -16,7 +16,8 @@ describe('LaundryFulfillmentFieldset', () => {
     expect(html).toContain('Customer pickup');
     expect(html).toContain('The customer collects the finished laundry.');
     expect(html).toContain('>Delivery<');
-    expect(html).toContain('The shop returns the finished laundry. This does not schedule a route.');
+    expect(html).toContain('The shop returns the finished laundry.');
+    expect(html).not.toContain('route');
   });
 
   it('uses two real radios in one group, each named by its title and described by its description', () => {

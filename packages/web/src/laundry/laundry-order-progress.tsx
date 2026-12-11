@@ -2,11 +2,12 @@
 
 import { StatusBadge } from '@clensy/ui';
 import { useClensyTranslations } from '../i18n/use-clensy-translations';
-import { LAUNDRY_STATUS_TONE, type LaundryFulfillmentType, type LaundryOrderStatus } from './laundry-order-status';
+import { LAUNDRY_STATUS_TONE, type LaundryFulfillmentType, type LaundryIntakeMethod, type LaundryOrderStatus } from './laundry-order-status';
 import { isLaundryTerminalStatus, laundryHappyPathSteps, type LaundryProgressState } from './laundry-progress-steps';
 
 export interface LaundryOrderProgressProps {
   fulfillmentType: LaundryFulfillmentType;
+  intakeMethod?: LaundryIntakeMethod;
   status: LaundryOrderStatus;
 }
 
@@ -16,7 +17,7 @@ const MARKER_CLASSES: Record<LaundryProgressState, string> = {
   upcoming: 'bg-slate-200',
 };
 
-export function LaundryOrderProgress({ fulfillmentType, status }: LaundryOrderProgressProps) {
+export function LaundryOrderProgress({ fulfillmentType, intakeMethod = 'DROP_OFF', status }: LaundryOrderProgressProps) {
   const t = useClensyTranslations('laundry');
 
   if (isLaundryTerminalStatus(status)) {
@@ -30,7 +31,7 @@ export function LaundryOrderProgress({ fulfillmentType, status }: LaundryOrderPr
 
   return (
     <ol aria-label={t('progress.label')} className="flex flex-col gap-2 text-sm">
-      {laundryHappyPathSteps(status, fulfillmentType).map((step) => (
+      {laundryHappyPathSteps(status, fulfillmentType, intakeMethod).map((step) => (
         <li
           key={step.status}
           aria-current={step.state === 'current' ? 'step' : undefined}
