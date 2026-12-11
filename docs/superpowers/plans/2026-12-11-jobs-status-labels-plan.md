@@ -815,3 +815,34 @@ Gate: Documentation complete. Code/behavior/contracts unchanged by this stage.
 ### M10 — Workflow validation: N/A (2026-12-11)
 
 No workflow asset changed: `git diff --name-only main -- docs/workflows workflow.yaml .claude` is empty. Per CLAUDE.md and the #231 precedent, M10 is N/A.
+
+### Branch update against `main` and M7 on the updated head (2026-12-11)
+
+Merge preflight step 3, on the owner's request to update the branch and push.
+
+| Item | Value |
+| --- | --- |
+| `A` (approved slice head) | `b0a650c48a8ad394e519664393655040c4f34e4c` |
+| `M` (merge base) | `ddbf99e8661fba8dbde534fe1113e94e1cb1b705` |
+| `B` (merged `main`, #270) | `7686f09f211e1afac37c81fdad4628dff7f9b027` |
+| Merge commit | `fe7de5635d6fb9c8a3b5b3d1a11af2a0b01ab9d5`, no conflicts |
+| Follow-up commit | `e523040`: plan count 92 → 93 (#182 and this slice had each set 92; 93 plan files) |
+| `N` (pushed head) | `e523040b0be78dc74993d02f9efdc9b9f682aba7` |
+| Patch IDs | `git diff M A` `725bcae2e7b44d3df35367a71733b84364026d1d`; `git diff B N` `4ab546c0cad1343a6564878ae711f7856f381338` |
+| Slice files `git diff --no-renames --name-only M A` | 13 files: the nine approved source and test files, the spec, this plan, `docs/superpowers/README.md`, `packages/web/README.md` |
+| Update files `git diff --no-renames --name-only M B` | 26 files (#182) |
+| 1. No conflicts | Pass |
+| 2. Identical slice diff | Fail (patch IDs differ) |
+| 3. No overlap | Fail: `docs/superpowers/README.md`, `packages/web/README.md` |
+| 4. No dependency or shared-configuration change | Pass |
+| Outcome | No carry-over; fresh M7 on `N` |
+| Local checks on `N` | `turbo run lint --force` 6/6; `turbo run test --force` 10/10 (web 2858, `@clensy/web` 452, api 1482, ui 124, validation 79, client 15); web `tsc --noEmit` 0 |
+
+**M7 on `N` — Approved for merge.** Reviewer: a fresh, independent agent (Opus) that implemented nothing and did no earlier review; it ran everything in its own copy (`/tmp/claude-1000/s/174771242624/scratchpad/m7n/`). It found `git diff B N` equal to the approved slice plus the one-line plan count; all nine approved files byte-identical to the "M7 round 2" and "M7 (A1)" lists; both merged READMEs keeping #182's and #247's content; no #182 change touching the slice's code; uncached lint 6/6, test 10/10 (counts above), web `tsc` 0, `@clensy/web` build 0. Approved head `e523040`.
+
+| Id | Kind | Finding | Disposition |
+| --- | --- | --- | --- |
+| 1 | Non-blocking | The PR description gave the `git diff B N` patch ID as `e1981abf…`, which is the patch ID at the merge commit `fe7de56`, not at `N`. | Fixed in the PR description and recorded correctly above (`4ab546c0…`). Condition 2 fails either way; the outcome stands. |
+| 2 | Optional | `statusLabel` treats a message equal to its own key as a miss. | No change: spec §4.3 and the `bookingStatusBadge` idiom. |
+
+Readiness run on `e523040`: `mergeStateStatus` `CLEAN`, all four required checks passed. This record is a docs-only commit on top of the approved head.
