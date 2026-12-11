@@ -14,8 +14,9 @@ import { FormDialog } from './form-dialog';
 // correct before #180.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const state = { formOpen: false, modalOpen: false, submitting: false };
+const state = { formOpen: false, message: null as string | null, modalOpen: false, submitting: false };
 let closes: string[] = [];
+let submits = 0;
 let container: HTMLDivElement;
 let root: Root;
 
@@ -56,9 +57,12 @@ function Fixture() {
           root.render(<Fixture />);
         }}
         title="Edit"
-        onSubmit={() => {}}
+        onSubmit={() => {
+          submits += 1;
+        }}
         submitLabel="Save"
         submitting={state.submitting}
+        pinnedMessage={state.message === null ? undefined : <p role="alert">{state.message}</p>}
       >
         <input aria-label="Name" />
       </FormDialog>
@@ -112,6 +116,8 @@ beforeEach(() => {
   state.formOpen = false;
   state.modalOpen = false;
   state.submitting = false;
+  state.message = null;
+  submits = 0;
   closes = [];
   container = document.createElement('div');
   document.body.appendChild(container);
@@ -234,5 +240,61 @@ describe('FormDialog dismissal (#180)', () => {
     pressEscapeIn(nameField());
     expect(closes).toEqual(['form']);
     expect(underDialog()).not.toBeNull();
+  });
+});
+
+describe('FormDialog height (#272)', () => {
+  function region(): HTMLElement {
+    const regions = formDialog()!.querySelectorAll<HTMLElement>('[data-dialog-scroll]');
+    expect(regions).toHaveLength(1);
+    return regions[0];
+  }
+
+  function save(): HTMLButtonElement {
+    return [...formDialog()!.querySelectorAll<HTMLButtonElement>('button')].find(
+      (button) => button.textContent === 'Save',
+    )!;
+  }
+
+  it('scrolls the children in one region, with the action row outside it', () => {
+    openForm(false);
+    const scroll = region();
+    for (const token of ['min-h-0', 'flex-1', 'flex', 'flex-col', 'gap-4', 'overflow-y-auto']) {
+      expect(scroll.classList).toContain(token);
+    }
+    expect(scroll.hasAttribute('tabindex')).toBe(false);
+    expect(scroll.contains(nameField())).toBe(true);
+    expect(scroll.contains(cancel())).toBe(false);
+    expect(scroll.contains(save())).toBe(false);
+    const form = formDialog()!.querySelector('form')!;
+    for (const token of ['flex', 'min-h-0', 'flex-1', 'flex-col']) {
+      expect(form.classList).toContain(token);
+    }
+    expect(cancel().parentElement!.classList).toContain('shrink-0');
+  });
+
+  it('shows a pinned message outside the region and before the action row', () => {
+    state.message = 'Unable to save.';
+    openForm(false);
+    const alert = formDialog()!.querySelector<HTMLElement>('[role="alert"]')!;
+    expect(alert.textContent).toBe('Unable to save.');
+    expect(region().contains(alert)).toBe(false);
+    expect(formDialog()!.querySelector('form')!.contains(alert)).toBe(true);
+    expect(region().compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(alert.compareDocumentPosition(cancel()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(alert.closest('[data-dialog-message]')!.classList).toContain('shrink-0');
+  });
+
+  it('renders no message wrapper without a pinned message [C]', () => {
+    openForm(false);
+    expect(formDialog()!.querySelector('[data-dialog-message]')).toBeNull();
+  });
+
+  it('submits from its submit button, which stays inside the form [C]', () => {
+    openForm(false);
+    expect(save().type).toBe('submit');
+    expect(formDialog()!.querySelector('form')!.contains(save())).toBe(true);
+    act(() => save().click());
+    expect(submits).toBe(1);
   });
 });

@@ -1248,22 +1248,21 @@ describe('/app/laundry intake modal', () => {
     },
   );
 
-  // Browser check BUG-1 (deviation D8): with both legs the form is taller
-  // than the viewport. jsdom has no layout, so the structure is asserted:
-  // every field is in one region capped at the viewport that scrolls, and
-  // the buttons and the failure alert are outside it, always on screen.
-  it('keeps every field in one viewport-capped scroll region, with the buttons and alert outside it', async () => {
+  // #272 spec §6.2 item 5 (retires #42 deviation D8): the fields scroll in
+  // FormDialog's own region under the shared Modal cap; the failure alert is
+  // FormDialog's pinned message, outside the region and next to the buttons.
+  // jsdom has no layout, so the structure is asserted.
+  it('scrolls every field in the shared dialog region, with the alert pinned beside the buttons', async () => {
     start();
     openCreate();
     chooseCustomer();
     click('laundry-intake-COLLECTION');
     click('laundry-fulfillment-DELIVERY');
-    const regions = dialog()!.querySelectorAll<HTMLElement>('[data-intake-fields]');
+    expect(dialog()!.querySelector('[data-intake-fields]')).toBeNull();
+    expect(dialog()!.querySelector('[class*="14rem"]')).toBeNull();
+    const regions = dialog()!.querySelectorAll<HTMLElement>('[data-dialog-scroll]');
     expect(regions).toHaveLength(1);
     const region = regions[0];
-    for (const token of ['max-h-[calc(100dvh-14rem)]', 'overflow-y-auto', 'flex', 'flex-col', 'gap-4']) {
-      expect(region.classList).toContain(token);
-    }
     for (const id of [
       'laundry-customer',
       'laundry-intake-COLLECTION',
@@ -1276,7 +1275,6 @@ describe('/app/laundry intake modal', () => {
     }
     expect(region.contains(button('Create order'))).toBe(false);
     expect(region.contains(button('Cancel'))).toBe(false);
-    // A failure shows outside the region, next to the buttons.
     typeInto('laundry-collection-fee', '0');
     typeInto('laundry-return-delivery-fee', '0');
     chooseOption('laundry-collection-property', 'p1');
@@ -1286,6 +1284,7 @@ describe('/app/laundry intake modal', () => {
     const alert = dialog()!.querySelector('[role="alert"]')!;
     expect(alert.textContent).toBe('Unable to create laundry order.');
     expect(region.contains(alert)).toBe(false);
+    expect(alert.closest('[data-dialog-message]')).not.toBeNull();
   });
 
   // Browser check BUG-2: a long staff email must not push a leg past the dialog's edge.

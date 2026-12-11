@@ -52,8 +52,12 @@ export function ConfirmDialog({
 
   return (
     <Modal open={open} onClose={requestClose} title={title}>
-      <p className="text-sm text-slate-600">{description}</p>
-      <div className="mt-6 flex justify-end gap-3">
+      {/* #272 spec §6.2 item 4: a long description scrolls; the action row
+          stays on screen. Not focusable: the browser's default scrolling. */}
+      <div data-dialog-scroll className="min-h-0 flex-1 overflow-y-auto">
+        <p className="text-sm text-slate-600">{description}</p>
+      </div>
+      <div className="mt-6 flex shrink-0 justify-end gap-3">
         <Button type="button" variant="secondary" onClick={requestClose} disabled={confirming}>
           Cancel
         </Button>
