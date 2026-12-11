@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| **Status** | Accepted — 2026-09-06. [Amendment #164](#8-amendment-164--focused-order-workspace) Accepted — 2026-10-10; where §8.4 replaces a sentence in §§1–7, §8.4 governs. [Amendment #182](#9-amendment-182--customer-search-by-name-phone-and-email) Accepted — 2026-12-10; it adds to §8.4.4’s intake customer selection (§9.5). [Amendment #42](#10-amendment-42--collection-intake-and-logistics-coupling) **Draft** — 2026-12-11 (collection intake, `AWAITING_COLLECTION`, logistics-driven transitions); the remainder stays Accepted. Once Amendment #42 is Accepted, where §10 replaces a sentence in §§1–9, §10 governs. |
+| **Status** | Accepted — 2026-09-06. [Amendment #164](#8-amendment-164--focused-order-workspace) Accepted — 2026-10-10; where §8.4 replaces a sentence in §§1–7, §8.4 governs. [Amendment #182](#9-amendment-182--customer-search-by-name-phone-and-email) Accepted — 2026-12-10; it adds to §8.4.4’s intake customer selection (§9.5). [Amendment #42](#10-amendment-42--collection-intake-and-logistics-coupling) Accepted — 2026-12-11 (collection intake, `AWAITING_COLLECTION`, logistics-driven transitions); where §10 replaces a sentence in §§1–9, §10 governs. |
 | **Kind** | Architecture RFC (product behavior/contracts for this slice, not a process specification) |
 | **Date** | 2026-09-06 |
 | **Tracking** | [#37](https://github.com/rexescario-dev/clensy-platform/issues/37) — milestone M11 (Laundry Orders & Lifecycle); first ticket of the Laundry epic after the #36 prerequisite |
@@ -755,11 +755,11 @@ Owner direction (header row) fixed the outcome. These are the author’s choices
 
 | Field | Value |
 | --- | --- |
-| **Status** | **Draft** — 2026-12-11. Goes to M3 together with the [#42 specification](2026-12-11-laundry-logistics-design.md) and Amendment #42 to the [laundry invoices spec](2026-09-06-laundry-invoices-design.md#11-amendment-42--logistics-fee-lines). None moves to Accepted without the others. |
+| **Status** | **Accepted** — 2026-12-11, together with the [#42 specification](2026-12-11-laundry-logistics-design.md) and Amendment #42 to the [laundry invoices spec](2026-09-06-laundry-invoices-design.md#11-amendment-42--logistics-fee-lines). The M3 record is in the #42 specification's header. |
 | **Date** | 2026-12-11 |
 | **Tracking** | [#42](https://github.com/rexescario-dev/clensy-platform/issues/42) |
 | **Kind** | Slice-local amendment of this architecture RFC. Not a second specification. |
-| **Depends on** | This specification (Accepted, with Amendments #164 and #182). [Laundry collection & return delivery logistics](2026-12-11-laundry-logistics-design.md) (Draft, #42), which owns legs, their commands, fees and the web Logistics section. This section records only the delta to the order contract. |
+| **Depends on** | This specification (Accepted, with Amendments #164 and #182). [Laundry collection & return delivery logistics](2026-12-11-laundry-logistics-design.md) (Accepted, #42), which owns legs, their commands, fees and the web Logistics section. This section records only the delta to the order contract. |
 
 ### 10.1 What this amendment changes
 
