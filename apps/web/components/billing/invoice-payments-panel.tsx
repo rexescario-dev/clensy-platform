@@ -1,6 +1,6 @@
 'use client';
 
-import { useAdminsQuery, type PaymentMethod, type PaymentRowFragment, type Role } from '@clensy/client';
+import { useAdminsQuery, type InvoicePaymentStatus, type PaymentMethod, type PaymentRowFragment, type Role } from '@clensy/client';
 import {
   Button,
   FormDialog,
@@ -50,6 +50,11 @@ export interface InvoicePaymentsPanelProps {
   // void attempt on this invoice, and each increase reloads the history from
   // the first page. Mounting, an unchanged value or a lower one reloads nothing.
   historyVersion?: number;
+  // #42 decision aa: the laundry page's pay-on-delivery notice raises this to
+  // open this panel's own Record payment dialog. A new non-zero value opens
+  // it when the viewer may record a payment and nothing else is running; the
+  // value at mount, an unchanged one and 0 open nothing.
+  recordPaymentRequest?: number;
 }
 
 const METHODS: readonly PaymentMethod[] = ['CASH', 'GCASH', 'MAYA', 'BANK_TRANSFER', 'CARD', 'OTHER'];
@@ -70,7 +75,15 @@ interface PaymentFields {
 // The invoice payments panel (spec §4.10): amounts, every history row, and
 // the record and refund dialogs. Mounted on the laundry order page and in the
 // billing drawer.
-export function InvoicePaymentsPanel({ historyVersion = 0, invoiceId, lock, onChanged, role, viewerId }: InvoicePaymentsPanelProps) {
+export function InvoicePaymentsPanel({
+  historyVersion = 0,
+  invoiceId,
+  lock,
+  onChanged,
+  recordPaymentRequest = 0,
+  role,
+  viewerId,
+}: InvoicePaymentsPanelProps) {
   const t = useClensyTranslations('laundry');
   const history = useInvoicePaymentHistory(invoiceId);
   // Only a TENANT_OWNER can read `admins` (spec §4.10: no new staff read).
@@ -86,6 +99,22 @@ export function InvoicePaymentsPanel({ historyVersion = 0, invoiceId, lock, onCh
   const reloadHistory = useEffectEvent(() => {
     void history.reload();
   });
+
+  // The last record request handled; starts at the mount value.
+  const seenRequest = useRef(recordPaymentRequest);
+  const loadedStatus = history.loading ? undefined : history.invoice?.paymentStatus;
+  const openRequested = useEffectEvent((status: InvoicePaymentStatus) => {
+    if (dialog !== null || mutations.pending || lock?.isHeld()) return;
+    if (canRecordPayment(role, status)) open({ kind: 'record' });
+  });
+
+  useEffect(() => {
+    if (recordPaymentRequest === 0 || recordPaymentRequest === seenRequest.current) return;
+    // Wait for the invoice: its status decides whether a payment may be recorded.
+    if (loadedStatus === undefined) return;
+    seenRequest.current = recordPaymentRequest;
+    openRequested(loadedStatus);
+  }, [recordPaymentRequest, loadedStatus]);
 
   useEffect(() => {
     if (seen.current.invoiceId !== invoiceId) {

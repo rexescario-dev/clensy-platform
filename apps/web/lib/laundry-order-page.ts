@@ -1,12 +1,20 @@
 import type { PricingUnit } from '@clensy/client';
-import { formatWeightGrams, type LaundryOrderStatus, type LaundryOrderVerb } from '@clensy/web';
+import {
+  formatWeightGrams,
+  type LaundryFulfillmentType,
+  type LaundryIntakeMethod,
+  type LaundryOrderStatus,
+  type LaundryOrderVerb,
+} from '@clensy/web';
 import { isUuid } from './laundry-order-list-query';
 
 // The order page's sections, in page and nav order (#156). Later issues
 // fill Weighing (#155), Services (#158), Price (#162), Invoice (#166) and
-// Actions (#165). Activity is last (#165 U3).
+// Actions (#165). Activity is last (#165 U3). Logistics follows Overview
+// (#42 decision ad) and is shown only for an order with logistics.
 export const LAUNDRY_ORDER_SECTIONS = [
   'overview',
+  'logistics',
   'weighing',
   'services',
   'price',
@@ -19,6 +27,23 @@ export type LaundryOrderSection = (typeof LAUNDRY_ORDER_SECTIONS)[number];
 
 export function laundryOrderSectionId(section: LaundryOrderSection): string {
   return `laundry-order-${section}`;
+}
+
+// #42 spec §4.13: the Logistics section shows when the order has a leg, or
+// is a DELIVERY order with no return leg (it then offers "Add return
+// delivery"). A collection leg exists exactly for a COLLECTION intake and a
+// return leg only for DELIVERY, so the order alone decides, before the legs
+// load. An order read without `intakeMethod` counts as a drop-off.
+export function laundryOrderShowsLogistics(order: {
+  fulfillmentType: LaundryFulfillmentType;
+  intakeMethod?: LaundryIntakeMethod | null;
+}): boolean {
+  return order.fulfillmentType === 'DELIVERY' || order.intakeMethod === 'COLLECTION';
+}
+
+// The sections the page renders, and its nav links to, in page order.
+export function visibleLaundryOrderSections(showLogistics: boolean): LaundryOrderSection[] {
+  return LAUNDRY_ORDER_SECTIONS.filter((section) => showLogistics || section !== 'logistics');
 }
 
 // The order's created and updated times, rendered as the list's Created

@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { isUuid } from './laundry-order-list-query';
 import {
   LAUNDRY_ORDER_SECTIONS,
+  laundryOrderShowsLogistics,
+  visibleLaundryOrderSections,
   LAUNDRY_PRICED_STATUSES,
   currentLaundryOrderSection,
   formatLaundryOrderTime,
@@ -33,10 +35,12 @@ describe('isUuid', () => {
 });
 
 describe('laundry order sections', () => {
-  // #165 (U3): Activity is last, after Actions.
-  it('lists the seven sections in page order', () => {
+  // #165 (U3): Activity is last, after Actions. #42 decision ad: Logistics
+  // follows Overview.
+  it('lists the eight sections in page order', () => {
     expect(LAUNDRY_ORDER_SECTIONS).toEqual([
       'overview',
+      'logistics',
       'weighing',
       'services',
       'price',
@@ -48,6 +52,21 @@ describe('laundry order sections', () => {
 
   it('gives each section a stable element id', () => {
     expect(laundryOrderSectionId('weighing')).toBe('laundry-order-weighing');
+    expect(laundryOrderSectionId('logistics')).toBe('laundry-order-logistics');
+  });
+
+  // #42 spec §4.13: Logistics shows when the order has a leg or is a
+  // DELIVERY order (a collection leg exists exactly for a COLLECTION intake).
+  it.each([
+    ['DELIVERY', 'DROP_OFF', true],
+    ['DELIVERY', 'COLLECTION', true],
+    ['PICKUP', 'COLLECTION', true],
+    ['PICKUP', 'DROP_OFF', false],
+    ['PICKUP', undefined, false],
+  ] as const)('%s + %s shows Logistics: %s', (fulfillmentType, intakeMethod, expected) => {
+    expect(laundryOrderShowsLogistics({ fulfillmentType, intakeMethod })).toBe(expected);
+    expect(visibleLaundryOrderSections(expected).includes('logistics')).toBe(expected);
+    expect(visibleLaundryOrderSections(expected)).toHaveLength(expected ? 8 : 7);
   });
 });
 
@@ -236,8 +255,8 @@ describe('laundryLineQuantity', () => {
 // Owner decision 1 (#155 M4): the locked copy is only for an order that
 // was priced; CANCELLED and REJECTED never inherit it.
 describe('LAUNDRY_PRICED_STATUSES', () => {
-  it('is every status except the two before pricing and the two pre-payment exits', () => {
-    const notPriced: LaundryOrderStatus[] = ['CANCELLED', 'RECEIVED', 'REJECTED', 'WEIGHED'];
+  it('is every status except the three before pricing and the two pre-payment exits', () => {
+    const notPriced: LaundryOrderStatus[] = ['AWAITING_COLLECTION', 'CANCELLED', 'RECEIVED', 'REJECTED', 'WEIGHED'];
     expect([...LAUNDRY_PRICED_STATUSES].sort()).toEqual(
       LAUNDRY_ORDER_STATUSES.filter((status) => !notPriced.includes(status)).sort(),
     );

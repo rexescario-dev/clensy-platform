@@ -5,12 +5,32 @@ import { useClensyTranslations } from '@clensy/web';
 import { useRef, useState } from 'react';
 import type { LaundryMutationLock } from './use-laundry-mutation-lock';
 
+// The API's refusal when the invoice total would exceed int4. Must equal the
+// BadRequestException message in
+// apps/api/src/modules/billing/application/services/invoices.service.ts.
+export const INVOICE_TOTAL_TOO_LARGE_MESSAGE = 'Invoice total exceeds the maximum of ₱21,474,836.47';
+
+export type GenerateLaundryInvoiceFailure = 'generic' | 'totalTooLarge';
+
+interface MessageCarrier {
+  graphQLErrors?: readonly { message?: unknown }[];
+  errors?: readonly { message?: unknown }[];
+}
+
+function carriesTotalTooLarge(source: unknown): boolean {
+  if (typeof source !== 'object' || source === null) return false;
+  const { errors, graphQLErrors } = source as MessageCarrier;
+  return [...(errors ?? []), ...(graphQLErrors ?? [])].some((error) => error?.message === INVOICE_TOTAL_TOO_LARGE_MESSAGE);
+}
+
 export interface GenerateLaundryInvoiceState {
   generate: (paymentTerms: InvoicePaymentTerms) => Promise<void>;
   // True through the mutation and the invoice refetch that follows it.
   generating: boolean;
   // The last generate failed; cleared when the next one starts.
   failed: boolean;
+  // Why the last generate failed; null when it has not failed.
+  failure: GenerateLaundryInvoiceFailure | null;
 }
 
 export interface UseGenerateLaundryInvoiceOptions {
@@ -38,7 +58,7 @@ export function useGenerateLaundryInvoice({
   // re-renders (and disables the button) is dropped.
   const inFlight = useRef(false);
   const [generating, setGenerating] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState<GenerateLaundryInvoiceFailure | null>(null);
 
   async function generate(paymentTerms: InvoicePaymentTerms) {
     if (inFlight.current) return;
@@ -47,19 +67,22 @@ export function useGenerateLaundryInvoice({
     if (lease === null) return;
     inFlight.current = true;
     setGenerating(true);
-    setFailed(false);
+    setFailure(null);
     try {
       // As in `useConfirmLaundryPrice`: a rejection, a result with errors
       // and a result without the invoice are all failures.
       let ok = false;
+      let tooLarge = false;
       try {
         const result = await generateInvoice({ variables: { input: { laundryOrderId: orderId, paymentTerms } } });
         ok = (result.errors?.length ?? 0) === 0 && Boolean(result.data?.generateInvoiceFromOrder);
-      } catch {
+        tooLarge = carriesTotalTooLarge(result);
+      } catch (error) {
         ok = false;
+        tooLarge = carriesTotalTooLarge(error);
       }
       if (ok) toast.success(t('success.generateInvoice'));
-      else setFailed(true);
+      else setFailure(tooLarge ? 'totalTooLarge' : 'generic');
       try {
         await refetch();
       } catch {
@@ -73,5 +96,5 @@ export function useGenerateLaundryInvoice({
     }
   }
 
-  return { failed, generate, generating };
+  return { failed: failure !== null, failure, generate, generating };
 }

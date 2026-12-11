@@ -154,6 +154,7 @@ function LaundryPageContent() {
         open={formOpen}
         onClose={() => setFormOpen(false)}
         onCreated={handleCreated}
+        role={principal?.role}
         showAddCustomerLink={principal ? canViewPath(principal, '/app/customers') : false}
       />
 

@@ -94,6 +94,7 @@ function invoiceCard(
   view: LaundryInvoiceView,
   overrides: {
     failed?: boolean;
+    failure?: 'generic' | 'totalTooLarge' | null;
     generating?: boolean;
     hasMoreInvoices?: boolean;
     invoice?: typeof INVOICE;
@@ -109,6 +110,7 @@ function invoiceCard(
     <ToastProvider>
       <LaundryInvoiceCard
         failed={overrides.failed ?? false}
+        failure={overrides.failure}
         generating={overrides.generating ?? false}
         hasMoreInvoices={overrides.hasMoreInvoices}
         invoice={overrides.invoice}
@@ -224,6 +226,16 @@ describe('LaundryInvoiceCard', () => {
     expect(busy).toContain('Generating…');
 
     expect(invoiceCard('generate', { failed: true })).toMatch(/<p role="alert"[^>]*>Unable to generate invoice\.<\/p>/);
+  });
+
+  it('shows the total-too-large copy in the same alert, and the generic copy otherwise (#42 R4)', () => {
+    const big = invoiceCard('generate', { failed: true, failure: 'totalTooLarge' });
+    expect(big).toMatch(
+      /<p role="alert"[^>]*>The invoice total would exceed the maximum of ₱21,474,836\.47\. Lower a fee and try again\.<\/p>/,
+    );
+    expect(big).not.toContain('Unable to generate invoice.');
+    expect(invoiceCard('generate', { failed: true, failure: 'generic' })).toContain('Unable to generate invoice.');
+    expect(invoiceCard('generate', { failure: 'totalTooLarge' })).not.toContain('role="alert"');
   });
 
   // Review fix: ids and the radio group come from `useId()`, so two mounted
