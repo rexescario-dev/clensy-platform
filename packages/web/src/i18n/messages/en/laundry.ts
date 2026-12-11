@@ -166,6 +166,8 @@ export const laundry = {
       // A saved-address option: its label, then its first line.
       savedOption: '{label} — {line1}',
       savedPlaceholder: 'Choose a saved address',
+      // Shown under the picker when the customer has more saved addresses than one page.
+      savedTruncated: 'Only the first {max} saved addresses are listed. To use another, choose “Enter an address” and type it in.',
       source: {
         saved: 'Use a saved address',
         typed: 'Enter an address',

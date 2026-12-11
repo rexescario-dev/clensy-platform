@@ -13,6 +13,7 @@ import type { LaundryLogisticsState } from './use-laundry-logistics';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const api = vi.hoisted(() => ({
+  hasNextPage: false,
   properties: [] as Array<{ addressLine1: string; id: string; label: string }>,
   staff: [] as Array<{ email: string; id: string }>,
   staffOptions: [] as unknown[],
@@ -25,7 +26,7 @@ vi.mock('@clensy/client', async (importOriginal) => ({
     return { data: { assignableLaundryLogisticsStaff: api.staff }, error: undefined, loading: false };
   },
   useCustomerPropertiesQuery: () => ({
-    data: { customerProperties: { nodes: api.properties } },
+    data: { customerProperties: { nodes: api.properties, pageInfo: { hasNextPage: api.hasNextPage } } },
     error: undefined,
     loading: false,
   }),
@@ -188,6 +189,7 @@ function byId<T extends HTMLElement>(id: string): T {
 
 beforeEach(() => {
   api.properties = [];
+  api.hasNextPage = false;
   api.staff = [
     { email: 'ana@shop.test', id: 's-ana' },
     { email: 'cora@shop.test', id: 's-cora' },
@@ -530,6 +532,24 @@ describe('Add return delivery', () => {
     setValue(byId('laundry-return-delivery-fee'), '0');
     await submit();
     expect(run).toHaveBeenCalledWith('addReturn', null, { feeMinorUnits: 0, propertyId: 'p1' });
+  });
+
+  it('tells the user only the first 100 saved addresses are listed, and describes the picker with it', () => {
+    api.properties = [{ addressLine1: '12 Mabini St', id: 'p1', label: 'Home' }];
+    api.hasNextPage = true;
+    mount({ fulfillmentType: 'DELIVERY', legs: [], status: 'READY' });
+    click(button(container, 'Add return delivery'));
+    const notice = byId('laundry-return-delivery-property-truncated');
+    expect(notice.textContent).toBe('Only the first 100 saved addresses are listed. To use another, choose “Enter an address” and type it in.');
+    expect(byId('laundry-return-delivery-property').getAttribute('aria-describedby')?.split(' ')).toContain(notice.id);
+  });
+
+  it('shows no truncation notice when every saved address is listed', () => {
+    api.properties = [{ addressLine1: '12 Mabini St', id: 'p1', label: 'Home' }];
+    mount({ fulfillmentType: 'DELIVERY', legs: [], status: 'READY' });
+    click(button(container, 'Add return delivery'));
+    expect(container.ownerDocument.body.textContent).not.toContain('Only the first 100 saved addresses');
+    expect(byId('laundry-return-delivery-property').getAttribute('aria-describedby')).not.toContain('truncated');
   });
 });
 

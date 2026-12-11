@@ -52,6 +52,7 @@ const nav = vi.hoisted(() => ({
   // Exact-email responses by lower-cased `iLike` pattern. A pattern with no
   // entry settles empty, so a search does not stay `loading` on this read.
   exactResults: {} as Record<string, CustomerResult>,
+  hasNextPage: false,
   holdRenders: false,
   index: 0,
   listeners: new Set<() => void>(),
@@ -127,7 +128,7 @@ vi.mock('@clensy/client', () => {
       if (nav.propertiesMode === 'error') return { data: undefined, error: new Error('down'), loading: false };
       const nodes = nav.properties[options.variables!.customerId] ?? [];
       return {
-        data: { customerProperties: { nodes, pageInfo: {}, totalCount: nodes.length } },
+        data: { customerProperties: { nodes, pageInfo: { hasNextPage: nav.hasNextPage }, totalCount: nodes.length } },
         error: undefined,
         loading: false,
       };
@@ -384,6 +385,7 @@ beforeEach(() => {
     '%ana%': { nodes: [ANA, ANA_NO_PHONE] },
     '%zz%': { nodes: [] },
   };
+  nav.hasNextPage = false;
   nav.holdRenders = false;
   nav.queryVariables = [];
   nav.properties = { c1: [{ id: 'p1', label: 'Home', addressLine1: '12 Mabini St' }] };
@@ -1171,6 +1173,27 @@ describe('/app/laundry intake modal', () => {
     await submitCreate();
     expect(fieldError('laundry-collection-property')).toBe('Choose a saved address.');
     expect(nav.receiveCalls).toEqual([]);
+  });
+
+  it('tells the user only the first 100 saved addresses are listed, and describes the picker with it', () => {
+    nav.hasNextPage = true;
+    start();
+    openCreate();
+    chooseCustomer();
+    click('laundry-intake-COLLECTION');
+    const notice = document.querySelector('#laundry-collection-property-truncated')!;
+    expect(notice.textContent).toBe('Only the first 100 saved addresses are listed. To use another, choose “Enter an address” and type it in.');
+    expect(document.querySelector('#laundry-collection-property')!.getAttribute('aria-describedby')!.split(' ')).toContain(notice.id);
+  });
+
+  it('shows no truncation notice when every saved address is listed', () => {
+    start();
+    openCreate();
+    chooseCustomer();
+    click('laundry-intake-COLLECTION');
+    expect(document.querySelector('#laundry-collection-property')).not.toBeNull();
+    expect(document.querySelector('#laundry-collection-property-truncated')).toBeNull();
+    expect(document.querySelector('#laundry-collection-property')!.getAttribute('aria-describedby')).not.toContain('truncated');
   });
 
   it('says so when the customer has no saved addresses, and asks for a customer first', () => {

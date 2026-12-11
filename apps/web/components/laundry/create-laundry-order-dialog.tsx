@@ -30,7 +30,7 @@ import {
   type CreateLaundryOrderFormValues,
 } from '../../lib/create-laundry-order-form';
 import { useLaundryCustomerSearch } from '../../lib/use-laundry-customer-search';
-import { LaundryLogisticsLegFields, legFieldFocusIds, type SavedAddressState } from './laundry-logistics-address-fields';
+import { LaundryLogisticsLegFields, legFieldFocusIds, SAVED_ADDRESS_PAGE_LIMIT, type SavedAddressState } from './laundry-logistics-address-fields';
 
 export interface CreateLaundryOrderDialogProps {
   onClose: () => void;
@@ -141,7 +141,7 @@ export function CreateLaundryOrderDialog({ onClose, onCreated, open, role, showA
   });
   const propertiesQuery = useCustomerPropertiesQuery({
     skip: customerId === '',
-    variables: { customerId, paging: { limit: 100 } },
+    variables: { customerId, paging: { limit: SAVED_ADDRESS_PAGE_LIMIT } },
   });
   const staffQuery = useAssignableLaundryLogisticsStaffQuery({ skip: !canAssignStaff });
   const savedAddresses: SavedAddressState =
@@ -150,7 +150,11 @@ export function CreateLaundryOrderDialog({ onClose, onCreated, open, role, showA
       : propertiesQuery.error
         ? { status: 'error' }
         : propertiesQuery.data
-          ? { options: propertiesQuery.data.customerProperties.nodes, status: 'ready' }
+          ? {
+            hasMore: Boolean(propertiesQuery.data.customerProperties.pageInfo.hasNextPage),
+            options: propertiesQuery.data.customerProperties.nodes,
+            status: 'ready',
+          }
           : { status: 'loading' };
   const staffOptions = canAssignStaff ? (staffQuery.data?.assignableLaundryLogisticsStaff ?? []) : null;
   const [customerQuery, setCustomerQuery] = useState('');

@@ -21,6 +21,7 @@ import type { LaundryLogisticsPayloads } from '../../lib/use-laundry-logistics';
 import {
   LaundryLogisticsLegFields,
   legFieldFocusIds,
+  SAVED_ADDRESS_PAGE_LIMIT,
   type SavedAddressState,
   type StaffOption,
 } from './laundry-logistics-address-fields';
@@ -300,11 +301,15 @@ export function AddReturnDeliveryDialog({ customerId, error, onClose, onSubmit, 
     resolver,
     shouldFocusError: false,
   });
-  const properties = useCustomerPropertiesQuery({ variables: { customerId, paging: { limit: 100 } } });
+  const properties = useCustomerPropertiesQuery({ variables: { customerId, paging: { limit: SAVED_ADDRESS_PAGE_LIMIT } } });
   const savedAddresses: SavedAddressState = properties.error
     ? { status: 'error' }
     : properties.data
-      ? { options: properties.data.customerProperties.nodes, status: 'ready' }
+      ? {
+        hasMore: Boolean(properties.data.customerProperties.pageInfo.hasNextPage),
+        options: properties.data.customerProperties.nodes,
+        status: 'ready',
+      }
       : { status: 'loading' };
 
   function handleInvalid(errors: FieldErrors<CreateLaundryOrderFormValues>) {

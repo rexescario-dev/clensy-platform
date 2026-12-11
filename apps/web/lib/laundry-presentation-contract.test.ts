@@ -112,6 +112,7 @@ describe('laundry presentation contract with the generated client', () => {
       | 'savedNeedsCustomer'
       | 'savedOption'
       | 'savedPlaceholder'
+      | 'savedTruncated'
       | 'source'
     >();
   });

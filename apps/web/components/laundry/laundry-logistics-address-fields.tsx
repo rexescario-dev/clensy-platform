@@ -10,6 +10,9 @@ import {
   type LogisticsLegBlock,
 } from '../../lib/create-laundry-order-form';
 
+// The saved-address page size; matches the server's page maximum (PLATFORM_PAGE_MAX).
+export const SAVED_ADDRESS_PAGE_LIMIT = 100;
+
 export interface SavedAddressOption {
   addressLine1: string;
   id: string;
@@ -18,7 +21,7 @@ export interface SavedAddressOption {
 
 // The chosen customer's saved addresses. `needsCustomer` until one is chosen.
 export type SavedAddressState =
-  { options: readonly SavedAddressOption[]; status: 'ready' } | { status: 'error' | 'loading' | 'needsCustomer' };
+  { hasMore: boolean; options: readonly SavedAddressOption[]; status: 'ready' } | { status: 'error' | 'loading' | 'needsCustomer' };
 
 export interface StaffOption {
   email: string;
@@ -106,11 +109,13 @@ interface FieldShellProps {
   help?: string;
   id: string;
   label: string;
+  // A further note under the help, such as the saved-address truncation notice.
+  notice?: string;
 }
 
 // Label, control, then help and error, the `FormField` layout of @clensy/ui.
 // Native controls, so react-hook-form's `register` owns value and focus.
-function FieldShell({ children, error, help, id, label }: FieldShellProps) {
+function FieldShell({ children, error, help, id, label, notice }: FieldShellProps) {
   return (
     <div className="flex flex-col gap-1">
       <label htmlFor={id} className="text-sm font-medium text-slate-700">
@@ -122,6 +127,11 @@ function FieldShell({ children, error, help, id, label }: FieldShellProps) {
           {help}
         </p>
       ) : null}
+      {notice ? (
+        <p id={`${id}-truncated`} className="text-sm text-slate-500">
+          {notice}
+        </p>
+      ) : null}
       {error ? (
         <p id={`${id}-error`} className="text-sm text-red-600">
           {error}
@@ -131,10 +141,10 @@ function FieldShell({ children, error, help, id, label }: FieldShellProps) {
   );
 }
 
-function controlA11y(id: string, error: string | undefined, help: string | undefined, required: boolean) {
+function controlA11y(id: string, error: string | undefined, help: string | undefined, required: boolean, notice?: string) {
   return {
     id,
-    'aria-describedby': describedBy(help && `${id}-help`, error && `${id}-error`),
+    'aria-describedby': describedBy(help && `${id}-help`, notice && `${id}-truncated`, error && `${id}-error`),
     'aria-invalid': error ? true : undefined,
     'aria-required': required ? true : undefined,
   } as const;
@@ -257,6 +267,7 @@ function AddressFields({ block, errorOf, form, prefix, savedAddresses, source }:
   const propertyId = `${prefix}-${LEG_FIELD_ID_SUFFIX.propertyId}`;
   const propertyError = errorOf(`${block}.propertyId`);
   const pickerShown = savedAddresses.status === 'ready' && savedAddresses.options.length > 0;
+  const truncatedNotice = pickerShown && savedAddresses.status === 'ready' && savedAddresses.hasMore ? t('logistics.address.savedTruncated').replace('{max}', String(SAVED_ADDRESS_PAGE_LIMIT)) : undefined;
   // With no picker, the "Enter an address" radio carries the status and the error.
   const typedDescribedBy =
     source === 'saved' && !pickerShown ? describedBy(`${propertyId}-status`, propertyError && `${propertyId}-error`) : undefined;
@@ -281,10 +292,10 @@ function AddressFields({ block, errorOf, form, prefix, savedAddresses, source }:
 
       {source === 'saved' ? (
         pickerShown && savedAddresses.status === 'ready' ? (
-          <FieldShell id={propertyId} label={t('logistics.address.saved')} help={t('logistics.address.copyNote')} error={propertyError}>
+          <FieldShell id={propertyId} label={t('logistics.address.saved')} help={t('logistics.address.copyNote')} notice={truncatedNotice} error={propertyError}>
             <select
               {...form.register(`${block}.propertyId`)}
-              {...controlA11y(propertyId, propertyError, t('logistics.address.copyNote'), true)}
+              {...controlA11y(propertyId, propertyError, t('logistics.address.copyNote'), true, truncatedNotice)}
               className={controlClasses(propertyError)}
             >
               <option value="">{t('logistics.address.savedPlaceholder')}</option>
