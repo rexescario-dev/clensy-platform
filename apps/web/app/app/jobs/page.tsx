@@ -22,6 +22,7 @@ import {
   StatusBadge,
 } from '@clensy/ui';
 import type { DataTableColumn, StatusTone } from '@clensy/ui';
+import { BOOKING_STATUS_LABEL_KEYS, JOB_STATUS_LABEL_KEYS, useClensyTranslations } from '@clensy/web';
 import { Suspense, useState } from 'react';
 import { useDetailDrawer } from '../../../lib/use-detail-drawer';
 
@@ -59,6 +60,19 @@ function checklistProgress(items: ChecklistItemRow[]): string {
   return `${items.filter((item) => item.completed).length} / ${items.length}`;
 }
 
+// A status's label from its shared key map (#247, spec
+// 2026-12-10-jobs-status-labels §4.3, §4.4). A value with no entry (an enum
+// value the API ships before the web knows it), or a `t` miss, shows the raw
+// value, as BookingDataTable does. Never pass an undefined key to `t`. Only
+// the map's own entries count, so a status named like an inherited property
+// (`constructor`) also shows its raw value (#247 M7 N2).
+function statusLabel(keys: Readonly<Record<string, string>>, status: string, t: (key: string) => string): string {
+  if (!Object.prototype.hasOwnProperty.call(keys, status)) return status;
+  const key = keys[status];
+  const label = t(key);
+  return label === key ? status : label;
+}
+
 function jobStatusTone(status: JobStatus): StatusTone {
   if (status === 'COMPLETED') return 'success';
   if (status === 'IN_PROGRESS') return 'warning';
@@ -86,6 +100,7 @@ function JobsPageContent() {
   });
   const [createJob, { loading: creating }] = useCreateJobFromBookingMutation();
   const { activeId, open: openDetail, close: closeDetail } = useDetailDrawer();
+  const tJobs = useClensyTranslations('jobs');
 
   const [formOpen, setFormOpen] = useState(false);
   const [bookingId, setBookingId] = useState('');
@@ -144,7 +159,7 @@ function JobsPageContent() {
       header: 'Status',
       key: 'status',
       render: (row) => (
-        <StatusBadge label={row.status} tone={jobStatusTone(row.status)} />
+        <StatusBadge label={statusLabel(JOB_STATUS_LABEL_KEYS, row.status, tJobs)} tone={jobStatusTone(row.status)} />
       ),
     },
     {
@@ -252,6 +267,8 @@ function JobDetailDrawer({
   const [assignTeam, { loading: assigning }] = useAssignTeamToJobMutation();
   const [completeItem] = useCompleteChecklistItemMutation();
   const [completeJob, { loading: completing }] = useCompleteJobMutation();
+  const tJobs = useClensyTranslations('jobs');
+  const tBookings = useClensyTranslations('bookings');
 
   const [teamId, setTeamId] = useState<string | undefined>(undefined);
   const [actionError, setActionError] = useState<string | undefined>(undefined);
@@ -326,14 +343,14 @@ function JobDetailDrawer({
             <dt className="text-slate-500">Service</dt>
             <dd className="text-slate-900">{job.booking.service.name}</dd>
             <dt className="text-slate-500">Booking status</dt>
-            <dd className="text-slate-900">{job.booking.status}</dd>
+            <dd className="text-slate-900">{statusLabel(BOOKING_STATUS_LABEL_KEYS, job.booking.status, tBookings)}</dd>
             <dt className="text-slate-500">Booking scheduled</dt>
             <dd className="text-slate-900">{formatScheduledAt(job.booking.scheduledAt)}</dd>
             <dt className="text-slate-500">Job scheduled</dt>
             <dd className="text-slate-900">{formatScheduledAt(job.scheduledAt)}</dd>
             <dt className="text-slate-500">Job status</dt>
             <dd>
-              <StatusBadge label={job.status} tone={jobStatusTone(job.status)} />
+              <StatusBadge label={statusLabel(JOB_STATUS_LABEL_KEYS, job.status, tJobs)} tone={jobStatusTone(job.status)} />
             </dd>
           </dl>
 

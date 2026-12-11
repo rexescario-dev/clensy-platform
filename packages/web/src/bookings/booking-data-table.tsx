@@ -226,7 +226,11 @@ function BookingMobileSortControl({
 }
 
 function bookingStatusBadge(status: BookingStatus, t: (key: string) => string): { variant: BadgeVariant; label: string } {
-  const variant = BOOKING_STATUS_VARIANT[status];
+  // Own entries only (#247 amendment A1): a status named like an inherited
+  // property (`constructor`) is unknown, not a key to pass to `t`.
+  const variant = Object.prototype.hasOwnProperty.call(BOOKING_STATUS_VARIANT, status)
+    ? BOOKING_STATUS_VARIANT[status]
+    : undefined;
   if (!variant) return { variant: 'outline', label: status };
   const labelKey = BOOKING_STATUS_LABEL_KEYS[status];
   const label = t(labelKey);
