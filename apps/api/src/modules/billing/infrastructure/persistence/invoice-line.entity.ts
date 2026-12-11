@@ -9,6 +9,7 @@ import {
 } from 'typeorm';
 import { PricingUnit } from '../../../catalog/domain/pricing-unit';
 import { InvoiceLine } from '../../domain/invoice-line';
+import { InvoiceLineKind } from '../../domain/invoice-line-kind';
 import { InvoiceEntity } from './invoice.entity';
 
 // One priced line on an invoice (spec §4.2, §4.4). Created only by
@@ -27,6 +28,13 @@ import { InvoiceEntity } from './invoice.entity';
 // `createdAt` are billing-owned. `unit` persists via a MODULE-LOCAL Postgres
 // enum `invoice_line_unit_enum` (same four `PricingUnit` values), never
 // catalog's `pricing_rule_entity_unit_enum` (spec §4.2, §5).
+//
+// `kind` (Amendment #42 to #38, §11.1 item 1) persists via
+// `invoice_line_kind_enum`, `NOT NULL DEFAULT 'ORDER_LINE'`. Hand-written in
+// `CreateLaundryLogistics` (TypeORM metadata cannot express a partial index;
+// `migration:generate` may propose dropping it — do not apply that): the
+// partial unique index `uq_invoice_line_fee_kind` on `("invoiceId", kind)
+// WHERE kind <> 'ORDER_LINE'`, at most one line of each fee kind per invoice.
 @Entity()
 export class InvoiceLineEntity implements InvoiceLine {
   @PrimaryGeneratedColumn('uuid')
@@ -46,6 +54,14 @@ export class InvoiceLineEntity implements InvoiceLine {
     foreignKeyConstraintName: 'fk_invoice_line_invoice',
   })
   invoice!: InvoiceEntity;
+
+  @Column({
+    default: InvoiceLineKind.ORDER_LINE,
+    enum: InvoiceLineKind,
+    enumName: 'invoice_line_kind_enum',
+    type: 'enum',
+  })
+  kind!: InvoiceLineKind;
 
   @Column({ type: 'varchar' })
   description!: string;

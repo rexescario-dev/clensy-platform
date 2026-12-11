@@ -36,10 +36,11 @@ Specifications and implementation plans, produced by the project's [engineering 
 | [Bookings](specs/2026-08-22-bookings-design.md) | Accepted |
 | [Jobs & checklists](specs/2026-08-27-jobs-checklists-design.md) | Accepted |
 | [Laundry architecture & catalog foundation](specs/2026-09-06-laundry-catalog-foundation-design.md) | Accepted |
-| [Laundry orders & lifecycle](specs/2026-09-06-laundry-orders-lifecycle-design.md) | Accepted, with Amendments #164 (order workspace) and #182 (customer search by name, phone and email) |
-| [Laundry invoices](specs/2026-09-06-laundry-invoices-design.md) | Accepted, with Amendment #39 (payment recording) and Amendment #222 (voiding and replacement) |
+| [Laundry orders & lifecycle](specs/2026-09-06-laundry-orders-lifecycle-design.md) | Accepted, with Amendments #164 (order workspace), #182 (customer search by name, phone and email) and #42 (collection intake and logistics coupling) |
+| [Laundry invoices](specs/2026-09-06-laundry-invoices-design.md) | Accepted, with Amendment #39 (payment recording), Amendment #222 (voiding and replacement) and Amendment #42 (logistics fee lines) |
 | [Laundry invoice payments & refunds](specs/2026-11-02-laundry-payments-design.md) | Accepted |
 | [Invoice voiding & replacement](specs/2026-12-09-invoice-voiding-design.md): `voidInvoice`, one active invoice per order, replacement invoices linked by `replacesInvoiceId` (#222) | Accepted |
+| [Laundry collection & return delivery logistics](specs/2026-12-11-laundry-logistics-design.md): collection and return-delivery legs for laundry orders, their history, fees and invoicing (#42) | Accepted |
 
 ### Web console
 
@@ -70,4 +71,4 @@ Specifications and implementation plans, produced by the project's [engineering 
 
 ## Plans
 
-One plan per delivery slice, 93 so far, in [`plans/`](plans/). The file name gives the date and topic; the plan's header names its GitHub issue and spec. Slices that changed the API's behavior also have a short note in [shipped slices](../history/shipped-slices.md).
+One plan per delivery slice, 94 so far, in [`plans/`](plans/). The file name gives the date and topic; the plan's header names its GitHub issue and spec. Slices that changed the API's behavior also have a short note in [shipped slices](../history/shipped-slices.md).

@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Test, TestingModule } from '@nestjs/testing';
-import { DataSource, In } from 'typeorm';
+import { DataSource, EntityManager, In } from 'typeorm';
 import { AdminScope } from '../../../../platform/auth/domain/admin-scope';
 import { AUDIT_LOGGER } from '../../../../platform/audit/application/audit-logger.port';
 import { AddOnsService } from '../../application/services/add-ons.service';
@@ -232,6 +232,25 @@ describe('AddOnsService', () => {
 
     it('returns an empty array without querying when ids is empty', async () => {
       await expect(service.getAddOnsByIds([], 't-a')).resolves.toEqual([]);
+      expect(addOnRepository.findBy).not.toHaveBeenCalled();
+    });
+
+    // #42 Task 7 (plan deviation D3): invoice generation reads names on its
+    // transaction manager, so it never takes a second pool connection.
+    it('reads on the given manager, scoped by tenant, and not on the repository', async () => {
+      const rows = [{ id: 'a', name: 'Starch Finish' }];
+      const txManager = { findBy: jest.fn().mockResolvedValue(rows) };
+      await expect(
+        service.getAddOnsByIds(
+          ['a', 'b'],
+          't-a',
+          txManager as unknown as EntityManager,
+        ),
+      ).resolves.toBe(rows);
+      expect(txManager.findBy).toHaveBeenCalledWith(AddOnEntity, {
+        id: In(['a', 'b']),
+        tenantId: 't-a',
+      });
       expect(addOnRepository.findBy).not.toHaveBeenCalled();
     });
   });

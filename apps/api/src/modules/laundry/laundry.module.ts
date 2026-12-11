@@ -5,6 +5,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuditModule } from '../../platform/audit/audit.module';
 import { CatalogModule } from '../catalog/catalog.module';
 import { CustomersModule } from '../customers/customers.module';
+import { LogisticsCoreModule } from '../logistics/logistics-core.module';
 import { LaundryOrdersService } from './application/services/laundry-orders.service';
 import { LaundryOrderStatusTransitionPolicy } from './domain/laundry-order-status-transition-policy';
 import { LaundryOrderEntity } from './infrastructure/persistence/laundry-order.entity';
@@ -20,6 +21,10 @@ import { LaundryOrderLineType } from './presentation/graphql/laundry-order-line.
 // ARE registered so the nested `LaundryOrder.lines` offset connection
 // resolves (the `ChecklistItemEntity`/`ChecklistItemType` precedent in
 // `jobs.module.ts`).
+//
+// `LogisticsCoreModule` (Laundry Logistics spec §4.1, plan decision a): the
+// Laundry→Core edge. The core imports nothing from laundry, so the graph
+// stays acyclic with no `forwardRef`.
 @Module({
   exports: [LaundryOrdersService],
   imports: [
@@ -37,6 +42,7 @@ import { LaundryOrderLineType } from './presentation/graphql/laundry-order-line.
     AuditModule,
     CustomersModule,
     CatalogModule,
+    LogisticsCoreModule,
   ],
   providers: [
     LaundryOrdersService,

@@ -26,7 +26,20 @@ export { STAFF_ERROR_KEYS } from './staff/staff-errors';
 export type { StaffErrorKey } from './staff/staff-errors';
 
 export { LAUNDRY_ORDER_STATUSES, LAUNDRY_STATUS_TONE } from './laundry/laundry-order-status';
-export type { LaundryFulfillmentType, LaundryOrderStatus } from './laundry/laundry-order-status';
+export type { LaundryFulfillmentType, LaundryIntakeMethod, LaundryOrderStatus } from './laundry/laundry-order-status';
+export {
+  canAssignLaundryLogisticsStaff,
+  hasOpenReturnLeg,
+  isLegInactive,
+  laundryLogisticsLegActions,
+} from './laundry/laundry-logistics-actions';
+export type {
+  LaundryLogisticsDirection,
+  LaundryLogisticsStatus,
+  LegAction,
+  LegActionView,
+  LogisticsLegLike,
+} from './laundry/laundry-logistics-actions';
 export { formatWeightGrams } from './laundry/format-weight-grams';
 export {
   LAUNDRY_DESTRUCTIVE_VERBS,
@@ -39,6 +52,8 @@ export { LaundryOrderProgress } from './laundry/laundry-order-progress';
 export type { LaundryOrderProgressProps } from './laundry/laundry-order-progress';
 export { LaundryFulfillmentFieldset } from './laundry/laundry-fulfillment-fieldset';
 export type { LaundryFulfillmentFieldsetProps } from './laundry/laundry-fulfillment-fieldset';
+export { LaundryIntakeMethodFieldset } from './laundry/laundry-intake-method-fieldset';
+export type { LaundryIntakeMethodFieldsetProps } from './laundry/laundry-intake-method-fieldset';
 export { LaundryCustomerPicker } from './laundry/laundry-customer-picker';
 export { LaundrySearchCombobox } from './laundry/laundry-search-combobox';
 export type {

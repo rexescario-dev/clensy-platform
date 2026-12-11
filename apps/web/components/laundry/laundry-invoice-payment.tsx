@@ -25,6 +25,8 @@ export interface LaundryInvoiceCardProps {
   // and the terms are disabled, without the "Generating…" label.
   disabled?: boolean;
   failed: boolean;
+  // Why it failed; absent or 'generic' shows the generic copy.
+  failure?: 'generic' | 'totalTooLarge' | null;
   generating: boolean;
   // `InvoiceForOrder` has a next page: only older void invoices can be past
   // it (#222 decision i).
@@ -41,6 +43,9 @@ export interface LaundryInvoiceCardProps {
   onPaymentsChanged?: () => Promise<unknown>;
   // Runs after every void attempt (#222 decision h): refetches `InvoiceForOrder`.
   onVoidSettled?: () => Promise<unknown>;
+  // #42 decision aa: raised by the pay-on-delivery notice; passed to the
+  // active invoice's payments panel, which opens its Record payment dialog.
+  recordPaymentRequest?: number;
   // The viewer's role and `currentAdmin.id`, for the payments panel.
   role: Role | undefined;
   view: LaundryInvoiceView;
@@ -141,12 +146,14 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
 function GenerateForm({
   disabled,
   failed,
+  failure,
   generating,
   onGenerate,
   t,
 }: {
   disabled: boolean;
   failed: boolean;
+  failure?: 'generic' | 'totalTooLarge' | null;
   generating: boolean;
   onGenerate: (paymentTerms: InvoicePaymentTerms) => void;
   t: Translate;
@@ -192,7 +199,7 @@ function GenerateForm({
       </div>
       {failed ? (
         <p role="alert" className="text-red-600">
-          {t('failure.generateInvoice')}
+          {t(failure === 'totalTooLarge' ? 'failure.generateInvoiceTotalTooLarge' : 'failure.generateInvoice')}
         </p>
       ) : null}
     </div>
@@ -202,6 +209,7 @@ function GenerateForm({
 function InvoiceBody({
   disabled = false,
   failed,
+  failure,
   generating,
   historyVersions,
   invoice,
@@ -210,6 +218,7 @@ function InvoiceBody({
   onGenerate,
   onPaymentsChanged,
   onVoidSettled,
+  recordPaymentRequest,
   role,
   t,
   view,
@@ -219,7 +228,7 @@ function InvoiceBody({
     case 'error':
       return <p className="mt-3 text-red-600">{t('order.invoice.error')}</p>;
     case 'generate':
-      return <GenerateForm disabled={disabled} failed={failed} generating={generating} t={t} onGenerate={onGenerate} />;
+      return <GenerateForm disabled={disabled} failed={failed} failure={failure} generating={generating} t={t} onGenerate={onGenerate} />;
     case 'invoice':
       return invoice ? (
         <div className="mt-3 flex flex-col gap-4">
@@ -229,6 +238,7 @@ function InvoiceBody({
             historyVersion={historyVersions[invoice.id] ?? 0}
             invoiceId={invoice.id}
             lock={lock}
+            recordPaymentRequest={recordPaymentRequest}
             role={role}
             viewerId={viewerId}
             onChanged={onPaymentsChanged}

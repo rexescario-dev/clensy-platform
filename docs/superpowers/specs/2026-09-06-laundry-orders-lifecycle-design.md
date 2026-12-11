@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| **Status** | Accepted — 2026-09-06. [Amendment #164](#8-amendment-164--focused-order-workspace) Accepted — 2026-10-10; where §8.4 replaces a sentence in §§1–7, §8.4 governs. [Amendment #182](#9-amendment-182--customer-search-by-name-phone-and-email) Accepted — 2026-12-10; it adds to §8.4.4’s intake customer selection (§9.5). |
+| **Status** | Accepted — 2026-09-06. [Amendment #164](#8-amendment-164--focused-order-workspace) Accepted — 2026-10-10; where §8.4 replaces a sentence in §§1–7, §8.4 governs. [Amendment #182](#9-amendment-182--customer-search-by-name-phone-and-email) Accepted — 2026-12-10; it adds to §8.4.4’s intake customer selection (§9.5). [Amendment #42](#10-amendment-42--collection-intake-and-logistics-coupling) Accepted — 2026-12-11 (collection intake, `AWAITING_COLLECTION`, logistics-driven transitions); where §10 replaces a sentence in §§1–9, §10 governs. |
 | **Kind** | Architecture RFC (product behavior/contracts for this slice, not a process specification) |
 | **Date** | 2026-09-06 |
 | **Tracking** | [#37](https://github.com/rexescario-dev/clensy-platform/issues/37) — milestone M11 (Laundry Orders & Lifecycle); first ticket of the Laundry epic after the #36 prerequisite |
@@ -750,3 +750,51 @@ Owner direction (header row) fixed the outcome. These are the author’s choices
 8. **Relation-filter widening accepted under the A1 check** (§9.5.6).
 9. **Performance bar** (§9.5.7): under 100 ms database time per read, p95, at 10,000 customers in one tenant, as the bar for “no index”.
 10. **Empty or whitespace-padded email residual** (§9.5.3): accepted for now, with the `CHECK` constraint deferred (§9.10).
+
+## 10. Amendment #42 — collection intake and logistics coupling
+
+| Field | Value |
+| --- | --- |
+| **Status** | **Accepted** — 2026-12-11, together with the [#42 specification](2026-12-11-laundry-logistics-design.md) and Amendment #42 to the [laundry invoices spec](2026-09-06-laundry-invoices-design.md#11-amendment-42--logistics-fee-lines). The M3 record is in the #42 specification's header. |
+| **Date** | 2026-12-11 |
+| **Tracking** | [#42](https://github.com/rexescario-dev/clensy-platform/issues/42) |
+| **Kind** | Slice-local amendment of this architecture RFC. Not a second specification. |
+| **Depends on** | This specification (Accepted, with Amendments #164 and #182). [Laundry collection & return delivery logistics](2026-12-11-laundry-logistics-design.md) (Accepted, #42), which owns legs, their commands, fees and the web Logistics section. This section records only the delta to the order contract. |
+
+### 10.1 What this amendment changes
+
+1. **New status `AWAITING_COLLECTION`** (§4.3). `LaundryOrderStatus` has 16 values. It means: the order is booked and staff will collect the laundry; the shop does not hold it yet. `RECEIVED` keeps its meaning: the laundry is in the shop's custody.
+2. **Matrix row added** (§4.3): **`AWAITING_COLLECTION`** → `RECEIVED`, `CANCELLED`. No other row changes. No edge leads into `AWAITING_COLLECTION`; it is only a creation status.
+3. **Note 1 "Creation"** (§4.3) becomes: `receiveLaundryOrder` creates the order at `RECEIVED` when `intakeMethod = DROP_OFF`, and at `AWAITING_COLLECTION` when `intakeMethod = COLLECTION`. Neither is a transition, so neither calls `assertTransition`.
+4. **Note 5 "`CANCELLED`"** (§4.3): `CANCELLED` is also legal from `AWAITING_COLLECTION`, which is before payment. The invariant "no order is ever both paid and cancelled" still holds.
+5. **Note 6 "`REJECTED`"** is unchanged: rejection is an intake-inspection outcome, and the shop cannot inspect laundry it does not hold. An `AWAITING_COLLECTION` order the shop declines is cancelled.
+6. **Note 10 "Total function"**: every one of the 16 statuses is a key in the policy map.
+7. **New immutable field `intakeMethod`** (§4.2): `DROP_OFF | COLLECTION`, required, set at intake, never changed. Existing orders are `DROP_OFF`. It does not affect `fulfillmentType`, and `fulfillmentType`'s meaning (how finished laundry goes back; `PICKUP` = the customer collects it at the shop) is unchanged.
+8. **`receiveLaundryOrder` input** (§4.4, §4.7) gains `intakeMethod`, `collection` and `returnDelivery`, as defined in #42 §4.9. Intake creates the order and its legs in one transaction.
+9. **Logistics-driven transitions** (§4.4). `AWAITING_COLLECTION → RECEIVED` when the collection leg completes (audit `laundry_order.collected`) or is cancelled because the customer brought the laundry in (audit `laundry_order.received_without_collection`), and `AWAITING_DELIVERY → COMPLETED` when the return leg completes (audit `laundry_order.completed`), happen through a narrow laundry service that the logistics module calls inside its own transaction (#42 §4.7). That service asserts the transition as every other status write does. There is no public `markLaundryOrderCollected` mutation: the only ways to reach `RECEIVED` from `AWAITING_COLLECTION` are completing or cancelling the collection leg.
+10. **`completeLaundryOrder` guard** (§4.4). From `AWAITING_DELIVERY`, it is refused while the order has an open return-delivery leg, one that is neither completed nor cancelled (#42 §4.7). `AWAITING_PICKUP → COMPLETED`, and `AWAITING_DELIVERY → COMPLETED` for an order with no leg, are unchanged.
+11. **`laundryOrderActions` and the web** (§4.9, §8.4.4). `AWAITING_COLLECTION` gets a neutral status tone and label. The progress display starts with "Awaiting collection" for `COLLECTION` orders only. The order Actions section offers Cancel from `AWAITING_COLLECTION`, and does not offer Complete for an `AWAITING_DELIVERY` order whose return leg is open. The intake form's "delivery does not schedule a route" note is replaced by the return-delivery block (#42 §4.13).
+12. **Migration** (§4.10): `laundry_order_status_enum` gains `AWAITING_COLLECTION`; `laundry_intake_method_enum` and `laundry_order_entity.intakeMethod NOT NULL DEFAULT 'DROP_OFF'` are added.
+13. **Remainder sentences this amendment supersedes.** Where any of the following still say what is listed, items 1–12 govern:
+    - §1 thesis: "a 15-state lifecycle", and "no structural coupling to … `Delivery`". The order is still not structurally coupled: it holds no leg id, and legs live in `modules/logistics`. Logistics drives two transitions through laundry's own service.
+    - §3 `fulfillmentType`: "in this ticket an order is always an in-person drop-off". An order is now a drop-off or a collection (`intakeMethod`).
+    - §4.3: "15 statuses" and the 15-value enum list.
+    - §5 rationale "Customer-only order … laundry is a drop-off": a collection order is still customer-only; its address lives on the leg, not the order.
+    - §8.4.4: "delivery does not schedule a route".
+    - §2 and §4.10: "15 values" of `laundry_order_status_enum`; it has 16.
+    - §4.2: `status` "starts at `RECEIVED`"; it starts at `RECEIVED` or `AWAITING_COLLECTION` (item 3).
+    - §4.4 `receiveLaundryOrder` row ("create order at `RECEIVED`"), per item 3; and the `cancelLaundryOrder` row's source set, which gains `AWAITING_COLLECTION` (item 4). `cancelLaundryOrder`'s roles are unchanged.
+    - §4.4 `completeLaundryOrder` row: it gains the guard in item 10.
+    - §4.7: the `ReceiveLaundryOrderInput` shape, per item 8.
+    - §6: "15-state matrix".
+    - §4.9 Actions (kept by §8.4.4): the client action set is "(matrix-legal) ∩ (the order-local branch predicate — only `fulfillmentType`) ∩ (role)", and the client "MUST NOT reimplement any other domain rule". It becomes: (matrix-legal) ∩ (the `fulfillmentType` branch predicate) ∩ (**the open-return-leg predicate**: Complete is not offered from `AWAITING_DELIVERY` while the order has a return-delivery leg that is neither completed nor cancelled) ∩ (role). The open-return-leg predicate is the one added presentation predicate. The client still reimplements no other domain rule, and the server stays authoritative.
+    - §8.4.4 progress "through the §4.3 happy path": for a `COLLECTION` order the path starts at `AWAITING_COLLECTION` (item 11).
+
+### 10.2 What it does not change
+
+Every other matrix row and note, including the prepaid gate (`PROCESSING` only from `PAID`) and the `fulfillmentType` branch out of `READY`. Pricing, weighing (still from `RECEIVED` and `WEIGHED` only, so it is refused for `AWAITING_COLLECTION` by the matrix alone), roles of every existing verb, and Amendments #164 and #182 except where item 11 names them. Existing orders need no backfill beyond the column default.
+
+### 10.3 Acceptance for this amendment
+
+- M3 checks it against the whole matrix, notes 1–10, the invariants, the roles, the progress display, invoice eligibility and the existing lifecycle tests.
+- M3 accepts it together with the #42 specification and Amendment #42 to the invoices spec.

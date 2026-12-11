@@ -31,6 +31,7 @@ fragment InvoiceDetail on Invoice {
   lines {
     nodes {
       id
+      kind
       description
       unit
       quantity

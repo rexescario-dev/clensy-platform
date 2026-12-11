@@ -8,7 +8,7 @@ import { LAUNDRY_ORDER_STATUSES, type LaundryFulfillmentType, type LaundryOrderS
 
 const FULFILLMENTS: readonly LaundryFulfillmentType[] = ['DELIVERY', 'PICKUP'];
 const TERMINAL: readonly LaundryOrderStatus[] = ['CANCELLED', 'DAMAGED', 'LOST', 'REFUNDED', 'REJECTED'];
-const NON_TERMINAL = LAUNDRY_ORDER_STATUSES.filter((s) => !TERMINAL.includes(s));
+const NON_TERMINAL = LAUNDRY_ORDER_STATUSES.filter((s) => !TERMINAL.includes(s) && s !== 'AWAITING_COLLECTION');
 const { laundry } = getDefaultMessages();
 
 // The §4.3 happy path, spelled out per fulfillment type: the displayed
@@ -196,5 +196,59 @@ describe('LaundryOrderProgress', () => {
     const items = stepItems(render('AWAITING_PAYMENT', 'PICKUP'));
     expect(items[3]).toEqual({ current: true, label: 'Awaiting payment', state: 'Current step' });
     expect(items.map((i) => i.label)).not.toContain('Paid');
+  });
+});
+
+describe('collection intake (#42)', () => {
+  const COLLECTION_PATH: LaundryOrderStatus[] = [
+    'AWAITING_COLLECTION', 'RECEIVED', 'WEIGHED', 'PRICED', 'PAID', 'PROCESSING', 'READY', 'AWAITING_DELIVERY', 'COMPLETED',
+  ];
+
+  it('shows nine steps for a COLLECTION order, Awaiting collection current at AWAITING_COLLECTION', () => {
+    const steps = laundryProgressSteps('AWAITING_COLLECTION', 'DELIVERY', 'COLLECTION') ?? [];
+    expect(steps.map((s) => s.status)).toEqual(COLLECTION_PATH);
+    expect(steps.map((s) => s.state)).toEqual(['current', ...Array(8).fill('upcoming')]);
+  });
+
+  it('marks Awaiting collection done once the order is RECEIVED, and shifts every later slot', () => {
+    const steps = laundryProgressSteps('RECEIVED', 'DELIVERY', 'COLLECTION') ?? [];
+    expect(steps).toHaveLength(9);
+    expect(steps[0]).toEqual({ state: 'complete', status: 'AWAITING_COLLECTION' });
+    expect(steps[1]).toEqual({ state: 'current', status: 'RECEIVED' });
+    const done = laundryProgressSteps('COMPLETED', 'PICKUP', 'COLLECTION') ?? [];
+    expect(done.every((s) => s.state === 'complete')).toBe(true);
+  });
+
+  it.each(NON_TERMINAL)('%s with COLLECTION has exactly one current step (none at COMPLETED)', (status) => {
+    const steps = laundryProgressSteps(status, 'PICKUP', 'COLLECTION') ?? [];
+    expect(steps).toHaveLength(9);
+    expect(steps.filter((s) => s.state === 'current')).toHaveLength(status === 'COMPLETED' ? 0 : 1);
+  });
+
+  it('leaves a DROP_OFF order at eight steps, with or without the argument', () => {
+    expect(laundryProgressSteps('RECEIVED', 'PICKUP', 'DROP_OFF')).toHaveLength(8);
+    expect(laundryProgressSteps('RECEIVED', 'PICKUP')).toHaveLength(8);
+  });
+
+  it('shows a COLLECTION order cancelled at AWAITING_COLLECTION as the terminal state', () => {
+    expect(laundryProgressSteps('CANCELLED', 'DELIVERY', 'COLLECTION')).toBeNull();
+    const html = renderToStaticMarkup(
+      <ClensyI18nProvider>
+        <LaundryOrderProgress fulfillmentType="DELIVERY" intakeMethod="COLLECTION" status="CANCELLED" />
+      </ClensyI18nProvider>,
+    );
+    expect(html).not.toContain('<ol');
+    expect(html).toContain(laundry.status.CANCELLED);
+  });
+
+  it('renders the Awaiting collection label as the current step', () => {
+    const html = renderToStaticMarkup(
+      <ClensyI18nProvider>
+        <LaundryOrderProgress fulfillmentType="PICKUP" intakeMethod="COLLECTION" status="AWAITING_COLLECTION" />
+      </ClensyI18nProvider>,
+    );
+    const items = stepItems(html);
+    expect(items).toHaveLength(9);
+    expect(items[0]).toEqual({ current: true, label: 'Awaiting collection', state: laundry.progress.state.current });
   });
 });

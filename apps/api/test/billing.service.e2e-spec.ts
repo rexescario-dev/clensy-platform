@@ -16,6 +16,8 @@ import { TeamEntity } from '../src/modules/cleaners/infrastructure/persistence/t
 import { CleanerEntity } from '../src/modules/cleaners/infrastructure/persistence/cleaner.entity';
 import { LaundryOrdersService } from '../src/modules/laundry/application/services/laundry-orders.service';
 import { LaundryFulfillmentType } from '../src/modules/laundry/domain/laundry-fulfillment-type';
+import { LaundryIntakeMethod } from '../src/modules/laundry/domain/laundry-intake-method';
+import { Role } from '../src/platform/auth/domain/role';
 import { LaundryOrderStatusTransitionPolicy } from '../src/modules/laundry/domain/laundry-order-status-transition-policy';
 import { LaundryOrderEntity } from '../src/modules/laundry/infrastructure/persistence/laundry-order.entity';
 import { LaundryOrderLineEntity } from '../src/modules/laundry/infrastructure/persistence/laundry-order-line.entity';
@@ -26,6 +28,12 @@ import { InvoicePaymentTerms } from '../src/modules/billing/domain/invoice-payme
 import { InvoiceEntity } from '../src/modules/billing/infrastructure/persistence/invoice.entity';
 import { InvoiceLineEntity } from '../src/modules/billing/infrastructure/persistence/invoice-line.entity';
 import { PaymentEntity } from '../src/modules/payments/infrastructure/persistence/payment.entity';
+import { LaundryLogisticsReader } from '../src/modules/logistics/application/services/laundry-logistics-reader';
+import { LaundryLogisticsLegWriter } from '../src/modules/logistics/application/services/laundry-logistics-leg-writer';
+import { PropertiesService } from '../src/modules/customers/application/services/properties.service';
+import { AdminsService } from '../src/modules/admins/application/services/admins.service';
+import { LaundryLogisticsEventEntity } from '../src/modules/logistics/infrastructure/persistence/laundry-logistics-event.entity';
+import { LaundryLogisticsEntity } from '../src/modules/logistics/infrastructure/persistence/laundry-logistics.entity';
 import { TenantEntity } from '../src/modules/admins/infrastructure/persistence/tenant.entity';
 import { BOOTSTRAP_TENANT_ID } from '../src/platform/database/bootstrap-tenant';
 import {
@@ -58,6 +66,9 @@ const ENTITIES = [
   AuditEventEntity,
   TenantEntity, // CustomerEntity#tenant / PropertyEntity#tenant (#82)
   PaymentEntity, // InvoiceEntity#payments (#39 decision m)
+  // `LaundryLogisticsReader.listFeesForInvoicing` (#42 plan decision y)
+  LaundryLogisticsEntity,
+  LaundryLogisticsEventEntity,
 ];
 
 const makeDataSource = () =>
@@ -67,10 +78,34 @@ const makeDataSource = () =>
   });
 
 const TRUNCATE =
-  'TRUNCATE TABLE "invoice_line_entity", "invoice_entity", "laundry_order_line_entity", "laundry_order_entity", "booking_entity", "pricing_rule_entity", "add_on_entity", "service_entity", "customer_entity", "property_entity", "team_entity", "audit_event_entity" CASCADE';
+  'TRUNCATE TABLE "invoice_line_entity", "invoice_entity", "laundry_logistics_event_entity", "laundry_logistics_entity", "laundry_order_line_entity", "laundry_order_entity", "booking_entity", "pricing_rule_entity", "add_on_entity", "service_entity", "customer_entity", "property_entity", "team_entity", "audit_event_entity" CASCADE';
 
 interface AuditLoggerMock {
   log: jest.Mock;
+}
+
+// `LaundryOrdersService`'s two logistics core dependencies (#42 Task 9;
+// plan decisions q, r), built from the test `DataSource`.
+function buildLogisticsCore(
+  ds: DataSource,
+  auditLogger: AuditLoggerMock,
+): [LaundryLogisticsLegWriter, LaundryLogisticsReader] {
+  return [
+    new LaundryLogisticsLegWriter(
+      new PropertiesService(
+        ds,
+        ds.getRepository(PropertyEntity),
+        ds.getRepository(CustomerEntity),
+        auditLogger,
+      ),
+      new AdminsService(ds, auditLogger),
+      auditLogger,
+    ),
+    new LaundryLogisticsReader(
+      ds.getRepository(LaundryLogisticsEntity),
+      ds.getRepository(LaundryLogisticsEventEntity),
+    ),
+  ];
 }
 
 function buildInvoicesService(
@@ -101,18 +136,25 @@ function buildInvoicesService(
   const laundry = new LaundryOrdersService(
     ds,
     ds.getRepository(LaundryOrderEntity),
-    ds.getRepository(LaundryOrderLineEntity),
     new LaundryOrderStatusTransitionPolicy(),
     customers,
     pricing,
     services,
     addOns,
     auditLogger,
+    ...buildLogisticsCore(ds, auditLogger),
+  );
+  // Constructed directly (the #222 M5 blocker 2 precedent): generation
+  // reads the order's logistics fees under the order lock (#42 decision y).
+  const logistics = new LaundryLogisticsReader(
+    ds.getRepository(LaundryLogisticsEntity),
+    ds.getRepository(LaundryLogisticsEventEntity),
   );
   return new InvoicesService(
     ds,
     ds.getRepository(InvoiceEntity),
     laundry,
+    logistics,
     services,
     addOns,
     auditLogger,
@@ -171,13 +213,13 @@ describe('InvoicesService (real Postgres) — concurrent generation', () => {
     const laundry = new LaundryOrdersService(
       ds,
       ds.getRepository(LaundryOrderEntity),
-      ds.getRepository(LaundryOrderLineEntity),
       new LaundryOrderStatusTransitionPolicy(),
       customers,
       pricing,
       services,
       new AddOnsService(ds, ds.getRepository(AddOnEntity), audit),
       audit,
+      ...buildLogisticsCore(ds, audit),
     );
 
     const stamp = `${Date.now()}-${Math.random()}`;
@@ -205,7 +247,9 @@ describe('InvoicesService (real Postgres) — concurrent generation', () => {
       actorId: 'a',
       customerId: customer.id,
       tenantId: TENANT_ID,
+      actorRole: Role.TENANT_OWNER,
       fulfillmentType: LaundryFulfillmentType.PICKUP,
+      intakeMethod: LaundryIntakeMethod.DROP_OFF,
     });
     await laundry.weigh({
       actorId: 'a',

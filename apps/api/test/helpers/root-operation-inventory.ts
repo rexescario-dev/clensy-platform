@@ -7,15 +7,19 @@ export type RootClass = 'AUTHENTICATED' | 'PUBLIC' | 'TENANT';
 
 // PUBLIC: RFC §4.2 (only login/logout). AUTHENTICATED: any role
 // (Admin Foundation §4.9). TENANT: tenant business and tenant staff
-// administration — 22 queries and 40 mutations. Keys sorted (lint).
+// administration — 24 queries and 49 mutations. Keys sorted (lint).
 export const ROOT_OPERATION_CLASSIFICATION: Readonly<
   Record<string, RootClass>
 > = {
   'Mutation.assignCleanerToTeam': 'TENANT',
+  'Mutation.assignLaundryLogisticsStaff': 'TENANT',
   'Mutation.assignTeamToJob': 'TENANT',
+  'Mutation.cancelLaundryLogisticsLeg': 'TENANT',
   'Mutation.cancelLaundryOrder': 'TENANT',
+  'Mutation.changeLaundryLogisticsFee': 'TENANT',
   'Mutation.completeChecklistItem': 'TENANT',
   'Mutation.completeJob': 'TENANT',
+  'Mutation.completeLaundryLogisticsLeg': 'TENANT',
   'Mutation.completeLaundryOrder': 'TENANT',
   'Mutation.createAddOn': 'TENANT',
   'Mutation.createAdmin': 'TENANT',
@@ -23,11 +27,13 @@ export const ROOT_OPERATION_CLASSIFICATION: Readonly<
   'Mutation.createCleaner': 'TENANT',
   'Mutation.createCustomer': 'TENANT',
   'Mutation.createJobFromBooking': 'TENANT',
+  'Mutation.createLaundryReturnDeliveryLeg': 'TENANT',
   'Mutation.createPricingRule': 'TENANT',
   'Mutation.createProperty': 'TENANT',
   'Mutation.createService': 'TENANT',
   'Mutation.createTeam': 'TENANT',
   'Mutation.disableAdmin': 'TENANT',
+  'Mutation.failLaundryLogisticsLeg': 'TENANT',
   'Mutation.generateInvoiceFromOrder': 'TENANT',
   'Mutation.login': 'PUBLIC',
   'Mutation.logout': 'PUBLIC',
@@ -45,6 +51,8 @@ export const ROOT_OPERATION_CLASSIFICATION: Readonly<
   'Mutation.refundLaundryOrder': 'TENANT',
   'Mutation.rejectLaundryOrder': 'TENANT',
   'Mutation.removeBooking': 'TENANT',
+  'Mutation.scheduleLaundryLogisticsLeg': 'TENANT',
+  'Mutation.startLaundryLogisticsLeg': 'TENANT',
   'Mutation.startLaundryProcessing': 'TENANT',
   'Mutation.updateAddOn': 'TENANT',
   'Mutation.updateBooking': 'TENANT',
@@ -57,6 +65,7 @@ export const ROOT_OPERATION_CLASSIFICATION: Readonly<
   'Query.activePricing': 'TENANT',
   'Query.addOns': 'TENANT',
   'Query.admins': 'TENANT',
+  'Query.assignableLaundryLogisticsStaff': 'TENANT',
   'Query.booking': 'TENANT',
   'Query.bookings': 'TENANT',
   'Query.cleaner': 'TENANT',
@@ -69,6 +78,7 @@ export const ROOT_OPERATION_CLASSIFICATION: Readonly<
   'Query.invoices': 'TENANT',
   'Query.job': 'TENANT',
   'Query.jobs': 'TENANT',
+  'Query.laundryLogistics': 'TENANT',
   'Query.laundryOrder': 'TENANT',
   'Query.laundryOrders': 'TENANT',
   'Query.previewLaundryOrderPrice': 'TENANT',

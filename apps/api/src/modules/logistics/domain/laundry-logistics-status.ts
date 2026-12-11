@@ -1,0 +1,8 @@
+export enum LaundryLogisticsStatus {
+  UNSCHEDULED = 'UNSCHEDULED',
+  SCHEDULED = 'SCHEDULED',
+  EN_ROUTE = 'EN_ROUTE',
+  COMPLETED = 'COMPLETED',
+  FAILED = 'FAILED',
+  CANCELLED = 'CANCELLED',
+}

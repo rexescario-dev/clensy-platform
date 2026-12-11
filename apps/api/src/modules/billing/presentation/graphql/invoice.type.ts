@@ -78,9 +78,13 @@ const relationReadOpts = {
   nullable: false,
   ...relationReadOpts,
 })
+// Lines by `kind` (ORDER_LINE, COLLECTION_FEE, RETURN_DELIVERY_FEE — the
+// enum's declaration order in Postgres), then `createdAt`, `id`
+// (Amendment #42 to #38, §11.1 item 8). A client sort replaces it.
 @OffsetConnection('lines', () => InvoiceLineType, {
   defaultResultSize: PLATFORM_PAGE_DEFAULT,
   defaultSort: [
+    { direction: SortDirection.ASC, field: 'kind' },
     { direction: SortDirection.ASC, field: 'createdAt' },
     { direction: SortDirection.ASC, field: 'id' },
   ],

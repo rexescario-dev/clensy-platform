@@ -33,9 +33,11 @@ vi.mock('next/navigation', () => ({
 vi.mock('@clensy/client', () => {
   const idle = () => [vi.fn(), { loading: false }];
   return {
+    useAssignableLaundryLogisticsStaffQuery: () => ({ data: undefined }),
     useCurrentAdminQuery: () => ({
       data: page.role === undefined ? undefined : { currentAdmin: { role: page.role } },
     }),
+    useCustomerPropertiesQuery: () => ({ data: undefined }),
     useCustomersByExactEmailQuery: () => ({ data: { customers: { nodes: [] } } }),
     useCustomersQuery: () => ({ data: { customers: { nodes: [] } } }),
     useLaundryOrdersQuery: (options: unknown) => {

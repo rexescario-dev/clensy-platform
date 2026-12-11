@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, In, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import { AUDIT_LOGGER } from '../../../../platform/audit/application/audit-logger.port';
 import type { AuditLogger } from '../../../../platform/audit/application/audit-logger.port';
 import { runAuditInTransaction } from '../../../../platform/audit/infrastructure/audit-logger.service';
@@ -103,6 +103,19 @@ export class PropertiesService {
       return Promise.resolve(null);
     }
     return this.propertyRepository.findOneBy({ id, tenantId });
+  }
+
+  // The logistics core's copy of a saved address (#42 plan decision l;
+  // Laundry Logistics spec §4.3): read on the caller's `manager`, inside its
+  // write transaction, scoped by `{ id, tenantId }` in one `where`. Another
+  // tenant's property is `null`, like a missing one. The caller checks the
+  // customer and validates the copied fields.
+  getPropertyForCopy(
+    manager: EntityManager,
+    propertyId: string,
+    tenantId: string,
+  ): Promise<Property | null> {
+    return manager.findOneBy(PropertyEntity, { id: propertyId, tenantId });
   }
 
   // Guards a query explicitly scoped to a single customer (spec §4.2):

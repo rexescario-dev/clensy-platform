@@ -165,6 +165,15 @@ const INVOICE_VOID: RoleMatrixEntry = {
   allowed: [TENANT_OWNER, FINANCE],
   source: `Invoice Voiding §4.7 "voidInvoice" (#222); ${RFC}`,
 };
+// Laundry Logistics §4.9 roles table (#42, M3 Accepted 2026-12-11).
+const logisticsOperation = (
+  operation: string,
+  allowed: readonly Role[],
+): RoleMatrixEntry => ({
+  allowed,
+  source: `Laundry Logistics §4.9 roles table "${operation}" (#42); ${RFC}`,
+});
+const LOGISTICS_OPERATE = [TENANT_OWNER, OPS_MANAGER, SCHEDULER];
 const REST_BOOKING_WRITE: RoleMatrixEntry = {
   allowed: [TENANT_OWNER, OPS_MANAGER, SCHEDULER, CUSTOMER_SUPPORT],
   source:
@@ -183,20 +192,36 @@ const REST_BOOKING_VIEW: RoleMatrixEntry = {
     'REST: Booking tenant isolation plan #85 (Accepted) — BookingController per-route @Roles(...VIEW_ROLES); RFC §4.5; #91 slice decision 1',
 };
 
-// Keys sorted (lint). 62 GraphQL + 5 REST = 67.
+// Keys sorted (lint). 73 GraphQL + 5 REST = 78.
 export const ROLE_MATRIX: Readonly<Record<string, RoleMatrixEntry>> = {
   'DELETE /bookings/:id': REST_BOOKING_WRITE,
   'GET /bookings': REST_BOOKING_VIEW,
   'GET /bookings/:id': REST_BOOKING_VIEW,
   'Mutation.assignCleanerToTeam': TEAM_WRITE,
+  'Mutation.assignLaundryLogisticsStaff': logisticsOperation(
+    'assignLaundryLogisticsStaff',
+    LOGISTICS_OPERATE,
+  ),
   'Mutation.assignTeamToJob': JOB_ASSIGN,
+  'Mutation.cancelLaundryLogisticsLeg': logisticsOperation(
+    'cancelLaundryLogisticsLeg',
+    LOGISTICS_OPERATE,
+  ),
   'Mutation.cancelLaundryOrder': laundryVerb('cancelLaundryOrder', [
     TENANT_OWNER,
     OPS_MANAGER,
     CUSTOMER_SUPPORT,
   ]),
+  'Mutation.changeLaundryLogisticsFee': logisticsOperation(
+    'changeLaundryLogisticsFee',
+    [TENANT_OWNER, OPS_MANAGER, FINANCE],
+  ),
   'Mutation.completeChecklistItem': JOB_EXECUTE,
   'Mutation.completeJob': JOB_EXECUTE,
+  'Mutation.completeLaundryLogisticsLeg': logisticsOperation(
+    'completeLaundryLogisticsLeg',
+    [TENANT_OWNER, OPS_MANAGER, SCHEDULER, CUSTOMER_SUPPORT],
+  ),
   'Mutation.completeLaundryOrder': laundryVerb('completeLaundryOrder', [
     TENANT_OWNER,
     OPS_MANAGER,
@@ -209,11 +234,19 @@ export const ROLE_MATRIX: Readonly<Record<string, RoleMatrixEntry>> = {
   'Mutation.createCleaner': CLEANER_WRITE,
   'Mutation.createCustomer': CUSTOMER_WRITE,
   'Mutation.createJobFromBooking': JOB_CREATE,
+  'Mutation.createLaundryReturnDeliveryLeg': logisticsOperation(
+    'createLaundryReturnDeliveryLeg',
+    LOGISTICS_OPERATE,
+  ),
   'Mutation.createPricingRule': PRICING_RULE_WRITE,
   'Mutation.createProperty': PROPERTY_WRITE,
   'Mutation.createService': SERVICE_WRITE,
   'Mutation.createTeam': TEAM_WRITE,
   'Mutation.disableAdmin': STAFF_ADMIN,
+  'Mutation.failLaundryLogisticsLeg': logisticsOperation(
+    'failLaundryLogisticsLeg',
+    LOGISTICS_OPERATE,
+  ),
   'Mutation.generateInvoiceFromOrder': INVOICE_GENERATE,
   'Mutation.markLaundryOrderAwaitingDelivery': laundryVerb(
     'markLaundryOrderAwaitingDelivery',
@@ -269,6 +302,14 @@ export const ROLE_MATRIX: Readonly<Record<string, RoleMatrixEntry>> = {
     OPS_MANAGER,
   ]),
   'Mutation.removeBooking': BOOKING_WRITE,
+  'Mutation.scheduleLaundryLogisticsLeg': logisticsOperation(
+    'scheduleLaundryLogisticsLeg',
+    LOGISTICS_OPERATE,
+  ),
+  'Mutation.startLaundryLogisticsLeg': logisticsOperation(
+    'startLaundryLogisticsLeg',
+    LOGISTICS_OPERATE,
+  ),
   'Mutation.startLaundryProcessing': laundryVerb('startLaundryProcessing', [
     TENANT_OWNER,
     OPS_MANAGER,
@@ -291,6 +332,10 @@ export const ROLE_MATRIX: Readonly<Record<string, RoleMatrixEntry>> = {
   'Query.activePricing': CATALOG_VIEW,
   'Query.addOns': CATALOG_VIEW,
   'Query.admins': STAFF_ADMIN,
+  'Query.assignableLaundryLogisticsStaff': logisticsOperation(
+    'assignableLaundryLogisticsStaff',
+    LOGISTICS_OPERATE,
+  ),
   'Query.booking': BOOKING_VIEW,
   'Query.bookings': BOOKING_VIEW,
   'Query.cleaner': WORKFORCE_VIEW,
@@ -302,6 +347,14 @@ export const ROLE_MATRIX: Readonly<Record<string, RoleMatrixEntry>> = {
   'Query.invoices': INVOICE_VIEW,
   'Query.job': JOB_VIEW,
   'Query.jobs': JOB_VIEW,
+  'Query.laundryLogistics': logisticsOperation('laundryLogistics', [
+    TENANT_OWNER,
+    OPS_MANAGER,
+    SCHEDULER,
+    CUSTOMER_SUPPORT,
+    FINANCE,
+    ANALYST,
+  ]),
   'Query.laundryOrder': LAUNDRY_VIEW,
   'Query.laundryOrders': LAUNDRY_VIEW,
   'Query.previewLaundryOrderPrice': {

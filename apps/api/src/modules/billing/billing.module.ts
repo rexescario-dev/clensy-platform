@@ -6,6 +6,7 @@ import { AuditModule } from '../../platform/audit/audit.module';
 import { CatalogModule } from '../catalog/catalog.module';
 import { CustomersModule } from '../customers/customers.module';
 import { LaundryModule } from '../laundry/laundry.module';
+import { LogisticsCoreModule } from '../logistics/logistics-core.module';
 import { InvoicePaymentWriter } from './application/services/invoice-payment-writer';
 import { InvoiceVoidWriter } from './application/services/invoice-void-writer';
 import { InvoicesService } from './application/services/invoices.service';
@@ -17,14 +18,20 @@ import { InvoiceType } from './presentation/graphql/invoice.type';
 import { InvoiceLineType } from './presentation/graphql/invoice-line.type';
 
 // `modules/billing` (#38 spec §4.1). Depends on `LaundryModule` /
-// `CatalogModule` / `CustomersModule` for their exported application
-// services only — it never registers `LaundryOrderEntity` / `CustomerEntity`
+// `CatalogModule` / `CustomersModule` / `LogisticsCoreModule` for their
+// exported application services only — it never registers `LaundryOrderEntity` / `CustomerEntity`
 // / any catalog entity on any `forFeature`; their owning modules stay their
 // sole registrants (the `laundry.module.ts` precedent).
 //
 // `InvoiceLineEntity` / `InvoiceLineType` ARE registered so the nested
 // `Invoice.lines` offset connection resolves (the `LaundryOrderLine` /
 // `Checklist.items` precedent).
+//
+// `LogisticsCoreModule` (Laundry Logistics spec §4.1, §4.8; #42 plan
+// decision a) supplies `LaundryLogisticsReader.listFeesForInvoicing`. Billing
+// imports the core, never `LogisticsModule` (which imports billing), so the
+// graph stays acyclic with no `forwardRef`
+// (`logistics/tests/logistics.module-graph.spec.ts`).
 @Module({
   exports: [InvoicesService, InvoicePaymentWriter],
   imports: [
@@ -37,6 +44,7 @@ import { InvoiceLineType } from './presentation/graphql/invoice-line.type';
     LaundryModule,
     CatalogModule,
     CustomersModule,
+    LogisticsCoreModule,
   ],
   providers: [
     InvoicesService,

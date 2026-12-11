@@ -296,9 +296,14 @@ function InvoiceDetailDrawer({
             {invoice.lines.nodes.map((line) => (
               <li
                 key={line.id}
+                data-invoice-line
                 className="rounded-md border border-slate-200 p-2"
               >
-                <div className="text-slate-900">{line.description}</div>
+                {/* #42 decision ae: a logistics fee line is labelled from its
+                    `kind`; an order line keeps its frozen description. */}
+                <div data-line-label className="text-slate-900">
+                  {line.kind === 'ORDER_LINE' ? line.description : t(`logistics.invoiceLine.${line.kind}`)}
+                </div>
                 <div className="text-slate-600">
                   {line.unit} · qty {line.quantity} ·{' '}
                   {formatMinorUnits(line.rateMinorUnits)} ·{' '}

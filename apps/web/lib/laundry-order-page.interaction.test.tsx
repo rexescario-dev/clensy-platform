@@ -46,12 +46,17 @@ const page = vi.hoisted(() => ({
   invoiceError: undefined as Error | undefined,
   // Set by the #166 cases that generate an invoice on purpose.
   invoiceExpected: false,
+  invoiceLoading: false,
   invoiceNodes: [] as unknown[],
   // #39: set by the cases that record an invoice payment on purpose.
   invoicePaymentExpected: false,
   invoiceRefetch: vi.fn(),
   invoiceRefetches: [] as Deferred[],
   invoices: [] as Deferred[],
+  // #42: the order's logistics legs.
+  legs: [] as unknown[],
+  legsError: undefined as Error | undefined,
+  legsRefetch: vi.fn(),
   // #165: the ten Actions mutations, by GraphQL field, each with its own
   // deferred list. A case that sends one on purpose adds its field to
   // `lifecycleExpected`; any other call fails the test.
@@ -70,6 +75,8 @@ const page = vi.hoisted(() => ({
     ].map((field) => [field, { fn: vi.fn(), list: [] as Deferred[] }]),
   ) as Record<string, { fn: ReturnType<typeof vi.fn>; list: Deferred[] }>,
   lifecycleExpected: new Set<string>(),
+  // #42: every logistics mutation; none is sent by these cases.
+  logisticsMutation: vi.fn(),
   order: null as unknown,
   orderError: undefined as Error | undefined,
   paid: vi.fn(),
@@ -138,14 +145,23 @@ vi.mock('@clensy/client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@clensy/client')>()),
   useAddOnsQuery: (options: never) => catalogQuery(ADD_ONS, 'addOns')(options),
   useAdminsQuery: () => ({ data: undefined }),
+  // #42 Task 14: the Logistics section's reads and writes.
+  useAssignableLaundryLogisticsStaffQuery: () => ({ data: { assignableLaundryLogisticsStaff: [] }, error: undefined, loading: false }),
+  useAssignLaundryLogisticsStaffMutation: () => [page.logisticsMutation, { loading: false }],
+  useCancelLaundryLogisticsLegMutation: () => [page.logisticsMutation, { loading: false }],
   useCancelLaundryOrderMutation: () => [page.lifecycle.cancelLaundryOrder!.fn, { loading: false }],
+  useChangeLaundryLogisticsFeeMutation: () => [page.logisticsMutation, { loading: false }],
+  useCompleteLaundryLogisticsLegMutation: () => [page.logisticsMutation, { loading: false }],
   useCompleteLaundryOrderMutation: () => [page.lifecycle.completeLaundryOrder!.fn, { loading: false }],
+  useCreateLaundryReturnDeliveryLegMutation: () => [page.logisticsMutation, { loading: false }],
   useCurrentAdminQuery: () => ({ data: { currentAdmin: { role: page.role } } }),
+  useCustomerPropertiesQuery: () => ({ data: undefined, error: undefined, loading: false }),
+  useFailLaundryLogisticsLegMutation: () => [page.logisticsMutation, { loading: false }],
   useGenerateInvoiceFromOrderMutation: () => [page.invoice, { loading: false }],
   useInvoiceForOrderQuery: () => ({
     data: { invoices: { nodes: page.invoiceNodes, pageInfo: { hasNextPage: false } } },
     error: page.invoiceError,
-    loading: false,
+    loading: page.invoiceLoading,
     refetch: page.invoiceRefetch,
   }),
   // #39 Task 9: the Invoice card mounts the real payments panel. Its query
@@ -172,6 +188,12 @@ vi.mock('@clensy/client', async (importOriginal) => ({
       refetch: () => Promise.resolve(),
     };
   },
+  useLaundryLogisticsQuery: () => ({
+    data: page.legsError ? undefined : { laundryLogistics: page.legs },
+    error: page.legsError,
+    loading: false,
+    refetch: page.legsRefetch,
+  }),
   useLaundryOrderQuery: () => ({
     data: { laundryOrder: page.order },
     error: page.orderError,
@@ -190,7 +212,9 @@ vi.mock('@clensy/client', async (importOriginal) => ({
   useRefundInvoicePaymentMutation: () => [vi.fn(), { loading: false }],
   useRefundLaundryOrderMutation: () => [page.lifecycle.refundLaundryOrder!.fn, { loading: false }],
   useRejectLaundryOrderMutation: () => [page.lifecycle.rejectLaundryOrder!.fn, { loading: false }],
+  useScheduleLaundryLogisticsLegMutation: () => [page.logisticsMutation, { loading: false }],
   useServicesQuery: (options: never) => catalogQuery(SERVICES, 'services')(options),
+  useStartLaundryLogisticsLegMutation: () => [page.logisticsMutation, { loading: false }],
   useStartLaundryProcessingMutation: () => [page.lifecycle.startLaundryProcessing!.fn, { loading: false }],
   useVoidInvoiceMutation: () => [page.voidInvoice, { loading: false }],
   useWeighLaundryOrderMutation: () => [page.weigh, { loading: false }],
@@ -330,6 +354,8 @@ beforeEach(() => {
   page.invoiceRefetch.mockImplementation(deferred(page.invoiceRefetches));
   page.invoiceNodes = [];
   page.invoiceError = undefined;
+  page.invoiceLoading = false;
+  page.legsError = undefined;
   page.invoiceExpected = false;
   page.invoicePaymentExpected = false;
   page.recordPayments.length = 0;
@@ -348,6 +374,10 @@ beforeEach(() => {
     entry.fn.mockImplementation(deferred(entry.list));
   }
   page.lifecycleExpected.clear();
+  page.legs = [];
+  page.legsRefetch.mockReset();
+  page.legsRefetch.mockResolvedValue({});
+  page.logisticsMutation.mockReset();
   probe.log.length = 0;
   page.weighs.length = 0;
   page.weighExpected = false;
@@ -371,6 +401,7 @@ afterEach(() => {
   if (!page.weighExpected) expect(page.weigh).not.toHaveBeenCalled();
   if (!page.invoicePaymentExpected) expect(page.recordPayment).not.toHaveBeenCalled();
   if (!page.voidExpected) expect(page.voidInvoice).not.toHaveBeenCalled();
+  expect(page.logisticsMutation).not.toHaveBeenCalled();
   for (const [field, { fn }] of Object.entries(page.lifecycle)) {
     if (!page.lifecycleExpected.has(field)) expect(fn).not.toHaveBeenCalled();
   }
@@ -1557,6 +1588,189 @@ describe('order page lifecycle actions (#165)', () => {
       const loserBefore = spyCalls(r.loser);
       act(() => again.click());
       expect(spyCalls(r.loser)).toBe(loserBefore + 1);
+    });
+  });
+});
+
+// #42 plan Task 14: the order page's logistics surfaces (spec §4.13).
+describe('order page logistics (#42)', () => {
+  const RETURN_LEG = {
+    id: 'leg-r',
+    laundryOrderId: page.id,
+    sourcePropertyId: null,
+    address: {
+      accessNotes: null,
+      addressLabel: 'Home',
+      addressLine1: '12 Mabini St',
+      addressLine2: null,
+      city: 'Makati',
+      postalCode: '1200',
+      region: 'Metro Manila',
+    },
+    assignedStaff: null,
+    completedAt: null,
+    createdAt: '2026-12-11T01:00:00.000Z',
+    direction: 'RETURN_DELIVERY',
+    events: [],
+    feeMinorUnits: 5000,
+    lastFailureReason: null,
+    scheduledAt: '2026-12-12T15:30:00.000Z',
+    status: 'SCHEDULED',
+    updatedAt: '2026-12-11T01:00:00.000Z',
+  };
+  const POD_INVOICE = {
+    id: 'i1',
+    amountDueMinorUnits: 17345,
+    invoiceNumber: 'INV-2026-000001',
+    paymentStatus: 'UNPAID',
+    paymentTerms: 'PAY_ON_DELIVERY',
+    totalMinorUnits: 17345,
+  };
+
+  function delivery(status: string) {
+    return { ...pricedOrder(), fulfillmentType: 'DELIVERY', intakeMethod: 'DROP_OFF', status };
+  }
+
+  function buttonsIn(name: string): string[] {
+    return [...section(name).querySelectorAll('button')].map((button) => button.textContent ?? '');
+  }
+
+  function notice(): HTMLElement | null {
+    return container.querySelector<HTMLElement>('[data-pay-on-delivery]');
+  }
+
+  it('hides Complete from Actions while the return leg is open, and offers it once the leg is cancelled', () => {
+    page.order = delivery('AWAITING_DELIVERY');
+    page.legs = [RETURN_LEG];
+    mount();
+    expect(buttonsIn('actions')).not.toContain('Complete order');
+    expect(buttonsIn('actions')).toContain('Mark lost');
+    page.legs = [{ ...RETURN_LEG, status: 'CANCELLED' }];
+    mount();
+    expect(buttonsIn('actions')).toContain('Complete order');
+  });
+
+  it('renders the Logistics section after Overview, with its nav link, for a DELIVERY order', () => {
+    page.order = delivery('READY');
+    page.legs = [RETURN_LEG];
+    mount();
+    const ids = [...container.querySelectorAll('section[id^="laundry-order-"]')].map((element) => element.id);
+    expect(ids.slice(0, 2)).toEqual(['laundry-order-overview', 'laundry-order-logistics']);
+    expect(container.querySelector('a[href="#laundry-order-logistics"]')?.textContent).toBe('Logistics');
+    expect(section('logistics').textContent).toContain('Return delivery');
+  });
+
+  it('has no Logistics section for a drop-off PICKUP order', () => {
+    page.order = { ...pricedOrder(), intakeMethod: 'DROP_OFF' };
+    mount();
+    expect(container.querySelector('#laundry-order-logistics')).toBeNull();
+    expect(container.querySelector('a[href="#laundry-order-logistics"]')).toBeNull();
+  });
+
+  // Spec §4.7, §4.13: a failed legs read keeps Complete hidden for a
+  // DELIVERY order, shows Retry, and a successful refetch restores it.
+  it('offers Retry after a failed legs read, and Complete once the legs load with no open return leg', () => {
+    page.order = delivery('AWAITING_DELIVERY');
+    page.legsError = new Error('network');
+    mount();
+    expect(section('logistics').textContent).toContain('Unable to load logistics.');
+    expect(buttonsIn('actions')).not.toContain('Complete order');
+    const retry = [...section('logistics').querySelectorAll('button')].find((b) => b.textContent === 'Retry');
+    expect(retry).toBeDefined();
+    act(() => retry!.click());
+    expect(page.legsRefetch).toHaveBeenCalledTimes(1);
+    page.legsError = undefined;
+    page.legs = [{ ...RETURN_LEG, status: 'CANCELLED' }];
+    mount();
+    expect(section('logistics').textContent).not.toContain('Unable to load logistics.');
+    expect(buttonsIn('actions')).toContain('Complete order');
+  });
+
+  describe('Change fee while the invoices resolve', () => {
+    function changeFee(): HTMLButtonElement {
+      const found = [...section('logistics').querySelectorAll('button')].find((b) => b.textContent === 'Change fee');
+      expect(found).toBeDefined();
+      return found as HTMLButtonElement;
+    }
+
+    function setup() {
+      page.order = delivery('READY');
+      page.role = 'FINANCE';
+      page.legs = [RETURN_LEG];
+    }
+
+    it('is disabled with the status-unknown explanation while the invoices load', () => {
+      setup();
+      page.invoiceLoading = true;
+      mount();
+      expect(changeFee().disabled).toBe(true);
+      expect(section('logistics').textContent).toContain('The fee can be changed once the invoice status has loaded.');
+      expect(section('logistics').textContent).not.toContain('active invoice');
+    });
+
+    it('is disabled when the invoices failed to load', () => {
+      setup();
+      page.invoiceError = new Error('network');
+      mount();
+      expect(changeFee().disabled).toBe(true);
+      expect(section('logistics').textContent).toContain('The fee can be changed once the invoice status has loaded.');
+    });
+
+    it('is enabled once the invoices resolve with no active invoice', () => {
+      setup();
+      page.invoiceNodes = [];
+      mount();
+      expect(changeFee().disabled).toBe(false);
+    });
+
+    it('is disabled when an active invoice exists', () => {
+      setup();
+      page.invoiceNodes = [POD_INVOICE];
+      mount();
+      expect(changeFee().disabled).toBe(true);
+    });
+  });
+
+  describe('pay-on-delivery notice', () => {
+    function completedDelivery(role: string) {
+      page.order = delivery('COMPLETED');
+      page.legs = [{ ...RETURN_LEG, completedAt: '2026-12-12T16:00:00.000Z', status: 'COMPLETED' }];
+      page.invoiceNodes = [POD_INVOICE];
+      page.role = role;
+      mount();
+    }
+
+    it('lets FINANCE open the Record payment dialog from the notice; nothing is recorded until it is submitted', () => {
+      completedDelivery('FINANCE');
+      expect(notice()?.textContent).toContain('Payment of ₱173.45 is due on delivery.');
+      expect(container.querySelector('[role="dialog"]')).toBeNull();
+      const record = [...notice()!.querySelectorAll('button')].find((button) => button.textContent === 'Record payment');
+      expect(record).toBeDefined();
+      act(() => record!.click());
+      const dialog = container.querySelector('[role="dialog"]');
+      expect(dialog).not.toBeNull();
+      expect(dialog!.querySelector('h2')?.textContent).toBe('Record payment');
+      expect(section('invoice').contains(dialog)).toBe(true);
+      expect(page.recordPayment).not.toHaveBeenCalled();
+    });
+
+    it('shows SCHEDULER the notice without the button', () => {
+      completedDelivery('SCHEDULER');
+      expect(notice()?.textContent).toContain('Payment of ₱173.45 is due on delivery.');
+      expect(notice()!.querySelector('button')).toBeNull();
+    });
+
+    it('is not shown while the return leg is still open, or when nothing is due', () => {
+      page.order = delivery('AWAITING_DELIVERY');
+      page.legs = [RETURN_LEG];
+      page.invoiceNodes = [POD_INVOICE];
+      mount();
+      expect(notice()).toBeNull();
+      completedDelivery('FINANCE');
+      expect(notice()).not.toBeNull();
+      page.invoiceNodes = [{ ...POD_INVOICE, amountDueMinorUnits: 0, paymentStatus: 'PAID' }];
+      mount();
+      expect(notice()).toBeNull();
     });
   });
 });

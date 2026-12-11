@@ -1,6 +1,8 @@
 # Laundry orders
 
-A laundry order is received, weighed, priced from the catalog, paid, processed and handed back. This page covers the lifecycle and the API rules that are easy to get wrong. The binding contract is the Accepted [laundry orders lifecycle spec](../superpowers/specs/2026-09-06-laundry-orders-lifecycle-design.md), including Amendment #164 (§8.4); pricing comes from the [laundry catalog foundation spec](../superpowers/specs/2026-09-06-laundry-catalog-foundation-design.md) and invoices from the [laundry invoices spec](../superpowers/specs/2026-09-06-laundry-invoices-design.md).
+A laundry order is received, weighed, priced from the catalog, paid, processed and handed back. This page covers the lifecycle and the API rules that are easy to get wrong. The binding contract is the Accepted [laundry orders lifecycle spec](../superpowers/specs/2026-09-06-laundry-orders-lifecycle-design.md), including Amendments #164 (§8.4) and #42 (§10, collection intake); pricing comes from the [laundry catalog foundation spec](../superpowers/specs/2026-09-06-laundry-catalog-foundation-design.md) and invoices from the [laundry invoices spec](../superpowers/specs/2026-09-06-laundry-invoices-design.md).
+
+Collection and return-delivery trips are specified in the Accepted [laundry logistics spec](../superpowers/specs/2026-12-11-laundry-logistics-design.md) and described under [Collection and return delivery](#collection-and-return-delivery-42).
 
 The web screens (list, intake dialog, order page with weighing, services, price review, invoice and payment, lifecycle actions and activity) are documented in [`apps/web/README.md`](../../apps/web/README.md#laundry-list-applaundry).
 
@@ -8,7 +10,10 @@ The web screens (list, intake dialog, order page with weighing, services, price 
 
 ```mermaid
 stateDiagram-v2
-  [*] --> RECEIVED: receiveLaundryOrder
+  [*] --> RECEIVED: receiveLaundryOrder (drop-off)
+  [*] --> AWAITING_COLLECTION: receiveLaundryOrder (collection)
+  AWAITING_COLLECTION --> RECEIVED: collection leg completed or cancelled
+  AWAITING_COLLECTION --> CANCELLED: cancelLaundryOrder
   RECEIVED --> WEIGHED: weighLaundryOrder
   WEIGHED --> WEIGHED: weighLaundryOrder (re-weigh)
   WEIGHED --> PRICED: priceLaundryOrder
@@ -41,6 +46,8 @@ Not drawn, to keep the diagram readable:
 | `PAID`, `PROCESSING`, `READY`, `AWAITING_PICKUP`, `AWAITING_DELIVERY`, `COMPLETED`, `LOST`, `DAMAGED` | `REFUNDED` (`refundLaundryOrder`) |
 
 `CANCELLED`, `REJECTED` and `REFUNDED` are final.
+
+**Intake method (#42).** `receiveLaundryOrder` takes `intakeMethod`: `DROP_OFF` (the default; the order starts at `RECEIVED`) or `COLLECTION` (staff collect the laundry; the order starts at `AWAITING_COLLECTION` with no lines and no total). It is set at intake and never changes. `AWAITING_COLLECTION` is creation-only: no transition leads into it, and the only ways out are `RECEIVED` and `CANCELLED`. Orders that existed before the migration are `DROP_OFF`.
 
 On the order page, the Actions section offers these transitions as buttons from `laundryOrderActions` (the same matrix intersected with the fulfillment branch and the caller's role). Cancel, reject, lost, damaged and refund are confirmed first. The server re-checks every transition, and the page shows its refusal message when it rejects one. The page's Activity section shows only the order's created and updated times and status: audit rows are written for each transition but no API reads them, so there is no history view (#165).
 
@@ -94,6 +101,36 @@ Staff void an invoice that no longer applies: one whose order was cancelled, or 
 - **What it writes.** One transaction sets `paymentStatus = VOID` and the void fields (when, by whom, why) and emits one `invoice.voided` audit event. The laundry order and the payment ledger are not touched.
 - **One active invoice per order.** The old one-invoice-per-order rule now counts only non-`VOID` invoices, so `generateInvoiceFromOrder` can issue a replacement under its usual eligibility rules. The replacement gets a new number, and the server sets its `replacesInvoiceId` to the void invoice. Concurrent generations for the same order are refused as a conflict.
 - **Web.** The order page shows the active invoice, the void history and the Replaces link; the `/app/billing` drawer shows the void details and the Replaces / Replaced by links. See [`apps/web/README.md`](../../apps/web/README.md#invoice-payments-panel). The schema is in [database migrations](../development/database-migrations.md#hand-written-objects-by-migration).
+
+## Collection and return delivery (#42)
+
+Staff book a trip to collect a customer's laundry, and a trip to return finished laundry. The binding contract is the Accepted [laundry logistics spec](../superpowers/specs/2026-12-11-laundry-logistics-design.md), with Amendment #42 (§10) to the [lifecycle spec](../superpowers/specs/2026-09-06-laundry-orders-lifecycle-design.md#10-amendment-42--collection-intake-and-logistics-coupling) and Amendment #42 (§11) to the [invoices spec](../superpowers/specs/2026-09-06-laundry-invoices-design.md#11-amendment-42--logistics-fee-lines). The code is module `logistics` in `apps/api`.
+
+- **Legs.** A leg is one trip, `COLLECTION` or `RETURN_DELIVERY`, with an address copied at booking, a fee, an optional time and an optional assigned staff member. An order has at most one leg per direction. A collection leg exists only for an order received with `intakeMethod = COLLECTION`. A return-delivery leg is required at intake for a `DELIVERY` order, and `createLaundryReturnDeliveryLeg` adds one later to a `DELIVERY` order that has none (for example one received before this slice). In the web, staff pick the address from the customer's saved addresses or type one in. The picker lists the first 100 saved addresses (the server's page maximum) and says so when the customer has more; the address is then typed in.
+- **Leg statuses.** `UNSCHEDULED`, `SCHEDULED`, `EN_ROUTE`, `COMPLETED`, `FAILED`, `CANCELLED`. A leg is `SCHEDULED` when intake gives a time, else `UNSCHEDULED`. `FAILED` is not final: scheduling it again makes it `SCHEDULED` (a `RESCHEDULED` event). `COMPLETED` and `CANCELLED` are final. A leg of a closed order is left as it was.
+- **Actions and roles.**
+
+  | Action | Mutation | Roles |
+  | --- | --- | --- |
+  | Schedule or reschedule, assign staff, start, mark failed (reason), cancel (reason), add return delivery | `scheduleLaundryLogisticsLeg`, `assignLaundryLogisticsStaff`, `startLaundryLogisticsLeg`, `failLaundryLogisticsLeg`, `cancelLaundryLogisticsLeg`, `createLaundryReturnDeliveryLeg` | `TENANT_OWNER`, `OPS_MANAGER`, `SCHEDULER` |
+  | Complete | `completeLaundryLogisticsLeg` | the three above and `CUSTOMER_SUPPORT` |
+  | Change fee | `changeLaundryLogisticsFee` | `TENANT_OWNER`, `OPS_MANAGER`, `FINANCE` |
+  | Read legs and history | `laundryLogistics` | all six tenant roles |
+  | Staff to pick from | `assignableLaundryLogisticsStaff` | `TENANT_OWNER`, `OPS_MANAGER`, `SCHEDULER` |
+
+  A failure or cancellation reason is trimmed, 1–500 characters. Intake accepts the legs' fees for its four roles, but a `CUSTOMER_SUPPORT` intake cannot assign staff.
+- **Order coupling.** Completing the collection leg moves the order `AWAITING_COLLECTION` to `RECEIVED`; so does cancelling it. Completing the return-delivery leg moves `AWAITING_DELIVERY` to `COMPLETED`. The leg write, its history row and the order change commit together, under a lock on the order row. While a return-delivery leg is open (not `COMPLETED` or `CANCELLED`), `completeLaundryOrder` from `AWAITING_DELIVERY` is refused; cancel the leg first. If an order is cancelled and its collection completed at the same time, whichever commits second sees the other: a completion after a cancel is refused, and a cancel after a completion succeeds because `RECEIVED` to `CANCELLED` is legal.
+- **History.** Every change appends a `LaundryLogisticsEvent` (`CREATED`, `SCHEDULED`, `RESCHEDULED`, `STAFF_ASSIGNED`, `STAFF_UNASSIGNED`, `EN_ROUTE`, `COMPLETED`, `FAILED`, `CANCELLED`, `FEE_CHANGED`) with the leg's state after the change, a per-leg `sequence`, the reason where there is one, and `actorStaff`, the staff member who made the change, recorded apart from `assignedStaff`. Nothing updates or deletes an event. `tenantId` is not exposed.
+- **Fees.** A fee is required for each leg (0 is allowed). No command adds a charge: a failed trip or a reschedule keeps the leg's fee, and a cancelled leg keeps it too until it is changed to zero. When an invoice is generated, each leg with a fee above zero becomes one line (see [Invoices](#invoices-and-fee-lines)).
+- **Fee lock.** While the order has an active (non-`VOID`) invoice, `changeLaundryLogisticsFee` and a non-zero fee on `createLaundryReturnDeliveryLeg` are refused with a conflict. A zero-fee return leg may still be added. To correct a fee, void the invoice (see [Voiding and replacement](#voiding-and-replacement-222)), change the fee and generate the replacement. Generation and fee changes take the same order lock, so they cannot race.
+- **Pay-on-delivery notice.** The order page shows a notice that money is due when the return-delivery leg is `COMPLETED`, the active invoice has `PAY_ON_DELIVERY` terms and its amount due is above zero. Roles that may record payments get a button that opens the Record payment dialog; `SCHEDULER` sees the notice only. Nothing is recorded unless staff submit that dialog.
+- **Web.** The intake dialog's collection and delivery blocks, the Logistics section of `/app/laundry/[id]` and its components are in `apps/web/components/laundry/`; the pure rules are in [`packages/web`](../../packages/web/README.md#laundry-presentation-laundry). The schema is in [database migrations](../development/database-migrations.md#1791216000000-createlaundrylogistics).
+
+### Invoices and fee lines
+
+Invoice lines have a `kind`: `ORDER_LINE`, `COLLECTION_FEE` or `RETURN_DELIVERY_FEE`. A fee line has description "Collection" or "Return delivery", quantity 1, unit `FLAT`, and rate and amount equal to the leg's fee; the invoice totals include it, and the order's own total does not. Lines sort by `kind` (order lines first), then `createdAt`, then `id`; `kind` is filterable and sortable. At most one fee line of each kind exists per invoice, and a replacement invoice copies the fees again. `generateInvoiceFromOrder` now runs entirely inside its transaction and refuses an `AWAITING_COLLECTION` order.
+
+**Invoice-total ceiling.** An invoice's subtotal and total are `integer` columns. Generation refuses a total above 2,147,483,647 minor units (₱21,474,836.47) with "Invoice total exceeds the maximum of ₱21,474,836.47", before an invoice number is allocated; nothing is written, and generation succeeds once a fee is lowered.
 
 ## Tenancy
 

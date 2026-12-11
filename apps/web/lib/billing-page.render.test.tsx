@@ -33,6 +33,8 @@ const billing = vi.hoisted(() => ({
   detail: null as DetailInvoice | null,
   invoiceRefetch: vi.fn(),
   invoicesRefetch: vi.fn(),
+  // #42: the drawer's invoice lines.
+  lines: [] as unknown[],
   // #222 decision l: the drawer's `InvoiceForOrder` nodes and every call's options.
   orderInvoiceOptions: [] as Array<{ fetchPolicy?: string; skip?: boolean; variables?: unknown }>,
   orderInvoices: [] as unknown[],
@@ -105,7 +107,7 @@ vi.mock('@clensy/client', () => ({
               discountMinorUnits: 0,
               dueDate: null,
               issueDate: '2026-11-01T00:00:00.000Z',
-              lines: { nodes: [] },
+              lines: { nodes: billing.lines },
               paymentTerms: 'PAY_NOW',
               subtotalMinorUnits: invoice.totalMinorUnits,
             },
@@ -163,6 +165,7 @@ let root: Root;
 
 beforeEach(() => {
   billing.detail = null;
+  billing.lines = [];
   billing.role = 'FINANCE';
   billing.rows = [row('i1', 'OVERPAID', 10000, -200), row('i2', 'PARTIALLY_PAID', 10000, 4000)];
   billing.search = '';
@@ -266,6 +269,28 @@ describe('/app/billing list', () => {
 });
 
 describe('/app/billing invoice drawer', () => {
+  // #42 decision ae: a fee line is labelled from `kind`, an order line from
+  // its frozen description.
+  it('labels a RETURN_DELIVERY_FEE line "Return delivery" and an order line by its description', () => {
+    const line = (id: string, kind: string, description: string) => ({
+      id,
+      amountMinorUnits: 5000,
+      description,
+      kind,
+      quantity: 1,
+      rateMinorUnits: 5000,
+      unit: 'FLAT',
+    });
+    billing.lines = [
+      line('l1', 'ORDER_LINE', 'Wash & fold'),
+      line('l2', 'COLLECTION_FEE', 'frozen-collection'),
+      line('l3', 'RETURN_DELIVERY_FEE', 'frozen-return'),
+    ];
+    openDrawer(PARTIAL);
+    const labels = [...drawer().querySelectorAll('[data-invoice-line] [data-line-label]')].map((node) => node.textContent);
+    expect(labels).toEqual(['Wash & fold', 'Collection', 'Return delivery']);
+  });
+
   it('keeps the amount block, with an overpaid due as "Overpaid by ₱2.00" and no "₱-"', () => {
     openDrawer(OVERPAID);
     const block = amountBlock();

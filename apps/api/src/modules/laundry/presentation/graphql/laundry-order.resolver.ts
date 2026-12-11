@@ -8,6 +8,7 @@ import { Role } from '../../../../platform/auth/domain/role';
 import { AuthGuard } from '../../../../platform/auth/guards/auth.guard';
 import { LaundryOrdersService } from '../../application/services/laundry-orders.service';
 import { LaundryOrderTransitionCommand } from '../../application/commands/laundry-order-transition.command';
+import { LaundryIntakeMethod } from '../../domain/laundry-intake-method';
 import { LaundryOrder } from '../../domain/laundry-order';
 import {
   LaundryOrderRefInput,
@@ -176,11 +177,15 @@ export class LaundryOrderResolver {
     @Args('input') input: ReceiveLaundryOrderInput,
     @CurrentUser() user: AuthenticatedPrincipal,
   ): Promise<LaundryOrderType> {
+    // `actorRole` drives the staff-assignment check (plan decision q);
+    // `intakeMethod` falls back to the GraphQL default for direct callers.
     return toLaundryOrderType(
       await this.service.receive({
         ...input,
         actorId: user.id,
         tenantId: requireTenantId(user),
+        actorRole: user.role,
+        intakeMethod: input.intakeMethod ?? LaundryIntakeMethod.DROP_OFF,
       }),
     );
   }

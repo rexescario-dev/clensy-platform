@@ -5,6 +5,7 @@ import type { StatusTone } from '@clensy/ui';
 // `AdminRole` precedent. apps/web pins them to the generated client types
 // (`apps/web/lib/laundry-presentation-contract.test.ts`).
 export type LaundryOrderStatus =
+  | 'AWAITING_COLLECTION'
   | 'AWAITING_DELIVERY'
   | 'AWAITING_PAYMENT'
   | 'AWAITING_PICKUP'
@@ -23,8 +24,12 @@ export type LaundryOrderStatus =
 
 export type LaundryFulfillmentType = 'DELIVERY' | 'PICKUP';
 
+// How the laundry reaches the shop (logistics spec §4.2); fixed at intake.
+export type LaundryIntakeMethod = 'COLLECTION' | 'DROP_OFF';
+
 // Accepted lifecycle spec §4.9 badge tones.
 export const LAUNDRY_STATUS_TONE: Readonly<Record<LaundryOrderStatus, StatusTone>> = {
+  AWAITING_COLLECTION: 'neutral',
   AWAITING_DELIVERY: 'warning',
   AWAITING_PAYMENT: 'neutral',
   AWAITING_PICKUP: 'warning',

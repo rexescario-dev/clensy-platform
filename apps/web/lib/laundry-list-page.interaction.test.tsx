@@ -52,9 +52,16 @@ const nav = vi.hoisted(() => ({
   // Exact-email responses by lower-cased `iLike` pattern. A pattern with no
   // entry settles empty, so a search does not stay `loading` on this read.
   exactResults: {} as Record<string, CustomerResult>,
+  hasNextPage: false,
   holdRenders: false,
   index: 0,
   listeners: new Set<() => void>(),
+  // Saved addresses by customer id (#42); a customer with no entry has none.
+  properties: {} as Record<string, { id: string; label: string; addressLine1: string }[]>,
+  // How `useCustomerPropertiesQuery` answers a customer: its nodes, still in flight, or failed.
+  propertiesMode: 'ready' as 'error' | 'loading' | 'ready',
+  // Every `useCustomerPropertiesQuery` options object, in render order.
+  propertyQueries: [] as { skip?: boolean; variables?: unknown }[],
   queryVariables: [] as { filter?: unknown; paging: unknown; sorting: unknown }[],
   // Every `receiveLaundryOrder` input, in call order.
   receiveCalls: [] as unknown[],
@@ -70,6 +77,8 @@ const nav = vi.hoisted(() => ({
   resolveReceive: (() => {}) as (id: string) => void,
   role: 'TENANT_OWNER',
   routerCalls: [] as string[],
+  // Every `useAssignableLaundryLogisticsStaffQuery` options object, in render order.
+  staffQueries: [] as { skip?: boolean }[],
 }));
 
 vi.mock('next/navigation', () => ({
@@ -102,7 +111,28 @@ vi.mock('@clensy/client', () => {
     weightGrams: 2500,
   };
   return {
+    useAssignableLaundryLogisticsStaffQuery: (options: { skip?: boolean }) => {
+      nav.staffQueries.push(options);
+      if (options.skip) return { data: undefined, error: undefined, loading: false };
+      return {
+        data: { assignableLaundryLogisticsStaff: [{ id: 's1', email: 'rider@example.com' }] },
+        error: undefined,
+        loading: false,
+      };
+    },
     useCurrentAdminQuery: () => ({ data: { currentAdmin: { role: nav.role, scope: 'TENANT' } } }),
+    useCustomerPropertiesQuery: (options: { skip?: boolean; variables?: { customerId: string } }) => {
+      nav.propertyQueries.push(options);
+      if (options.skip) return { data: undefined, error: undefined, loading: false };
+      if (nav.propertiesMode === 'loading') return { data: undefined, error: undefined, loading: true };
+      if (nav.propertiesMode === 'error') return { data: undefined, error: new Error('down'), loading: false };
+      const nodes = nav.properties[options.variables!.customerId] ?? [];
+      return {
+        data: { customerProperties: { nodes, pageInfo: { hasNextPage: nav.hasNextPage }, totalCount: nodes.length } },
+        error: undefined,
+        loading: false,
+      };
+    },
     useCustomersByExactEmailQuery: (options: ExactEmailQueryOptions) => {
       nav.exactQueries.push(options);
       if (options.skip) return { data: undefined, error: undefined, loading: false };
@@ -259,7 +289,9 @@ function customerOptions(): HTMLElement[] {
 // The fulfillment group keeps only its helper. While an error shows, each
 // radio is invalid and described by its description, then the error (#181).
 function expectFulfillmentDescribed(withError: boolean) {
-  expect(document.querySelector('fieldset')!.getAttribute('aria-describedby')).toBe('laundry-fulfillment-fixed');
+  expect(document.querySelector('#laundry-fulfillment-PICKUP')!.closest('fieldset')!.getAttribute('aria-describedby')).toBe(
+    'laundry-fulfillment-fixed',
+  );
   for (const option of ['PICKUP', 'DELIVERY']) {
     const radio = document.querySelector(`#laundry-fulfillment-${option}`)!;
     expect(radio.getAttribute('aria-invalid')).toBe(withError ? 'true' : null);
@@ -282,6 +314,41 @@ function pressInCustomer(key: string) {
     customerField().dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key }));
   });
 }
+
+// A text, date or multi-line field in the dialog, by id, through its native value setter.
+function typeInto(id: string, text: string) {
+  act(() => {
+    const field = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(`#${id}`)!;
+    const prototype = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(prototype, 'value')!.set!.call(field, text);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+function chooseOption(id: string, value: string) {
+  act(() => {
+    const select = document.querySelector<HTMLSelectElement>(`#${id}`)!;
+    select.value = value;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+}
+
+function click(id: string) {
+  act(() => document.querySelector<HTMLInputElement>(`#${id}`)!.click());
+}
+
+function fieldError(id: string): string | null {
+  return document.querySelector(`#${id}-error`)?.textContent ?? null;
+}
+
+// Chooses Delivery and fills the return block with Ana's saved address and a ₱80.00 fee.
+function chooseDeliveryWithSavedReturn() {
+  click('laundry-fulfillment-DELIVERY');
+  chooseOption('laundry-return-delivery-property', 'p1');
+  typeInto('laundry-return-delivery-fee', '80');
+}
+
+const SAVED_RETURN = { feeMinorUnits: 8000, propertyId: 'p1' };
 
 function openCreate() {
   act(() => button('+ New Laundry Order').click());
@@ -318,9 +385,14 @@ beforeEach(() => {
     '%ana%': { nodes: [ANA, ANA_NO_PHONE] },
     '%zz%': { nodes: [] },
   };
+  nav.hasNextPage = false;
   nav.holdRenders = false;
   nav.queryVariables = [];
+  nav.properties = { c1: [{ id: 'p1', label: 'Home', addressLine1: '12 Mabini St' }] };
+  nav.propertiesMode = 'ready';
+  nav.propertyQueries = [];
   nav.receiveCalls = [];
+  nav.staffQueries = [];
   nav.refetch = () => Promise.resolve();
   nav.refetchCalls = 0;
   nav.rejectReceive = () => {};
@@ -703,7 +775,7 @@ describe('/app/laundry intake modal', () => {
     expect(nav.receiveCalls).toEqual([]);
     chooseCustomer();
     await submitCreate();
-    expect(nav.receiveCalls).toEqual([{ customerId: 'c1', fulfillmentType: 'PICKUP' }]);
+    expect(nav.receiveCalls).toEqual([{ customerId: 'c1', fulfillmentType: 'PICKUP', intakeMethod: 'DROP_OFF' }]);
   });
 
   it('clears the selection when the text changes after choosing', async () => {
@@ -726,9 +798,9 @@ describe('/app/laundry intake modal', () => {
     expect(dialog()!.textContent).toContain('New laundry order');
     expect(document.querySelector<HTMLInputElement>('#laundry-fulfillment-PICKUP')!.checked).toBe(true);
     chooseCustomer();
-    act(() => document.querySelector<HTMLInputElement>('#laundry-fulfillment-DELIVERY')!.click());
+    chooseDeliveryWithSavedReturn();
     await submitCreate();
-    expect(nav.receiveCalls).toEqual([{ customerId: 'c1', fulfillmentType: 'DELIVERY' }]);
+    expect(nav.receiveCalls).toEqual([{ customerId: 'c1', fulfillmentType: 'DELIVERY', intakeMethod: 'DROP_OFF', returnDelivery: SAVED_RETURN }]);
     await act(async () => nav.resolveReceive('new-order'));
     expect(dialog()).toBeNull();
     expect(document.body.textContent).toContain('Laundry order created.');
@@ -753,7 +825,7 @@ describe('/app/laundry intake modal', () => {
     start();
     openCreate();
     chooseCustomer();
-    act(() => document.querySelector<HTMLInputElement>('#laundry-fulfillment-DELIVERY')!.click());
+    chooseDeliveryWithSavedReturn();
     await submitCreate();
     const focused = document.activeElement;
     await act(async () => nav.rejectReceive(new Error('Network down')));
@@ -767,8 +839,8 @@ describe('/app/laundry intake modal', () => {
     expect(url().get('detail')).toBeNull();
     await submitCreate();
     expect(nav.receiveCalls).toEqual([
-      { customerId: 'c1', fulfillmentType: 'DELIVERY' },
-      { customerId: 'c1', fulfillmentType: 'DELIVERY' },
+      { customerId: 'c1', fulfillmentType: 'DELIVERY', intakeMethod: 'DROP_OFF', returnDelivery: SAVED_RETURN },
+      { customerId: 'c1', fulfillmentType: 'DELIVERY', intakeMethod: 'DROP_OFF', returnDelivery: SAVED_RETURN },
     ]);
   });
 
@@ -843,6 +915,8 @@ describe('/app/laundry intake modal', () => {
     const pickup = () => document.querySelector<HTMLInputElement>('#laundry-fulfillment-PICKUP')!;
     const delivery = () => document.querySelector<HTMLInputElement>('#laundry-fulfillment-DELIVERY')!;
     act(() => delivery().click());
+    chooseOption('laundry-return-delivery-property', 'p1');
+    typeInto('laundry-return-delivery-fee', '80');
     await act(async () => {}); // react-hook-form re-validates asynchronously
     // Before the second submit: DELIVERY is the checked radio and the first error is gone.
     expect(delivery().checked).toBe(true);
@@ -861,8 +935,8 @@ describe('/app/laundry intake modal', () => {
     expect(document.activeElement).toBe(delivery());
     expect(document.activeElement).not.toBe(pickup());
     expect(nav.receiveCalls).toEqual([
-      { customerId: 'c1', fulfillmentType: 'PICKUP' },
-      { customerId: 'c1', fulfillmentType: 'DELIVERY' },
+      { customerId: 'c1', fulfillmentType: 'PICKUP', intakeMethod: 'DROP_OFF' },
+      { customerId: 'c1', fulfillmentType: 'DELIVERY', intakeMethod: 'DROP_OFF', returnDelivery: SAVED_RETURN },
     ]);
   });
 
@@ -928,6 +1002,8 @@ describe('/app/laundry intake modal', () => {
     openCreate();
     expect(customerField().value).toBe('');
     expect(document.querySelector<HTMLInputElement>('#laundry-fulfillment-PICKUP')!.checked).toBe(true);
+    expect(document.querySelector<HTMLInputElement>('#laundry-intake-DROP_OFF')!.checked).toBe(true);
+    expect(document.querySelector('#laundry-return-delivery-fee')).toBeNull();
     expect(document.querySelector('#laundry-customer-error')).toBeNull();
   });
 
@@ -954,6 +1030,386 @@ describe('/app/laundry intake modal', () => {
     expect(dialog()!.textContent).not.toContain('Full name');
     chooseCustomer();
     await submitCreate();
-    expect(nav.receiveCalls).toEqual([{ customerId: 'c1', fulfillmentType: 'PICKUP' }]);
+    expect(nav.receiveCalls).toEqual([{ customerId: 'c1', fulfillmentType: 'PICKUP', intakeMethod: 'DROP_OFF' }]);
+  });
+
+  // #42 Task 13 (spec §4.13): how the laundry reaches the shop, and the leg blocks.
+  it('asks how the laundry reaches the shop, Drop-off by default, and says the choice is fixed', () => {
+    start();
+    openCreate();
+    const intake = document.querySelector('#laundry-intake-DROP_OFF')!.closest('fieldset')!;
+    expect(intake.querySelector('legend')!.textContent).toBe('How does the laundry reach us?');
+    expect(intake.textContent).toContain('This choice is fixed at intake.');
+    expect(document.querySelector<HTMLInputElement>('#laundry-intake-DROP_OFF')!.checked).toBe(true);
+    expect(document.querySelector<HTMLInputElement>('#laundry-intake-COLLECTION')!.checked).toBe(false);
+    // The intake choice comes before fulfillment.
+    const fieldsets = [...dialog()!.querySelectorAll('fieldset')];
+    expect(fieldsets.indexOf(intake)).toBeLessThan(
+      fieldsets.indexOf(document.querySelector('#laundry-fulfillment-PICKUP')!.closest('fieldset')!),
+    );
+  });
+
+  it('reveals the collection block for Staff collection and the return block for Delivery, with "Same address as collection" only when both apply', () => {
+    start();
+    openCreate();
+    expect(document.querySelector('#laundry-collection-fee')).toBeNull();
+    expect(document.querySelector('#laundry-return-delivery-fee')).toBeNull();
+    click('laundry-intake-COLLECTION');
+    expect(document.querySelector('#laundry-collection-fee')).not.toBeNull();
+    const collection = document.querySelector('#laundry-collection-fee')!.closest('fieldset[data-leg]')!;
+    expect(collection.querySelector('legend')!.textContent).toBe('Collection');
+    expect(collection.textContent).toContain('Date and time (Manila time)');
+    expect(collection.textContent).toContain('Enter 0 for no charge.');
+    expect(document.querySelector('#laundry-return-delivery-fee')).toBeNull();
+    click('laundry-fulfillment-DELIVERY');
+    const returnBlock = document.querySelector('#laundry-return-delivery-fee')!.closest('fieldset[data-leg]')!;
+    expect(returnBlock.querySelector('legend')!.textContent).toBe('Return delivery');
+    expect(returnBlock.textContent).toContain('Same address as collection');
+    // The old "delivery does not schedule a route" note is gone.
+    expect(dialog()!.textContent).not.toContain('route');
+    click('laundry-intake-DROP_OFF');
+    expect(document.querySelector('#laundry-collection-fee')).toBeNull();
+    expect(document.querySelector('#laundry-return-delivery-same-as-collection')).toBeNull();
+    expect(document.querySelector('#laundry-return-delivery-fee')).not.toBeNull();
+  });
+
+  it('creates a staff collection with a return delivery: saved address, fee, Manila time and staff, and the same address for the return', async () => {
+    start();
+    openCreate();
+    chooseCustomer();
+    click('laundry-intake-COLLECTION');
+    // The saved addresses are the chosen customer's, 100 at most; staff are loaded for a role that may assign.
+    expect(nav.propertyQueries.at(-1)).toMatchObject({ skip: false, variables: { customerId: 'c1', paging: { limit: 100 } } });
+    expect(nav.staffQueries.at(-1)).toMatchObject({ skip: false });
+    const property = document.querySelector<HTMLSelectElement>('#laundry-collection-property')!;
+    expect([...property.options].map((option) => option.textContent)).toEqual([
+      'Choose a saved address',
+      'Home — 12 Mabini St',
+    ]);
+    chooseOption('laundry-collection-property', 'p1');
+    typeInto('laundry-collection-fee', '150.50');
+    typeInto('laundry-collection-scheduled-at', '2026-12-12T23:30');
+    const staff = document.querySelector<HTMLSelectElement>('#laundry-collection-staff')!;
+    expect([...staff.options].map((option) => option.textContent)).toEqual(['Unassigned', 'rider@example.com']);
+    chooseOption('laundry-collection-staff', 's1');
+    click('laundry-fulfillment-DELIVERY');
+    click('laundry-return-delivery-same-as-collection');
+    // The return block keeps its own fee, time and staff, but no address fields.
+    expect(document.querySelector('#laundry-return-delivery-property')).toBeNull();
+    expect(document.querySelector('#laundry-return-delivery-source-typed')).toBeNull();
+    typeInto('laundry-return-delivery-fee', '0');
+    await submitCreate();
+    expect(nav.receiveCalls).toEqual([
+      {
+        customerId: 'c1',
+        collection: {
+          assignedStaffId: 's1',
+          propertyId: 'p1',
+          feeMinorUnits: 15050,
+          scheduledAt: '2026-12-12T23:30:00+08:00',
+        },
+        fulfillmentType: 'DELIVERY',
+        intakeMethod: 'COLLECTION',
+        returnDelivery: { feeMinorUnits: 0, propertyId: 'p1' },
+      },
+    ]);
+  });
+
+  it('sends a typed address when "Enter an address" is chosen', async () => {
+    start();
+    openCreate();
+    chooseCustomer();
+    click('laundry-intake-COLLECTION');
+    expect(document.querySelector('#laundry-collection-city')).toBeNull();
+    click('laundry-collection-source-typed');
+    expect(document.querySelector('#laundry-collection-property')).toBeNull();
+    typeInto('laundry-collection-addressLabel', 'Office');
+    typeInto('laundry-collection-addressLine1', '5 Ayala Ave');
+    typeInto('laundry-collection-city', 'Makati');
+    typeInto('laundry-collection-region', 'Metro Manila');
+    typeInto('laundry-collection-postalCode', '1226');
+    typeInto('laundry-collection-accessNotes', 'Lobby guard');
+    typeInto('laundry-collection-fee', '0');
+    await submitCreate();
+    expect(nav.receiveCalls).toEqual([
+      {
+        customerId: 'c1',
+        collection: {
+          address: {
+            accessNotes: 'Lobby guard',
+            addressLabel: 'Office',
+            addressLine1: '5 Ayala Ave',
+            city: 'Makati',
+            postalCode: '1226',
+            region: 'Metro Manila',
+          },
+          feeMinorUnits: 0,
+        },
+        fulfillmentType: 'PICKUP',
+        intakeMethod: 'COLLECTION',
+      },
+    ]);
+  });
+
+  it('shows leg validation on each field, focuses the first, and sends nothing', async () => {
+    start();
+    openCreate();
+    chooseCustomer();
+    click('laundry-intake-COLLECTION');
+    click('laundry-collection-source-typed');
+    typeInto('laundry-collection-city', 'a'.repeat(101));
+    typeInto('laundry-collection-scheduled-at', '2026-02-31T10:00');
+    await submitCreate();
+    runFocusTimer();
+    expect(nav.receiveCalls).toEqual([]);
+    expect(fieldError('laundry-collection-addressLabel')).toBe('Enter a label.');
+    expect(fieldError('laundry-collection-city')).toBe('Use 100 characters or fewer.');
+    expect(fieldError('laundry-collection-fee')).toBe('Enter a fee (0 for free).');
+    const fee = document.querySelector('#laundry-collection-fee')!;
+    expect(fee.getAttribute('aria-invalid')).toBe('true');
+    expect(fee.getAttribute('aria-describedby')).toBe('laundry-collection-fee-help laundry-collection-fee-error');
+    expect(document.activeElement).toBe(document.querySelector('#laundry-collection-addressLabel'));
+    click('laundry-collection-source-saved');
+    await submitCreate();
+    expect(fieldError('laundry-collection-property')).toBe('Choose a saved address.');
+    expect(nav.receiveCalls).toEqual([]);
+  });
+
+  it('tells the user only the first 100 saved addresses are listed, and describes the picker with it', () => {
+    nav.hasNextPage = true;
+    start();
+    openCreate();
+    chooseCustomer();
+    click('laundry-intake-COLLECTION');
+    const notice = document.querySelector('#laundry-collection-property-truncated')!;
+    expect(notice.textContent).toBe('Only the first 100 saved addresses are listed. To use another, choose “Enter an address” and type it in.');
+    expect(document.querySelector('#laundry-collection-property')!.getAttribute('aria-describedby')!.split(' ')).toContain(notice.id);
+  });
+
+  it('shows no truncation notice when every saved address is listed', () => {
+    start();
+    openCreate();
+    chooseCustomer();
+    click('laundry-intake-COLLECTION');
+    expect(document.querySelector('#laundry-collection-property')).not.toBeNull();
+    expect(document.querySelector('#laundry-collection-property-truncated')).toBeNull();
+    expect(document.querySelector('#laundry-collection-property')!.getAttribute('aria-describedby')).not.toContain('truncated');
+  });
+
+  it('says so when the customer has no saved addresses, and asks for a customer first', () => {
+    nav.properties = {};
+    start();
+    openCreate();
+    click('laundry-intake-COLLECTION');
+    const block = () => document.querySelector('#laundry-collection-fee')!.closest('fieldset[data-leg]')!;
+    expect(block().textContent).toContain('Select a customer to see saved addresses.');
+    expect(nav.propertyQueries.at(-1)).toMatchObject({ skip: true });
+    chooseCustomer();
+    expect(block().textContent).toContain('This customer has no saved addresses. Enter an address instead.');
+    expect(document.querySelector('#laundry-collection-property')).toBeNull();
+  });
+
+  // Task 13 review: with no saved address to pick, a saved-address error must
+  // be focused, associated with a control, and not ask for a saved address.
+  it.each([
+    ['none saved', 'ready', 'This customer has no saved addresses. Enter an address instead.'],
+    ['a failed read', 'error', 'Unable to load saved addresses.'],
+    ['a read in flight', 'loading', 'Loading saved addresses…'],
+  ] as const)(
+    'with %s, a submit focuses "Enter an address", described by the status and an error that says how to go on',
+    async (_case, mode, status) => {
+      nav.properties = {};
+      nav.propertiesMode = mode;
+      start();
+      openCreate();
+      chooseCustomer();
+      click('laundry-intake-COLLECTION');
+      typeInto('laundry-collection-fee', '0');
+      const typed = () => document.querySelector<HTMLInputElement>('#laundry-collection-source-typed')!;
+      expect(typed().getAttribute('aria-describedby')).toBe('laundry-collection-property-status');
+      expect(document.querySelector('#laundry-collection-property-status')!.textContent).toBe(status);
+      expect(document.activeElement).not.toBe(typed());
+      await submitCreate();
+      expect(nav.receiveCalls).toEqual([]);
+      expect(document.activeElement).toBe(typed());
+      expect(typed().getAttribute('aria-describedby')).toBe(
+        'laundry-collection-property-status laundry-collection-property-error',
+      );
+      expect(fieldError('laundry-collection-property')).toBe(
+        'No saved address is chosen. Select “Enter an address” to type one.',
+      );
+      const block = document.querySelector('#laundry-collection-fee')!.closest('fieldset[data-leg]')!;
+      expect(block.textContent).not.toContain('Choose a saved address.');
+      // Following the error: the typed fields replace it, and the radio is no longer described by it.
+      click('laundry-collection-source-typed');
+      expect(typed().getAttribute('aria-describedby')).toBeNull();
+      expect(document.querySelector('#laundry-collection-property-error')).toBeNull();
+      expect(document.querySelector('#laundry-collection-addressLabel')).not.toBeNull();
+    },
+  );
+
+  // Browser check BUG-1 (deviation D8): with both legs the form is taller
+  // than the viewport. jsdom has no layout, so the structure is asserted:
+  // every field is in one region capped at the viewport that scrolls, and
+  // the buttons and the failure alert are outside it, always on screen.
+  it('keeps every field in one viewport-capped scroll region, with the buttons and alert outside it', async () => {
+    start();
+    openCreate();
+    chooseCustomer();
+    click('laundry-intake-COLLECTION');
+    click('laundry-fulfillment-DELIVERY');
+    const regions = dialog()!.querySelectorAll<HTMLElement>('[data-intake-fields]');
+    expect(regions).toHaveLength(1);
+    const region = regions[0];
+    for (const token of ['max-h-[calc(100dvh-14rem)]', 'overflow-y-auto', 'flex', 'flex-col', 'gap-4']) {
+      expect(region.classList).toContain(token);
+    }
+    for (const id of [
+      'laundry-customer',
+      'laundry-intake-COLLECTION',
+      'laundry-collection-fee',
+      'laundry-fulfillment-DELIVERY',
+      'laundry-return-delivery-fee',
+      'laundry-return-delivery-staff',
+    ]) {
+      expect(region.contains(document.getElementById(id))).toBe(true);
+    }
+    expect(region.contains(button('Create order'))).toBe(false);
+    expect(region.contains(button('Cancel'))).toBe(false);
+    // A failure shows outside the region, next to the buttons.
+    typeInto('laundry-collection-fee', '0');
+    typeInto('laundry-return-delivery-fee', '0');
+    chooseOption('laundry-collection-property', 'p1');
+    chooseOption('laundry-return-delivery-property', 'p1');
+    await submitCreate();
+    await act(async () => nav.rejectReceive(new Error('Network down')));
+    const alert = dialog()!.querySelector('[role="alert"]')!;
+    expect(alert.textContent).toBe('Unable to create laundry order.');
+    expect(region.contains(alert)).toBe(false);
+  });
+
+  // Browser check BUG-2: a long staff email must not push a leg past the dialog's edge.
+  it('lets leg blocks and their controls shrink to the dialog width, and sends the full staff id', async () => {
+    start();
+    openCreate();
+    chooseCustomer();
+    click('laundry-intake-COLLECTION');
+    const block = document.querySelector('#laundry-collection-fee')!.closest('fieldset[data-leg]')!;
+    expect(block.classList).toContain('min-w-0');
+    for (const id of ['laundry-collection-staff', 'laundry-collection-property', 'laundry-collection-fee']) {
+      const control = document.getElementById(id)!;
+      expect(control.classList).toContain('w-full');
+      expect(control.classList).toContain('min-w-0');
+    }
+    chooseOption('laundry-collection-property', 'p1');
+    chooseOption('laundry-collection-staff', 's1');
+    typeInto('laundry-collection-fee', '0');
+    await submitCreate();
+    expect(nav.receiveCalls).toEqual([
+      {
+        customerId: 'c1',
+        collection: { assignedStaffId: 's1', propertyId: 'p1', feeMinorUnits: 0 },
+        fulfillmentType: 'PICKUP',
+        intakeMethod: 'COLLECTION',
+      },
+    ]);
+  });
+
+  it('hides the staff picker from CUSTOMER_SUPPORT and skips the staff read, but lets them book a time', async () => {
+    nav.role = 'CUSTOMER_SUPPORT';
+    start();
+    openCreate();
+    chooseCustomer();
+    click('laundry-intake-COLLECTION');
+    expect(document.querySelector('#laundry-collection-staff')).toBeNull();
+    expect(nav.staffQueries.length).toBeGreaterThan(0);
+    expect(nav.staffQueries.every((options) => options.skip === true)).toBe(true);
+    chooseOption('laundry-collection-property', 'p1');
+    typeInto('laundry-collection-fee', '0');
+    typeInto('laundry-collection-scheduled-at', '2026-12-13T08:00');
+    await submitCreate();
+    expect(nav.receiveCalls).toEqual([
+      {
+        customerId: 'c1',
+        collection: { feeMinorUnits: 0, propertyId: 'p1', scheduledAt: '2026-12-13T08:00:00+08:00' },
+        fulfillmentType: 'PICKUP',
+        intakeMethod: 'COLLECTION',
+      },
+    ]);
+  });
+
+  it('shows a server 400 that names a leg field on that field and focuses it', async () => {
+    start();
+    openCreate();
+    chooseCustomer();
+    click('laundry-intake-COLLECTION');
+    click('laundry-collection-source-typed');
+    typeInto('laundry-collection-addressLabel', 'Home');
+    typeInto('laundry-collection-addressLine1', '12 Mabini St');
+    typeInto('laundry-collection-city', 'Makati');
+    typeInto('laundry-collection-region', 'Metro Manila');
+    typeInto('laundry-collection-postalCode', '1200');
+    typeInto('laundry-collection-fee', '50');
+    await submitCreate();
+    expect(nav.receiveCalls).toHaveLength(1);
+    await act(async () =>
+      nav.rejectReceive({
+        graphQLErrors: [
+          {
+            extensions: {
+              originalError: {
+                message: [
+                  'collection.feeMinorUnits must not be greater than 2147483647',
+                  'collection.address.city must be shorter than or equal to 100 characters',
+                ],
+              },
+            },
+          },
+        ],
+      }),
+    );
+    runFocusTimer();
+    expect(fieldError('laundry-collection-city')).toBe('collection.address.city must be shorter than or equal to 100 characters');
+    expect(fieldError('laundry-collection-fee')).toBe('collection.feeMinorUnits must not be greater than 2147483647');
+    // The address comes before the fee in the form.
+    expect(document.activeElement).toBe(document.querySelector('#laundry-collection-city'));
+    expect(dialog()!.querySelector('[role="alert"]')).toBeNull();
+    expect(button('Create order').disabled).toBe(false);
+  });
+
+  it('shows the server message with the failure when it names no form field (a saved address the server refuses)', async () => {
+    start();
+    openCreate();
+    chooseCustomer();
+    click('laundry-intake-COLLECTION');
+    chooseOption('laundry-collection-property', 'p1');
+    typeInto('laundry-collection-fee', '0');
+    await submitCreate();
+    await act(async () =>
+      nav.rejectReceive({
+        graphQLErrors: [
+          { extensions: { originalError: { message: 'Saved address field city is not valid for delivery: required' } } },
+        ],
+      }),
+    );
+    expect(dialog()!.querySelector('[role="alert"]')!.textContent).toBe(
+      'Unable to create laundry order. Saved address field city is not valid for delivery: required',
+    );
+  });
+
+  it('clears a chosen saved address when the customer changes', async () => {
+    nav.customerResults['%zz%'] = { nodes: [{ ...ANA, id: 'c9', fullName: 'Zz Cruz' }] };
+    nav.properties.c9 = [{ id: 'p9', label: 'Shop', addressLine1: '1 Rizal Ave' }];
+    start();
+    openCreate();
+    chooseCustomer();
+    click('laundry-intake-COLLECTION');
+    chooseOption('laundry-collection-property', 'p1');
+    chooseCustomer('zz');
+    expect(document.querySelector<HTMLSelectElement>('#laundry-collection-property')!.value).toBe('');
+    typeInto('laundry-collection-fee', '0');
+    await submitCreate();
+    expect(nav.receiveCalls).toEqual([]);
+    expect(fieldError('laundry-collection-property')).toBe('Choose a saved address.');
   });
 });

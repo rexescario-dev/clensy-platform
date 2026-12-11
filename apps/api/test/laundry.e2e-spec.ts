@@ -114,7 +114,23 @@ describe('Laundry (e2e)', () => {
     const received = await gql(
       cookie,
       `mutation($i: ReceiveLaundryOrderInput!){ receiveLaundryOrder(input:$i){ id status } }`,
-      { i: { customerId, fulfillmentType: 'DELIVERY' } },
+      {
+        i: {
+          customerId,
+          fulfillmentType: 'DELIVERY',
+          // Amendment #42 §10: a `DELIVERY` intake books its return trip.
+          returnDelivery: {
+            address: {
+              addressLabel: 'Home',
+              addressLine1: '1 Laundry Lane',
+              city: 'Makati',
+              postalCode: '1200',
+              region: 'Metro Manila',
+            },
+            feeMinorUnits: 0,
+          },
+        },
+      },
     );
     expect(received.body.errors).toBeUndefined();
     const orderId = received.body.data.receiveLaundryOrder.id;
@@ -200,12 +216,41 @@ describe('Laundry (e2e)', () => {
       'startLaundryProcessing',
       'markLaundryOrderReady',
       'markLaundryOrderAwaitingDelivery',
-      'completeLaundryOrder',
     ]) {
       const r = await gql(
         cookie,
         `mutation($i: LaundryOrderRefInput!){ ${m}(input:$i){ status } }`,
         { i: { orderId } },
+      );
+      expect(r.body.errors).toBeUndefined();
+    }
+    // Laundry Logistics spec §4.7: the order completes through its return
+    // delivery (schedule -> start -> complete), which writes
+    // `laundry_order.completed`.
+    const legs = await gql(
+      cookie,
+      `query($id: ID!){ laundryLogistics(laundryOrderId:$id){ id direction } }`,
+      { id: orderId },
+    );
+    expect(legs.body.errors).toBeUndefined();
+    expect(legs.body.data.laundryLogistics).toEqual([
+      { direction: 'RETURN_DELIVERY', id: expect.any(String) },
+    ]);
+    const legId = legs.body.data.laundryLogistics[0].id;
+    const scheduled = await gql(
+      cookie,
+      `mutation($i: ScheduleLaundryLogisticsLegInput!){ scheduleLaundryLogisticsLeg(input:$i){ status } }`,
+      { i: { legId, scheduledAt: '2026-12-12T09:30:00+08:00' } },
+    );
+    expect(scheduled.body.errors).toBeUndefined();
+    for (const m of [
+      'startLaundryLogisticsLeg',
+      'completeLaundryLogisticsLeg',
+    ]) {
+      const r = await gql(
+        cookie,
+        `mutation($i: LaundryLogisticsLegRefInput!){ ${m}(input:$i){ status } }`,
+        { i: { legId } },
       );
       expect(r.body.errors).toBeUndefined();
     }

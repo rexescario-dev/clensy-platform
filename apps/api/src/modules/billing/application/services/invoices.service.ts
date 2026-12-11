@@ -18,7 +18,15 @@ import type {
   OrderForInvoicingLine,
 } from '../../../laundry/application/services/order-for-invoicing';
 import { LaundryOrderStatus } from '../../../laundry/domain/laundry-order-status';
+import {
+  LaundryLogisticsReader,
+  LegFeeForInvoicing,
+} from '../../../logistics/application/services/laundry-logistics-reader';
+import { LaundryLogisticsDirection } from '../../../logistics/domain/laundry-logistics-direction';
+import { PricingUnit } from '../../../catalog/domain/pricing-unit';
 import { Invoice } from '../../domain/invoice';
+import { InvoiceLineKind } from '../../domain/invoice-line-kind';
+import { MAX_INVOICE_MINOR_UNITS } from '../../domain/invoice-limits';
 import { computeInvoiceTotals } from '../../domain/invoice-totals';
 import {
   formatInvoiceNumber,
@@ -46,13 +54,60 @@ const ENTITY_TYPE = 'invoice';
 // PRICED..COMPLETED. The excluded set is explicit so a new #37 exceptional
 // state forces this spec to be revisited rather than silently becoming
 // billable.
+//
+// `AWAITING_COLLECTION` (Amendment #42, §11.1 item 5) is unpriced, so the
+// `totalMinorUnits` check already refuses it; it is listed so the refusal
+// does not rest on the null total alone (Laundry Logistics spec §4.8).
 const EXCLUDED_STATUSES: ReadonlySet<LaundryOrderStatus> = new Set([
+  LaundryOrderStatus.AWAITING_COLLECTION,
   LaundryOrderStatus.CANCELLED,
   LaundryOrderStatus.REJECTED,
   LaundryOrderStatus.LOST,
   LaundryOrderStatus.DAMAGED,
   LaundryOrderStatus.REFUNDED,
 ]);
+
+// One invoice line per logistics leg with a fee above zero (Laundry
+// Logistics spec §4.8; Amendment #42, §11.1 item 2). The description is
+// frozen English text, as service-line names are.
+const FEE_LINE: Readonly<
+  Record<
+    LaundryLogisticsDirection,
+    { kind: InvoiceLineKind; description: string }
+  >
+> = {
+  [LaundryLogisticsDirection.COLLECTION]: {
+    description: 'Collection',
+    kind: InvoiceLineKind.COLLECTION_FEE,
+  },
+  [LaundryLogisticsDirection.RETURN_DELIVERY]: {
+    description: 'Return delivery',
+    kind: InvoiceLineKind.RETURN_DELIVERY_FEE,
+  },
+};
+
+interface InvoiceLinePayload {
+  kind: InvoiceLineKind;
+  description: string;
+  quantity: number;
+  unit: PricingUnit;
+  rateMinorUnits: number;
+  amountMinorUnits: number;
+}
+
+// Fee lines in the reader's order (collection first). A zero fee adds no
+// line; quantity 1, FLAT, rate = amount = the leg's fee.
+function feeLinePayloads(fees: LegFeeForInvoicing[]): InvoiceLinePayload[] {
+  return fees
+    .filter((fee) => fee.feeMinorUnits > 0)
+    .map((fee) => ({
+      ...FEE_LINE[fee.direction],
+      amountMinorUnits: fee.feeMinorUnits,
+      quantity: 1,
+      rateMinorUnits: fee.feeMinorUnits,
+      unit: PricingUnit.FLAT,
+    }));
+}
 
 // Integer-only peso formatting for the B3 message (#222 planning decision
 // c; the payments `formatPesos` shape). B3 fires only when net paid > 0.
@@ -69,6 +124,7 @@ export class InvoicesService {
     @InjectRepository(InvoiceEntity)
     private readonly invoiceRepository: Repository<InvoiceEntity>,
     private readonly laundryOrdersService: LaundryOrdersService,
+    private readonly logisticsReader: LaundryLogisticsReader,
     private readonly servicesService: ServicesService,
     private readonly addOnsService: AddOnsService,
     @Inject(AUDIT_LOGGER) private readonly auditLogger: AuditLogger,
@@ -77,71 +133,70 @@ export class InvoicesService {
   ) {}
 
   // The generation of an immutable invoice from a priced laundry order
-  // (spec §4.3, §4.4, §4.6). All eligibility and catalog-resolution checks
-  // run BEFORE the write transaction. "Already invoiced" means an ACTIVE
-  // (non-VOID) invoice exists (Invoice Voiding spec §4.5); the partial
-  // unique index `uq_invoice_active_laundry_order` — not the pre-check — is
-  // the concurrency correctness mechanism for one active invoice per order.
+  // (spec §4.3, §4.4, §4.6; Amendment #42, §11.1 items 2–8). The whole body
+  // runs inside one transaction (#42 plan decision y), in this order: lock
+  // the order row → eligibility → active check → predecessor lookup →
+  // catalog resolution → logistics fee read → totals → number allocation →
+  // saves → audit. Every refusal (not found, ineligible, active invoice,
+  // unresolvable catalog id, invoice total above MAX_INVOICE_MINOR_UNITS: a
+  // 400 raised before number allocation) is thrown inside the callback, so the
+  // transaction rolls back and nothing is written; no invoice number is
+  // consumed because the counter increment rolls back with it.
+  //
+  // Correctness mechanisms:
+  // - The ORDER LOCK (`lockOrderForInvoicing`, `pessimistic_write`) is taken
+  //   first. A logistics fee change takes the same lock before its fee-lock
+  //   read (`hasActiveInvoice`), so a fee change and a generation for one
+  //   order serialize: the invoice copies the new fee, or the fee change is
+  //   refused (Laundry Logistics spec §4.8). The legs are read unlocked,
+  //   under the order lock.
+  // - The ACTIVE INDEX `uq_invoice_active_laundry_order` is the concurrency
+  //   mechanism for one active (non-VOID) invoice per order (Invoice Voiding
+  //   spec §4.5); the in-transaction check gives the plain message first.
+  //   `uq_invoice_replaces_invoice` makes a second replacement of the same
+  //   void invoice lose. Both map to `ConflictException`
+  //   (`isInvoiceGenerationConflict`).
+  // - The FEE-KIND INDEX `uq_invoice_line_fee_kind` allows at most one line
+  //   of each fee kind per invoice. Generation never writes two (an order
+  //   has at most one leg per direction), so a violation is a programming
+  //   error and is rethrown unchanged (a 500).
   //
   // Replacement (Invoice Voiding spec §4.5, §4.6 guarantees 4–6): after the
   // in-transaction active check, and never before it, the server reads the
   // order's void invoice that no invoice replaces yet and links the new
-  // invoice to it (`replacesInvoiceId`). `uq_invoice_replaces_invoice` makes
-  // a second replacement of the same void invoice lose, like the active
-  // index; both map to `ConflictException` (`isInvoiceGenerationConflict`).
+  // invoice to it (`replacesInvoiceId`). A replacement copies the order's
+  // current fees (Amendment #42, §11.1 item 6).
   //
-  // Tenancy (#87 slice decisions 6, 9, 11): the order is read in the
-  // caller's tenant; the invoice, its number and its audit event take the
-  // scoped order row's tenant. Allocation, the invoice/line saves and the
-  // audit run on the one transaction manager, and a conflict loser's
-  // `ConflictException` is raised inside the callback, so TypeORM rolls the
-  // counter increment back before the caller sees it.
+  // Tenancy (#87 slice decisions 6, 9, 11): the order is locked in the
+  // caller's tenant; the invoice, its number, the fee read and the audit
+  // event take the scoped order row's tenant.
   async generateFromOrder(
     command: GenerateInvoiceFromOrderCommand,
   ): Promise<Invoice> {
     const issueDate = new Date();
-
-    const order = await this.laundryOrdersService.getOrderForInvoicing(
-      command.laundryOrderId,
-      command.tenantId,
-    );
-    if (!order) {
-      throw new NotFoundException(
-        `Laundry order ${command.laundryOrderId} not found`,
-      );
-    }
-    this.assertEligible(order);
-
-    const existing = await this.invoiceRepository.findOneBy({
-      laundryOrderId: order.id,
-      tenantId: order.tenantId,
-      paymentStatus: Not(InvoicePaymentStatus.VOID),
-    });
-    if (existing) {
-      throw new ConflictException(
-        'An invoice already exists for this laundry order',
-      );
-    }
-
-    const linePayloads = await this.buildLinePayloads(
-      order.lines,
-      command.tenantId,
-    );
-    const { subtotalMinorUnits, totalMinorUnits } = computeInvoiceTotals({
-      discountMinorUnits: 0,
-      lineAmountsMinorUnits: linePayloads.map((l) => l.amountMinorUnits),
-    });
     const dueDate =
       command.paymentTerms === InvoicePaymentTerms.PAY_NOW ? issueDate : null;
 
     return this.dataSource.transaction((manager) =>
       runAuditInTransaction(manager, async () => {
-        const raced = await manager.findOneBy(InvoiceEntity, {
+        const order = await this.laundryOrdersService.lockOrderForInvoicing(
+          manager,
+          command.laundryOrderId,
+          command.tenantId,
+        );
+        if (!order) {
+          throw new NotFoundException(
+            `Laundry order ${command.laundryOrderId} not found`,
+          );
+        }
+        this.assertEligible(order);
+
+        const active = await manager.findOneBy(InvoiceEntity, {
           laundryOrderId: order.id,
           tenantId: order.tenantId,
           paymentStatus: Not(InvoicePaymentStatus.VOID),
         });
-        if (raced) {
+        if (active) {
           throw new ConflictException(
             'An invoice already exists for this laundry order',
           );
@@ -151,6 +206,33 @@ export class InvoicesService {
           order.tenantId,
           order.id,
         );
+
+        const orderLines = await this.buildLinePayloads(
+          manager,
+          order.lines,
+          command.tenantId,
+        );
+        const fees = await this.logisticsReader.listFeesForInvoicing(
+          manager,
+          order.id,
+          order.tenantId,
+        );
+        const linePayloads = [...orderLines, ...feeLinePayloads(fees)];
+        const { subtotalMinorUnits, totalMinorUnits } = computeInvoiceTotals({
+          discountMinorUnits: 0,
+          lineAmountsMinorUnits: linePayloads.map((l) => l.amountMinorUnits),
+        });
+
+        // Order lines plus fee lines can pass the int4 column bound; refuse
+        // here, before a number is allocated, rather than fail as 22003.
+        if (
+          subtotalMinorUnits > MAX_INVOICE_MINOR_UNITS ||
+          totalMinorUnits > MAX_INVOICE_MINOR_UNITS
+        ) {
+          throw new BadRequestException(
+            'Invoice total exceeds the maximum of ₱21,474,836.47',
+          );
+        }
 
         const invoiceNumber = formatInvoiceNumber(
           await allocateInvoiceNumber(manager, order.tenantId),
@@ -174,6 +256,8 @@ export class InvoicesService {
         });
         await this.saveInvoice(manager, invoice);
 
+        // Order lines first, then the fee lines (collection first); the
+        // `Invoice.lines` default sort reads them back by `kind`.
         for (const payload of linePayloads) {
           const line = manager.create(InvoiceLineEntity, {
             invoiceId: invoice.id,
@@ -211,6 +295,25 @@ export class InvoicesService {
       return null;
     }
     return this.invoiceRepository.findOneBy({ id, tenantId });
+  }
+
+  // The fee lock read (Laundry Logistics spec §4.8, D10; #42 plan decision
+  // z): does the order have an active (non-VOID) invoice? Runs on the
+  // caller's manager, inside its transaction and after it took the laundry
+  // order row lock, so a fee change and a generation for the same order
+  // serialize on that lock. Scoped by `{ laundryOrderId, tenantId }`.
+  hasActiveInvoice(
+    manager: EntityManager,
+    laundryOrderId: string,
+    tenantId: string,
+  ): Promise<boolean> {
+    return manager.exists(InvoiceEntity, {
+      where: {
+        laundryOrderId,
+        paymentStatus: Not(InvoicePaymentStatus.VOID),
+        tenantId,
+      },
+    });
   }
 
   // Voids an invoice that holds no money (Invoice Voiding spec §4.4, §4.6).
@@ -295,17 +398,10 @@ export class InvoicesService {
   }
 
   private async buildLinePayloads(
+    manager: EntityManager,
     lines: OrderForInvoicingLine[],
     tenantId: string,
-  ): Promise<
-    Array<{
-      description: string;
-      quantity: number;
-      unit: OrderForInvoicingLine['pricingSnapshot']['unit'];
-      rateMinorUnits: number;
-      amountMinorUnits: number;
-    }>
-  > {
+  ): Promise<InvoiceLinePayload[]> {
     const serviceIds = lines
       .map((l) => l.serviceId)
       .filter((id): id is string => id !== null);
@@ -316,10 +412,19 @@ export class InvoicesService {
     // Application-level same-tenant check (#84 slice decision 9): a line
     // whose catalog row belongs to another tenant does not resolve here and
     // falls through to the existing "could not be resolved" 400 below.
-    const [services, addOns] = await Promise.all([
-      this.servicesService.getServicesByIds(serviceIds, tenantId),
-      this.addOnsService.getAddOnsByIds(addOnIds, tenantId),
-    ]);
+    // Both reads run on the transaction manager, one after the other (a
+    // transaction's connection runs one query at a time), so generation
+    // never takes a second pool connection while it holds the order lock.
+    const services = await this.servicesService.getServicesByIds(
+      serviceIds,
+      tenantId,
+      manager,
+    );
+    const addOns = await this.addOnsService.getAddOnsByIds(
+      addOnIds,
+      tenantId,
+      manager,
+    );
     const serviceName = new Map(services.map((s) => [s.id, s.name]));
     const addOnName = new Map(addOns.map((a) => [a.id, a.name]));
 
@@ -344,7 +449,14 @@ export class InvoicesService {
         }
         description = `${name} (add-on)`;
       }
-      return { amountMinorUnits, description, quantity, rateMinorUnits, unit };
+      return {
+        amountMinorUnits,
+        description,
+        kind: InvoiceLineKind.ORDER_LINE,
+        quantity,
+        rateMinorUnits,
+        unit,
+      };
     });
   }
 

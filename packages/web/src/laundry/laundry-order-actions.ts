@@ -52,6 +52,7 @@ export const LAUNDRY_DESTRUCTIVE_VERBS: ReadonlySet<LaundryOrderVerb> = new Set<
 // §4.3), plus the state-preserving re-weigh of a `WEIGHED` order (§4.4).
 // Presentation only: the server re-checks every verb.
 const LEGAL_VERBS: Readonly<Record<LaundryOrderStatus, readonly LaundryOrderVerb[]>> = {
+  AWAITING_COLLECTION: ['cancel'],
   AWAITING_DELIVERY: ['complete', 'markLost', 'markDamaged', 'refund'],
   AWAITING_PAYMENT: ['markPaid', 'cancel'],
   AWAITING_PICKUP: ['complete', 'markLost', 'markDamaged', 'refund'],
@@ -119,15 +120,20 @@ export function canReceiveLaundryOrder(role: AdminRole | undefined): boolean {
 // The verbs a screen may show: matrix-legal ∩ fulfillment branch ∩ the
 // actor's role (lifecycle spec §4.9, Amendment #164 §8.4.4), in
 // `LAUNDRY_ORDER_VERBS` order. A missing role (still loading) sees nothing.
+// `hasOpenReturnLeg` (logistics spec §4.7, lifecycle §10.1 item 13) hides
+// `complete` from an `AWAITING_DELIVERY` order while its return-delivery leg
+// is open; the leg's own Complete or Cancel moves the order on.
 export function laundryOrderActions(
   status: LaundryOrderStatus,
   fulfillmentType: LaundryFulfillmentType,
   role: AdminRole | undefined,
+  hasOpenReturnLeg = false,
 ): LaundryOrderVerb[] {
   if (role === undefined) return [];
   return LAUNDRY_ORDER_VERBS.filter((verb) => {
     const legal = verb === 'generateInvoice' ? INVOICEABLE.has(status) : LEGAL_VERBS[status].includes(verb);
     if (!legal || !VERB_ROLES[verb].includes(role)) return false;
+    if (verb === 'complete' && status === 'AWAITING_DELIVERY' && hasOpenReturnLeg) return false;
     if (verb === 'markAwaitingPickup') return fulfillmentType === 'PICKUP';
     if (verb === 'markAwaitingDelivery') return fulfillmentType === 'DELIVERY';
     return true;

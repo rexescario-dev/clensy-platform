@@ -9,7 +9,9 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { LaundryLogisticsLegInput } from '../../../logistics/presentation/graphql/logistics.inputs';
 import { LaundryFulfillmentType } from '../../domain/laundry-fulfillment-type';
+import { LaundryIntakeMethod } from '../../domain/laundry-intake-method';
 
 // `@IsString()` (not `@IsUUID()`) on id fields — the `CreateBookingInput`
 // convention: existence is the server-side `NotFoundException` check's job,
@@ -25,6 +27,30 @@ export class ReceiveLaundryOrderInput {
   @Field(() => LaundryFulfillmentType)
   @IsEnum(LaundryFulfillmentType)
   fulfillmentType!: LaundryFulfillmentType;
+
+  // Amendment #42 §10 (plan decision o): defaults to `DROP_OFF`, so existing
+  // clients keep working.
+  @Field(() => LaundryIntakeMethod, {
+    defaultValue: LaundryIntakeMethod.DROP_OFF,
+  })
+  @IsOptional()
+  @IsEnum(LaundryIntakeMethod)
+  intakeMethod?: LaundryIntakeMethod;
+
+  // Required when `intakeMethod` is `COLLECTION`, refused otherwise (the
+  // service checks presence, plan decision q).
+  @Field(() => LaundryLogisticsLegInput, { nullable: true })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => LaundryLogisticsLegInput)
+  collection?: LaundryLogisticsLegInput;
+
+  // Required when `fulfillmentType` is `DELIVERY`, refused otherwise.
+  @Field(() => LaundryLogisticsLegInput, { nullable: true })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => LaundryLogisticsLegInput)
+  returnDelivery?: LaundryLogisticsLegInput;
 }
 
 @InputType()

@@ -77,11 +77,22 @@ export class AddOnsService {
   // given ids — no synthetic entries for missing ones. `tenantId` MUST be in
   // the same `where` as `id: In(ids)` — never fetch by ids then filter in
   // memory (#84 slice decision 6). A foreign id is simply absent.
-  getAddOnsByIds(ids: string[], tenantId: string | null): Promise<AddOn[]> {
+  //
+  // `manager` (#42 Task 7, plan deviation D3): when given, the read runs on
+  // the caller's transaction manager (invoice generation, under its order
+  // lock), so it takes no second pool connection. Without it, unchanged.
+  getAddOnsByIds(
+    ids: string[],
+    tenantId: string | null,
+    manager?: EntityManager,
+  ): Promise<AddOn[]> {
     if (ids.length === 0 || tenantId === null) {
       return Promise.resolve([]);
     }
-    return this.addOnRepository.findBy({ id: In(ids), tenantId });
+    const where = { id: In(ids), tenantId };
+    return manager
+      ? manager.findBy(AddOnEntity, where)
+      : this.addOnRepository.findBy(where);
   }
 
   // Catalog reads are unfiltered (spec §4.1) — no `active` filter; the full

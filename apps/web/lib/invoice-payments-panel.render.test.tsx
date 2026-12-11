@@ -758,3 +758,45 @@ describe('InvoicePaymentsPanel stale submit error (#231)', () => {
     expect(panel.record).toHaveBeenCalledTimes(1);
   });
 });
+
+// #42 decision aa: the host asks the panel to open its own Record payment
+// dialog by raising `recordPaymentRequest`.
+describe('recordPaymentRequest (#42)', () => {
+  function host(role: Role | undefined, request: number) {
+    act(() =>
+      root.render(
+        <ToastProvider>
+          <InvoicePaymentsPanel invoiceId={INVOICE} recordPaymentRequest={request} role={role} viewerId={VIEWER} onChanged={onChanged} />
+        </ToastProvider>,
+      ),
+    );
+  }
+
+  function openDialog(): HTMLElement | null {
+    return document.body.querySelector<HTMLElement>('[role="dialog"]');
+  }
+
+  it('opens the Record payment dialog when the request rises, and records nothing by itself', () => {
+    setInvoice('UNPAID', { due: 5000, paid: 0, total: 5000 }, []);
+    host('FINANCE', 0);
+    expect(openDialog()).toBeNull();
+    host('FINANCE', 1);
+    expect(openDialog()?.querySelector('h2')?.textContent).toBe('Record payment');
+    expect(panel.record).not.toHaveBeenCalled();
+  });
+
+  it('does not open on mount with a non-zero request, or for an unchanged one', () => {
+    setInvoice('UNPAID', { due: 5000, paid: 0, total: 5000 }, []);
+    host('FINANCE', 3);
+    expect(openDialog()).toBeNull();
+    host('FINANCE', 3);
+    expect(openDialog()).toBeNull();
+  });
+
+  it('does not open for a role that cannot record payments', () => {
+    setInvoice('UNPAID', { due: 5000, paid: 0, total: 5000 }, []);
+    host('SCHEDULER', 0);
+    host('SCHEDULER', 1);
+    expect(openDialog()).toBeNull();
+  });
+});

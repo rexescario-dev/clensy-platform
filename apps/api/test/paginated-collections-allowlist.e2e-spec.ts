@@ -119,7 +119,7 @@ const NESTED_CONNECTIONS: Array<{
   {
     field: 'lines',
     parent: 'Invoice',
-    sortColumns: ['createdAt', 'id'],
+    sortColumns: ['createdAt', 'id', 'kind'],
     sortFields: 'InvoiceLineSortFields',
   },
   {

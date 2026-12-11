@@ -1,4 +1,4 @@
-import type { LaundryFulfillmentType, LaundryOrderStatus } from './laundry-order-status';
+import type { LaundryFulfillmentType, LaundryIntakeMethod, LaundryOrderStatus } from './laundry-order-status';
 
 // Pure progress logic, kept out of the `'use client'` component module so a
 // Server Component can call it too.
@@ -27,11 +27,14 @@ export type LaundryHappyPathStatus = Exclude<LaundryOrderStatus, LaundryTerminal
 // Every non-terminal status, mapped once. With `LAUNDRY_TERMINAL_STATUSES`
 // this covers the whole union: a new status fails to compile until it is
 // added to one or the other. `COMPLETED` marks every step done and none
-// current (no `aria-current`). Any other status is the single current step
+// current (no `aria-current`). Slots are for the drop-off path; a COLLECTION
+// path prepends "Awaiting collection" at slot 0 and shifts the rest by one.
+// Any other status is the single current step
 // at that slot of the §4.3 happy path: `AWAITING_PAYMENT` shares the Paid
 // slot with `PAID`, and `AWAITING_PICKUP` / `AWAITING_DELIVERY` share the
 // return slot.
 const PROGRESS_SLOT: Readonly<Record<LaundryHappyPathStatus, number>> = {
+  AWAITING_COLLECTION: 0,
   AWAITING_DELIVERY: 6,
   AWAITING_PAYMENT: 3,
   AWAITING_PICKUP: 6,
@@ -57,8 +60,12 @@ export function isLaundryTerminalStatus(status: LaundryOrderStatus): status is L
 export function laundryHappyPathSteps(
   status: LaundryHappyPathStatus,
   fulfillmentType: LaundryFulfillmentType,
+  intakeMethod: LaundryIntakeMethod = 'DROP_OFF',
 ): LaundryProgressStep[] {
-  const slot = PROGRESS_SLOT[status];
+  // AWAITING_COLLECTION only exists for a COLLECTION order, so it always
+  // renders the collection path.
+  const collection = intakeMethod === 'COLLECTION' || status === 'AWAITING_COLLECTION';
+  const slot = collection && status !== 'AWAITING_COLLECTION' ? PROGRESS_SLOT[status] + 1 : PROGRESS_SLOT[status];
   const returnStep: LaundryOrderStatus =
     status === 'AWAITING_DELIVERY' || status === 'AWAITING_PICKUP'
       ? status
@@ -66,6 +73,7 @@ export function laundryHappyPathSteps(
         ? 'AWAITING_PICKUP'
         : 'AWAITING_DELIVERY';
   const path: LaundryOrderStatus[] = [
+    ...(collection ? (['AWAITING_COLLECTION'] as const) : []),
     'RECEIVED',
     'WEIGHED',
     'PRICED',
@@ -85,6 +93,7 @@ export function laundryHappyPathSteps(
 export function laundryProgressSteps(
   status: LaundryOrderStatus,
   fulfillmentType: LaundryFulfillmentType,
+  intakeMethod: LaundryIntakeMethod = 'DROP_OFF',
 ): LaundryProgressStep[] | null {
-  return isLaundryTerminalStatus(status) ? null : laundryHappyPathSteps(status, fulfillmentType);
+  return isLaundryTerminalStatus(status) ? null : laundryHappyPathSteps(status, fulfillmentType, intakeMethod);
 }

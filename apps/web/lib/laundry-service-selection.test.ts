@@ -75,8 +75,8 @@ describe('laundryServicesView', () => {
     return 'none';
   }
 
-  it('covers all 15 statuses and all 7 roles', () => {
-    expect(LAUNDRY_ORDER_STATUSES).toHaveLength(15);
+  it('covers all 16 statuses and all 7 roles', () => {
+    expect(LAUNDRY_ORDER_STATUSES).toHaveLength(16);
     expect(ADMIN_ROLES).toHaveLength(7);
   });
 

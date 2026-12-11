@@ -14,6 +14,9 @@ import { CustomersService } from '../../customers/application/services/customers
 import { PropertiesService } from '../../customers/application/services/properties.service';
 import { LaundryModule } from '../../laundry/laundry.module';
 import { LaundryOrdersService } from '../../laundry/application/services/laundry-orders.service';
+import { LaundryLogisticsLegWriter } from '../../logistics/application/services/laundry-logistics-leg-writer';
+import { LaundryLogisticsReader } from '../../logistics/application/services/laundry-logistics-reader';
+import { LogisticsCoreModule } from '../../logistics/logistics-core.module';
 import { InvoicePaymentWriter } from '../application/services/invoice-payment-writer';
 import { InvoicesService } from '../application/services/invoices.service';
 import { BillingModule } from '../billing.module';
@@ -51,15 +54,30 @@ class FakeCatalogModule {}
   providers: [
     {
       provide: LaundryOrdersService,
-      useValue: { getOrderForInvoicing: jest.fn() },
+      useValue: { lockOrderForInvoicing: jest.fn() },
     },
   ],
 })
 class FakeLaundryModule {}
 
-// BillingModule imports Laundry/Catalog/Customers for their application
-// SERVICES only — never their entities (#38 spec §4.1). This proves the
-// module resolves `InvoicesService` with those modules faked out.
+// The logistics core also pulls in `AdminsModule`'s and its own
+// repositories; billing needs only the reader (#42 plan decision a, y).
+@Module({
+  exports: [LaundryLogisticsLegWriter, LaundryLogisticsReader],
+  providers: [
+    { provide: LaundryLogisticsLegWriter, useValue: {} },
+    {
+      provide: LaundryLogisticsReader,
+      useValue: { listFeesForInvoicing: jest.fn() },
+    },
+  ],
+})
+class FakeLogisticsCoreModule {}
+
+// BillingModule imports Laundry/Catalog/Customers/LogisticsCore for their
+// application SERVICES only — never their entities (#38 spec §4.1; #42 plan
+// decision a). This proves the module resolves `InvoicesService` with those
+// modules faked out.
 describe('BillingModule — module-internal DI wiring', () => {
   let moduleRef: TestingModule;
 
@@ -73,6 +91,8 @@ describe('BillingModule — module-internal DI wiring', () => {
       .useModule(FakeCustomersModule)
       .overrideModule(CatalogModule)
       .useModule(FakeCatalogModule)
+      .overrideModule(LogisticsCoreModule)
+      .useModule(FakeLogisticsCoreModule)
       .overrideProvider(getRepositoryToken(InvoiceEntity))
       .useValue({ findOneBy: jest.fn(), metadata: { columns: [] } })
       .overrideProvider(getRepositoryToken(InvoiceLineEntity))
@@ -88,6 +108,15 @@ describe('BillingModule — module-internal DI wiring', () => {
 
   it('resolves InvoicesService without registering Laundry/Catalog/Customers entities', () => {
     expect(moduleRef.get(InvoicesService)).toBeInstanceOf(InvoicesService);
+  });
+
+  it('injects the LaundryLogisticsReader exported by the imported LogisticsCoreModule', () => {
+    const reader = moduleRef.get(LaundryLogisticsReader);
+    // Element access reaches the private constructor parameter.
+    expect(moduleRef.get(InvoicesService)['logisticsReader']).toBe(reader);
+    expect(
+      Reflect.getMetadata('imports', BillingModule) as unknown[],
+    ).toContain(LogisticsCoreModule);
   });
 
   it('resolves AUDIT_LOGGER from the imported AuditModule', () => {

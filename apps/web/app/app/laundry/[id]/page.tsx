@@ -7,6 +7,7 @@ import {
   LAUNDRY_STATUS_TONE,
   LaundryOrderProgress,
   formatWeightGrams,
+  hasOpenReturnLeg,
   laundryOrderActions,
   useClensyTranslations,
   type LaundryOrderVerb,
@@ -15,11 +16,14 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import { LaundryInvoiceCard, LaundryOrderPaymentCard } from '../../../../components/laundry/laundry-invoice-payment';
+import { LaundryLogisticsSection } from '../../../../components/laundry/laundry-logistics-section';
+import { PayOnDeliveryNotice, payOnDeliveryDue } from '../../../../components/laundry/pay-on-delivery-notice';
 import { LaundryOrderActions } from '../../../../components/laundry/laundry-order-actions';
 import { LaundryServicesEditor } from '../../../../components/laundry/laundry-services-editor';
 import { LaundryPriceCard } from '../../../../components/laundry/laundry-price-card';
 import { LaundryWeighingEditor } from '../../../../components/laundry/laundry-weighing-editor';
 import { formatMinorUnits } from '../../../../lib/format-price';
+import { canRecordPayment } from '../../../../lib/invoice-payments';
 import { selectOrderInvoices } from '../../../../lib/invoice-voiding';
 import { laundryInvoiceView, laundryPaymentFailureAlert, laundryPaymentView } from '../../../../lib/laundry-invoice-payment';
 import { isUuid } from '../../../../lib/laundry-order-list-query';
@@ -30,13 +34,14 @@ import {
   type LaundryActionVerb,
 } from '../../../../lib/laundry-order-lifecycle-actions';
 import {
-  LAUNDRY_ORDER_SECTIONS,
   currentLaundryOrderSection,
   formatLaundryOrderTime,
   laundryOrderSectionId,
+  laundryOrderShowsLogistics,
   laundryRoleLookup,
   laundryWeighingView,
   resolvedInvoiceNodes,
+  visibleLaundryOrderSections,
   type LaundryOrderSection,
 } from '../../../../lib/laundry-order-page';
 import {
@@ -53,6 +58,7 @@ import {
 } from '../../../../lib/use-laundry-service-selection';
 import { useConfirmLaundryPrice, type ConfirmLaundryPriceState } from '../../../../lib/use-confirm-laundry-price';
 import { useGenerateLaundryInvoice, type GenerateLaundryInvoiceState } from '../../../../lib/use-generate-laundry-invoice';
+import { useLaundryLogistics } from '../../../../lib/use-laundry-logistics';
 import { useLaundryMutationLock, type LaundryMutationLock } from '../../../../lib/use-laundry-mutation-lock';
 import { useLaundryOrderTransition, type LaundryOrderTransitionState } from '../../../../lib/use-laundry-order-transition';
 
@@ -102,6 +108,19 @@ function LaundryOrderWorkspace({ id }: { id: string }) {
   // card and the Actions buttons and confirm dialog share it (#165).
   const transition = useLaundryOrderTransition({ lock, orderId: id, refetch: () => orderQuery.refetch() });
   const generateInvoice = useGenerateLaundryInvoice({ lock, orderId: id, refetch: () => invoiceQuery.refetch() });
+  // #42 spec §4.13: the order's legs, read only for an order with logistics
+  // (decided from the loaded order alone, `laundryOrderShowsLogistics`).
+  const loadedOrder = orderQuery.data?.laundryOrder;
+  const showLogistics = loadedOrder ? laundryOrderShowsLogistics(loadedOrder) : false;
+  const logistics = useLaundryLogistics({
+    orderId: id,
+    lock,
+    refetchOrder: () => orderQuery.refetch(),
+    skip: !validId || !showLogistics,
+  });
+  // Raised by the pay-on-delivery notice to open the invoice panel's own
+  // Record payment dialog (#42 decision aa).
+  const [recordPaymentRequest, setRecordPaymentRequest] = useState(0);
   // The destructive verb whose confirmation is open, and the one whose
   // confirmation has been submitted. The dialog's `confirming` is only its
   // own submission, so an unrelated mutation never makes an unsubmitted
@@ -153,7 +172,15 @@ function LaundryOrderWorkspace({ id }: { id: string }) {
   // no invoice. The unresolved states are unchanged.
   const { active, voided } = selectOrderInvoices(invoices ?? []);
   const activeInvoices = invoices === undefined ? undefined : active ? [active] : [];
-  const verbs = laundryOrderActions(order.status, order.fulfillmentType, role);
+  // Spec §4.7, §4.13: Complete is not offered from AWAITING_DELIVERY while
+  // the return leg is open. Until the legs load (or when they fail to), a
+  // DELIVERY order is treated as having one, so Complete never flashes on;
+  // the server's guard decides either way.
+  const openReturnLeg =
+    logistics.legs !== undefined ? hasOpenReturnLeg(logistics.legs) : showLogistics && order.fulfillmentType === 'DELIVERY';
+  const verbs = laundryOrderActions(order.status, order.fulfillmentType, role, openReturnLeg);
+  const sections = visibleLaundryOrderSections(showLogistics);
+  const payOnDelivery = logistics.legs !== undefined && payOnDeliveryDue(logistics.legs, active ?? undefined);
   const current = currentLaundryOrderSection({
     invoiceExists: activeInvoices === undefined ? undefined : activeInvoices.length > 0,
     status: order.status,
@@ -175,7 +202,7 @@ function LaundryOrderWorkspace({ id }: { id: string }) {
         }
       />
 
-      <LaundryOrderProgress status={order.status} fulfillmentType={order.fulfillmentType} />
+      <LaundryOrderProgress status={order.status} fulfillmentType={order.fulfillmentType} intakeMethod={order.intakeMethod} />
 
       <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <SummaryItem term={t('order.summary.customer')}>{order.customer.fullName}</SummaryItem>
@@ -188,6 +215,18 @@ function LaundryOrderWorkspace({ id }: { id: string }) {
         </SummaryItem>
       </dl>
 
+      {payOnDelivery && active ? (
+        <PayOnDeliveryNotice
+          amountDueMinorUnits={active.amountDueMinorUnits}
+          canRecordPayment={canRecordPayment(role, active.paymentStatus)}
+          disabled={lock.held}
+          onRecordPayment={() => {
+            setRecordPaymentRequest((current) => current + 1);
+            document.getElementById(laundryOrderSectionId('invoice'))?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+          }}
+        />
+      ) : null}
+
       {roleLookup === 'failed' ? (
         <p role="alert" className="text-sm text-red-600">
           {t('error.account')}
@@ -196,7 +235,7 @@ function LaundryOrderWorkspace({ id }: { id: string }) {
 
       <nav aria-label={t('order.sectionsLabel')}>
         <ul className="flex gap-3 overflow-x-auto">
-          {LAUNDRY_ORDER_SECTIONS.map((section) => (
+          {sections.map((section) => (
             <li key={section} className="shrink-0">
               <a
                 href={`#${laundryOrderSectionId(section)}`}
@@ -213,6 +252,21 @@ function LaundryOrderWorkspace({ id }: { id: string }) {
       <OrderSection section="overview" t={t}>
         <OverviewBody order={order} t={t} />
       </OrderSection>
+
+      {showLogistics ? (
+        <OrderSection section="logistics" t={t}>
+          <LaundryLogisticsSection
+            // Unresolved invoices (loading, or failed) lock the fee with their
+            // own hint: the lock is unknown, and the server's 409 decides.
+            hasActiveInvoice={Boolean(active)}
+            invoicesUnresolved={invoices === undefined}
+            locked={lock.held}
+            logistics={logistics}
+            order={{ id: order.id, customerId: order.customer.id, fulfillmentType: order.fulfillmentType, status: order.status }}
+            role={role}
+          />
+        </OrderSection>
+      ) : null}
 
       <OrderSection section="weighing" t={t}>
         <WeighingBody
@@ -247,6 +301,7 @@ function LaundryOrderWorkspace({ id }: { id: string }) {
           hasMoreInvoices={invoices !== undefined && Boolean(invoiceQuery.data?.invoices.pageInfo.hasNextPage)}
           lock={lock}
           order={order}
+          recordPaymentRequest={recordPaymentRequest}
           role={role}
           transition={transition}
           verbs={verbs}
@@ -561,6 +616,7 @@ function InvoicePaymentBody({
   lock,
   onPaymentsChanged,
   order,
+  recordPaymentRequest,
   role,
   transition,
   verbs,
@@ -585,6 +641,8 @@ function InvoicePaymentBody({
   lock: LaundryMutationLock;
   onPaymentsChanged: () => Promise<unknown>;
   order: LaundryOrderDetail;
+  // #42 decision aa: raised by the pay-on-delivery notice.
+  recordPaymentRequest: number;
   role: Role | undefined;
   transition: LaundryOrderTransitionState;
   verbs: readonly LaundryOrderVerb[];
@@ -598,11 +656,13 @@ function InvoicePaymentBody({
       <LaundryInvoiceCard
         disabled={busy}
         failed={generateInvoice.failed}
+        failure={generateInvoice.failure}
         generating={generateInvoice.generating}
         hasMoreInvoices={hasMoreInvoices}
         invoice={invoices?.[0]}
         invoiceNumbersById={invoiceNumbersById}
         lock={lock}
+        recordPaymentRequest={recordPaymentRequest}
         role={role}
         view={laundryInvoiceView({ error: invoiceError, invoices, loading: invoiceLoading, verbs })}
         viewerId={viewerId}

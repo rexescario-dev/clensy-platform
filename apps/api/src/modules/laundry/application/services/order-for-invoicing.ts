@@ -3,7 +3,7 @@ import { LaundryOrderStatus } from '../../domain/laundry-order-status';
 
 // Read-only projection of a `LaundryOrder` + its lines, shaped for the
 // Billing module's `generateInvoiceFromOrder` (#38 spec §4.1). Returned by
-// `LaundryOrdersService.getOrderForInvoicing`. This is `modules/laundry`'s
+// `LaundryOrdersService.lockOrderForInvoicing`. This is `modules/laundry`'s
 // read contract for billing — `modules/billing` imports this type and the
 // service, never a laundry entity or repository.
 //

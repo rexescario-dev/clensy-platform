@@ -25,6 +25,7 @@ import type { AdminRole } from '../roles/admin-roles';
 //   `priceLaundryOrder` status checks in LaundryOrdersService.weigh / .price;
 //   `assertEligible` + `EXCLUDED_STATUSES` in InvoicesService.
 const SERVER_MATRIX: Record<LaundryOrderStatus, LaundryOrderStatus[]> = {
+  AWAITING_COLLECTION: ['RECEIVED', 'CANCELLED'],
   AWAITING_DELIVERY: ['COMPLETED', 'LOST', 'DAMAGED', 'REFUNDED'],
   AWAITING_PAYMENT: ['PAID', 'CANCELLED'],
   AWAITING_PICKUP: ['COMPLETED', 'LOST', 'DAMAGED', 'REFUNDED'],
@@ -51,7 +52,7 @@ const PRICED_ONWARD: LaundryOrderStatus[] = [
   'PRICED', 'AWAITING_PAYMENT', 'PAID', 'PROCESSING', 'READY', 'AWAITING_PICKUP', 'AWAITING_DELIVERY', 'COMPLETED',
   'CANCELLED', 'LOST', 'DAMAGED', 'REFUNDED',
 ];
-const INVOICE_EXCLUDED: LaundryOrderStatus[] = ['CANCELLED', 'REJECTED', 'LOST', 'DAMAGED', 'REFUNDED'];
+const INVOICE_EXCLUDED: LaundryOrderStatus[] = ['AWAITING_COLLECTION', 'CANCELLED', 'REJECTED', 'LOST', 'DAMAGED', 'REFUNDED'];
 const byTarget = (target: LaundryOrderStatus) => (s: LaundryOrderStatus) => SERVER_MATRIX[s].includes(target);
 const MUTATIONS: Record<string, { legal: (s: LaundryOrderStatus) => boolean; roles: AdminRole[]; verb: LaundryOrderVerb }> = {
   cancelLaundryOrder: { legal: byTarget('CANCELLED'), roles: CANCEL, verb: 'cancel' },
@@ -159,6 +160,29 @@ describe('laundryOrderActions', () => {
         const verbs = laundryOrderActions(status, fulfillment, 'TENANT_OWNER');
         expect(verbs.includes('markAwaitingPickup') && verbs.includes('markAwaitingDelivery')).toBe(false);
       }
+    }
+  });
+});
+
+describe('laundryOrderActions with an open return leg (#42)', () => {
+  it('omits complete from AWAITING_DELIVERY while a return leg is open, and offers it otherwise', () => {
+    expect(laundryOrderActions('AWAITING_DELIVERY', 'DELIVERY', 'OPS_MANAGER', true)).not.toContain('complete');
+    expect(laundryOrderActions('AWAITING_DELIVERY', 'DELIVERY', 'OPS_MANAGER', false)).toContain('complete');
+    expect(laundryOrderActions('AWAITING_DELIVERY', 'DELIVERY', 'OPS_MANAGER')).toContain('complete');
+  });
+
+  it('keeps every other verb on AWAITING_DELIVERY and leaves AWAITING_PICKUP untouched', () => {
+    expect(laundryOrderActions('AWAITING_DELIVERY', 'DELIVERY', 'OPS_MANAGER', true)).toEqual([
+      'markLost', 'markDamaged', 'refund',
+    ]);
+    expect(laundryOrderActions('AWAITING_PICKUP', 'PICKUP', 'OPS_MANAGER', true)).toContain('complete');
+  });
+
+  it('offers cancel on AWAITING_COLLECTION to the CANCEL roles only', () => {
+    for (const role of ADMIN_ROLES) {
+      const expected = CANCEL.includes(role) ? ['cancel'] : [];
+      expect(laundryOrderActions('AWAITING_COLLECTION', 'PICKUP', role)).toEqual(expected);
+      expect(laundryOrderActions('AWAITING_COLLECTION', 'DELIVERY', role)).toEqual(expected);
     }
   });
 });

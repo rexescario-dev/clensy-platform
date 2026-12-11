@@ -9,12 +9,16 @@ const S = LaundryOrderStatus;
 // codebase happens without `assertTransition` first (spec §4.3
 // load-bearing invariant).
 //
+// `AWAITING_COLLECTION` is a creation-only status (Amendment #42): no edge
+// leads into it.
+//
 // `CANCELLED`/`REJECTED`/`REFUNDED` are fully terminal (empty set);
 // `COMPLETED`/`LOST`/`DAMAGED` are semi/success-terminal with a single
 // `-> REFUNDED` edge. The matrix contains no self-edges.
 const MATRIX: Readonly<
   Record<LaundryOrderStatus, ReadonlyArray<LaundryOrderStatus>>
 > = {
+  [S.AWAITING_COLLECTION]: [S.RECEIVED, S.CANCELLED],
   [S.RECEIVED]: [S.WEIGHED, S.REJECTED, S.CANCELLED],
   [S.WEIGHED]: [S.PRICED, S.REJECTED, S.CANCELLED],
   [S.PRICED]: [S.AWAITING_PAYMENT, S.PAID, S.CANCELLED],

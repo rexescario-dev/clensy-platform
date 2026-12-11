@@ -74,9 +74,13 @@ describe('AdminsService.disable — last-active-Tenant-Owner race (real Postgres
     // so every payment would have a dangling recorder, and every invoice
     // would have a dangling voider, anyway. #222 decision k:
     // `fk_invoice_voided_by_staff_tenant` makes `invoice_entity` reference
-    // admins, and `invoice_line_entity` references `invoice_entity`.
+    // admins, and `invoice_line_entity` references `invoice_entity`. #42
+    // decision u: `fk_laundry_logistics_assigned_staff_tenant`,
+    // `fk_laundry_logistics_event_assigned_staff_tenant` and
+    // `fk_laundry_logistics_event_actor_tenant` make both logistics tables
+    // reference admins, and events reference legs.
     await dataSourceA.query(
-      'TRUNCATE TABLE "payment_entity", "invoice_line_entity", "invoice_entity", "admin_user_entity"',
+      'TRUNCATE TABLE "laundry_logistics_event_entity", "laundry_logistics_entity", "payment_entity", "invoice_line_entity", "invoice_entity", "admin_user_entity"',
     );
 
     const noopAuditLogger = {

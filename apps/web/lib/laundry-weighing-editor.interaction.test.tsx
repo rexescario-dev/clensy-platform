@@ -30,6 +30,7 @@ const RECORDED: WeighResult = {
       createdAt: '2026-10-14T09:00:00.000Z',
       customer: { id: 'c1', fullName: 'Ana Reyes' },
       fulfillmentType: 'PICKUP',
+      intakeMethod: 'DROP_OFF',
       lines: { nodes: [], pageInfo: { hasNextPage: false } },
       status: 'WEIGHED',
       totalMinorUnits: null,

@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
-import { DataSource } from 'typeorm';
+import { DataSource, EntityManager, In } from 'typeorm';
 import { AUDIT_LOGGER } from '../../../../platform/audit/application/audit-logger.port';
 import type { AuditLogger } from '../../../../platform/audit/application/audit-logger.port';
 import { runAuditInTransaction } from '../../../../platform/audit/infrastructure/audit-logger.service';
@@ -168,6 +168,50 @@ export class AdminsService {
     );
   }
 
+  // ---- staff reads for other modules (#42 plan decision k) ---------------
+  //
+  // Minimal `{ id, email, isActive }` shapes (Laundry Logistics spec §4.9);
+  // `AdminUserEntity` stays registered only by this module. Every read is
+  // scoped by `tenantId` in the same `where`, so another tenant's account
+  // and any platform admin (`tenantId` null) are never returned.
+
+  // An account that may be assigned to a logistics leg: active, `TENANT`
+  // scope, of this tenant (spec §4.5). Runs on the caller's `manager`, inside
+  // its write transaction. `null` for anything else.
+  async findAssignableStaff(
+    manager: EntityManager,
+    staffId: string,
+    tenantId: string,
+  ): Promise<StaffSummary | null> {
+    const staff = await manager.findOne(AdminUserEntity, {
+      select: { email: true, id: true, isActive: true },
+      where: {
+        id: staffId,
+        tenantId,
+        isActive: true,
+        scope: AdminScope.TENANT,
+      },
+    });
+    return staff ? toStaffSummary(staff) : null;
+  }
+
+  // Display of an assigned or acting account, which may since have been
+  // disabled: returns inactive accounts too, with `isActive: false`.
+  async findStaffByIds(
+    tenantId: string,
+    ids: readonly string[],
+  ): Promise<StaffSummary[]> {
+    if (ids.length === 0) {
+      return [];
+    }
+    const staff = await this.dataSource.getRepository(AdminUserEntity).find({
+      order: { email: 'ASC', id: 'ASC' },
+      select: { email: true, id: true, isActive: true },
+      where: { id: In([...ids]), tenantId },
+    });
+    return staff.map(toStaffSummary);
+  }
+
   // Never returns another tenant's staff or any platform Super Admin.
   list(actor: AuthenticatedPrincipal): Promise<AdminUser[]> {
     const tenantId = requireTenantOwnerTenant(actor);
@@ -175,4 +219,34 @@ export class AdminsService {
       .getRepository(AdminUserEntity)
       .find({ where: { tenantId } });
   }
+
+  // The `assignableLaundryLogisticsStaff` list: active `TENANT`-scope
+  // accounts of this tenant, by email.
+  async listAssignableStaff(tenantId: string): Promise<StaffOption[]> {
+    const staff = await this.dataSource.getRepository(AdminUserEntity).find({
+      order: { email: 'ASC', id: 'ASC' },
+      select: { email: true, id: true },
+      where: { isActive: true, scope: AdminScope.TENANT, tenantId },
+    });
+    return staff.map(({ email, id }) => ({ email, id }));
+  }
+}
+
+export interface StaffSummary {
+  id: string;
+  email: string;
+  isActive: boolean;
+}
+
+export interface StaffOption {
+  id: string;
+  email: string;
+}
+
+function toStaffSummary({
+  email,
+  id,
+  isActive,
+}: Pick<AdminUserEntity, 'email' | 'id' | 'isActive'>): StaffSummary {
+  return { email, id, isActive };
 }

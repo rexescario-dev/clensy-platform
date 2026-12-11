@@ -30,7 +30,8 @@ vi.mock('@clensy/client', async (importOriginal) => ({
   usePriceLaundryOrderMutation: () => [api.price, { loading: false }],
 }));
 
-const { useGenerateLaundryInvoice } = await import('./use-generate-laundry-invoice');
+const { INVOICE_TOTAL_TOO_LARGE_MESSAGE, useGenerateLaundryInvoice } = await import('./use-generate-laundry-invoice');
+const { ApolloError } = await import('@apollo/client');
 const { useLaundryMutationLock } = await import('./use-laundry-mutation-lock');
 type Hook = ReturnType<typeof useGenerateLaundryInvoice>;
 
@@ -98,6 +99,49 @@ afterEach(() => {
   expect(api.awaiting).not.toHaveBeenCalled();
   expect(api.paid).not.toHaveBeenCalled();
   expect(api.price).not.toHaveBeenCalled();
+});
+
+describe('useGenerateLaundryInvoice failure reason (#42 R4)', () => {
+  async function failWith(how: 'reject' | 'resolve', value: unknown) {
+    act(() => {
+      void latest.generate('PAY_NOW');
+    });
+    await settle(api.generates, 0, how, value);
+    await settle(api.refetches, 0, 'resolve', undefined);
+  }
+
+  it('the constant is the API message', () => {
+    expect(INVOICE_TOTAL_TOO_LARGE_MESSAGE).toBe('Invoice total exceeds the maximum of ₱21,474,836.47');
+  });
+
+  it('a result whose errors carry the message is totalTooLarge', async () => {
+    await failWith('resolve', { errors: [{ message: 'x' }, { message: INVOICE_TOTAL_TOO_LARGE_MESSAGE }] });
+    expect(latest.failed).toBe(true);
+    expect(latest.failure).toBe('totalTooLarge');
+  });
+
+  it('another error is generic', async () => {
+    await failWith('resolve', { errors: [{ message: 'Conflict' }] });
+    expect(latest.failed).toBe(true);
+    expect(latest.failure).toBe('generic');
+  });
+
+  it('a thrown ApolloError with the message is totalTooLarge', async () => {
+    await failWith('reject', new ApolloError({ graphQLErrors: [{ message: INVOICE_TOTAL_TOO_LARGE_MESSAGE } as never] }));
+    expect(latest.failure).toBe('totalTooLarge');
+  });
+
+  it('a network failure is generic and success has no failure', async () => {
+    await failWith('reject', new Error('network down'));
+    expect(latest.failure).toBe('generic');
+    act(() => {
+      void latest.generate('PAY_NOW');
+    });
+    expect(latest.failure).toBeNull();
+    await settle(api.generates, 1, 'resolve', GENERATED);
+    await settle(api.refetches, 1, 'resolve', undefined);
+    expect(latest.failure).toBeNull();
+  });
 });
 
 describe('useGenerateLaundryInvoice', () => {

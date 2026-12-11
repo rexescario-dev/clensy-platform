@@ -92,8 +92,29 @@ describe('laundryOrders list filters (e2e)', () => {
     ): Promise<string> {
       const res = await gql(
         `mutation($i: ReceiveLaundryOrderInput!){ receiveLaundryOrder(input:$i){ id } }`,
-        { i: { customerId, fulfillmentType } },
+        {
+          i: {
+            customerId,
+            fulfillmentType,
+            // Amendment #42 §10: a `DELIVERY` intake books its return trip.
+            ...(fulfillmentType === 'DELIVERY'
+              ? {
+                  returnDelivery: {
+                    address: {
+                      addressLabel: 'Home',
+                      addressLine1: '1 Laundry Lane',
+                      city: 'Makati',
+                      postalCode: '1200',
+                      region: 'Metro Manila',
+                    },
+                    feeMinorUnits: 0,
+                  },
+                }
+              : {}),
+          },
+        },
       );
+      expect(res.body.errors).toBeUndefined();
       return res.body.data.receiveLaundryOrder.id;
     }
 
