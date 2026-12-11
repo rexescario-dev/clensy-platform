@@ -1,7 +1,7 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Test, TestingModule } from '@nestjs/testing';
-import { DataSource } from 'typeorm';
+import { DataSource, EntityManager } from 'typeorm';
 import { AdminScope } from '../../../../platform/auth/domain/admin-scope';
 import { AUDIT_LOGGER } from '../../../../platform/audit/application/audit-logger.port';
 import { PropertiesService } from '../../application/services/properties.service';
@@ -324,6 +324,40 @@ describe('PropertiesService', () => {
     it('returns null without querying the repository when tenantId is null', async () => {
       await expect(service.getProperty('property-1', null)).resolves.toBeNull();
       expect(propertyRepository.findOneBy).not.toHaveBeenCalled();
+    });
+  });
+
+  // #42 plan decision l: the logistics core reads the property inside its
+  // own write transaction, on the caller's manager, scoped by tenant.
+  describe('getPropertyForCopy', () => {
+    it("reads on the caller's manager, scoped by id and tenantId", async () => {
+      manager.findOneBy.mockResolvedValue(existingProperty);
+
+      await expect(
+        service.getPropertyForCopy(
+          manager as unknown as EntityManager,
+          'property-1',
+          't-a',
+        ),
+      ).resolves.toEqual(existingProperty);
+      expect(manager.findOneBy).toHaveBeenCalledWith(PropertyEntity, {
+        id: 'property-1',
+        tenantId: 't-a',
+      });
+      expect(propertyRepository.findOneBy).not.toHaveBeenCalled();
+      expect(dataSource.transaction).not.toHaveBeenCalled();
+    });
+
+    it('returns null for a missing (or other-tenant) property', async () => {
+      manager.findOneBy.mockResolvedValue(null);
+
+      await expect(
+        service.getPropertyForCopy(
+          manager as unknown as EntityManager,
+          'missing-id',
+          't-a',
+        ),
+      ).resolves.toBeNull();
     });
   });
 

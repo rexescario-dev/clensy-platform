@@ -80,11 +80,22 @@ export class ServicesService {
   // loader handles gaps. `tenantId` MUST be in the same `where` as
   // `id: In(ids)` — never fetch by ids then filter in memory (#84 slice
   // decision 6). A foreign id is simply absent.
-  getServicesByIds(ids: string[], tenantId: string | null): Promise<Service[]> {
+  //
+  // `manager` (#42 Task 7, plan deviation D3): when given, the read runs on
+  // the caller's transaction manager (invoice generation, under its order
+  // lock), so it takes no second pool connection. Without it, unchanged.
+  getServicesByIds(
+    ids: string[],
+    tenantId: string | null,
+    manager?: EntityManager,
+  ): Promise<Service[]> {
     if (ids.length === 0 || tenantId === null) {
       return Promise.resolve([]);
     }
-    return this.serviceRepository.findBy({ id: In(ids), tenantId });
+    const where = { id: In(ids), tenantId };
+    return manager
+      ? manager.findBy(ServiceEntity, where)
+      : this.serviceRepository.findBy(where);
   }
 
   // Catalog reads are unfiltered (spec §4.1) — no `active` filter; the full

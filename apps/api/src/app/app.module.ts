@@ -7,6 +7,7 @@ import { JobsModule } from '../modules/jobs/jobs.module';
 import { LaundryModule } from '../modules/laundry/laundry.module';
 import { BillingModule } from '../modules/billing/billing.module';
 import { PaymentsModule } from '../modules/payments/payments.module';
+import { LogisticsModule } from '../modules/logistics/logistics.module';
 import { AdminIdentityLookupService } from '../modules/admins/infrastructure/admin-identity-lookup.service';
 import { AdminsModule } from '../modules/admins/admins.module';
 import { AdminResolver } from '../modules/admins/presentation/graphql/admin.resolver';
@@ -52,6 +53,7 @@ import { GraphqlModule } from '../platform/graphql/graphql.module';
     LaundryModule,
     BillingModule,
     PaymentsModule,
+    LogisticsModule,
   ],
   providers: [AdminResolver],
 })

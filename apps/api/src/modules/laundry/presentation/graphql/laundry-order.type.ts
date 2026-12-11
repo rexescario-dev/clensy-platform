@@ -17,11 +17,13 @@ import { tenantReadAuthorizer } from '../../../../platform/auth/authorization/te
 import { Role } from '../../../../platform/auth/domain/role';
 import { CustomerType } from '../../../customers/presentation/graphql/customer.type';
 import { LaundryFulfillmentType } from '../../domain/laundry-fulfillment-type';
+import { LaundryIntakeMethod } from '../../domain/laundry-intake-method';
 import { LaundryOrderStatus } from '../../domain/laundry-order-status';
 import { LaundryOrderLineType } from './laundry-order-line.type';
 
 registerEnumType(LaundryOrderStatus, { name: 'LaundryOrderStatus' });
 registerEnumType(LaundryFulfillmentType, { name: 'LaundryFulfillmentType' });
+registerEnumType(LaundryIntakeMethod, { name: 'LaundryIntakeMethod' });
 
 export const VIEW_ROLES = [
   Role.TENANT_OWNER,
@@ -86,6 +88,11 @@ export class LaundryOrderType {
 
   @FilterableField(() => LaundryFulfillmentType)
   fulfillmentType!: LaundryFulfillmentType;
+
+  // Amendment #42: how the laundry reached the shop (the web progress
+  // display needs it). Set at intake, immutable.
+  @FilterableField(() => LaundryIntakeMethod)
+  intakeMethod!: LaundryIntakeMethod;
 
   @FilterableField(() => LaundryOrderStatus)
   status!: LaundryOrderStatus;

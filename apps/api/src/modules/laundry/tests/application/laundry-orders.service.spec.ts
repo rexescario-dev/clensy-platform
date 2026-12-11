@@ -1,9 +1,17 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Test, TestingModule } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
 import { AUDIT_LOGGER } from '../../../../platform/audit/application/audit-logger.port';
 import { AdminScope } from '../../../../platform/auth/domain/admin-scope';
+import { Role } from '../../../../platform/auth/domain/role';
+import { LaundryLogisticsLegWriter } from '../../../logistics/application/services/laundry-logistics-leg-writer';
+import { LaundryLogisticsReader } from '../../../logistics/application/services/laundry-logistics-reader';
+import { LaundryLogisticsDirection } from '../../../logistics/domain/laundry-logistics-direction';
 import { PricingUnit } from '../../../catalog/domain/pricing-unit';
 import { AddOnsService } from '../../../catalog/application/services/add-ons.service';
 import { PricingRulesService } from '../../../catalog/application/services/pricing-rules.service';
@@ -12,6 +20,7 @@ import { CustomersService } from '../../../customers/application/services/custom
 import { PriceLaundryOrderCommand } from '../../application/commands/price-laundry-order.command';
 import { LaundryOrdersService } from '../../application/services/laundry-orders.service';
 import { LaundryFulfillmentType } from '../../domain/laundry-fulfillment-type';
+import { LaundryIntakeMethod } from '../../domain/laundry-intake-method';
 import { LaundryOrderStatus } from '../../domain/laundry-order-status';
 import { LaundryOrderStatusTransitionPolicy } from '../../domain/laundry-order-status-transition-policy';
 import { LaundryOrderEntity } from '../../infrastructure/persistence/laundry-order.entity';
@@ -41,18 +50,20 @@ describe('LaundryOrdersService', () => {
   let manager: {
     create: jest.Mock;
     save: jest.Mock;
+    find: jest.Mock;
     findOne: jest.Mock;
     findOneByOrFail: jest.Mock;
     update: jest.Mock;
   };
   let dataSource: { transaction: jest.Mock };
   let orderRepository: { findOne: jest.Mock; findOneBy: jest.Mock };
-  let lineRepository: { find: jest.Mock };
   let customersService: { getCustomer: jest.Mock };
   let pricingRulesService: { resolveEffectivePricing: jest.Mock };
   let servicesService: { getServicesByIds: jest.Mock };
   let addOnsService: { getAddOnsByIds: jest.Mock };
   let auditLogger: { log: jest.Mock };
+  let legWriter: { createLeg: jest.Mock };
+  let logisticsReader: { hasOpenReturnLeg: jest.Mock };
 
   const anOrder = (
     over: Partial<LaundryOrderEntity> = {},
@@ -63,6 +74,7 @@ describe('LaundryOrdersService', () => {
       tenantId: TENANT,
       createdAt: new Date('2026-09-06T00:00:00Z'),
       fulfillmentType: LaundryFulfillmentType.PICKUP,
+      intakeMethod: LaundryIntakeMethod.COLLECTION,
       status: LaundryOrderStatus.RECEIVED,
       totalMinorUnits: null,
       updatedAt: new Date('2026-09-06T00:00:00Z'),
@@ -77,6 +89,7 @@ describe('LaundryOrdersService', () => {
         id: `generated-${++created}`,
         ...data,
       })),
+      find: jest.fn(),
       findOne: jest.fn(),
       findOneByOrFail: jest.fn(),
       save: jest.fn((entity: unknown) => Promise.resolve(entity)),
@@ -86,7 +99,6 @@ describe('LaundryOrdersService', () => {
       transaction: jest.fn((fn: (m: unknown) => unknown) => fn(manager)),
     };
     orderRepository = { findOne: jest.fn(), findOneBy: jest.fn() };
-    lineRepository = { find: jest.fn() };
     customersService = {
       getCustomer: jest.fn().mockResolvedValue({ id: 'cust-1' }),
     };
@@ -118,6 +130,14 @@ describe('LaundryOrdersService', () => {
       ),
     };
     auditLogger = { log: jest.fn().mockResolvedValue(undefined) };
+    legWriter = {
+      createLeg: jest.fn((_m: unknown, _o: unknown, direction: string) =>
+        Promise.resolve({ id: `leg-${direction}` }),
+      ),
+    };
+    logisticsReader = {
+      hasOpenReturnLeg: jest.fn().mockResolvedValue(false),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -128,15 +148,13 @@ describe('LaundryOrdersService', () => {
           provide: getRepositoryToken(LaundryOrderEntity),
           useValue: orderRepository,
         },
-        {
-          provide: getRepositoryToken(LaundryOrderLineEntity),
-          useValue: lineRepository,
-        },
         { provide: CustomersService, useValue: customersService },
         { provide: PricingRulesService, useValue: pricingRulesService },
         { provide: ServicesService, useValue: servicesService },
         { provide: AddOnsService, useValue: addOnsService },
         { provide: AUDIT_LOGGER, useValue: auditLogger },
+        { provide: LaundryLogisticsLegWriter, useValue: legWriter },
+        { provide: LaundryLogisticsReader, useValue: logisticsReader },
       ],
     }).compile();
 
@@ -144,12 +162,38 @@ describe('LaundryOrdersService', () => {
   });
 
   describe('receive', () => {
+    const returnDelivery = {
+      address: {
+        addressLabel: 'Home',
+        addressLine1: '1 Main St',
+        city: 'Makati',
+        postalCode: '1200',
+        region: 'NCR',
+      },
+      feeMinorUnits: 5000,
+    };
+    const collection = { feeMinorUnits: 3000, propertyId: 'prop-1' };
     const command = {
       actorId: 'actor-1',
       customerId: 'cust-1',
       tenantId: 't-a',
+      actorRole: Role.TENANT_OWNER,
       fulfillmentType: LaundryFulfillmentType.DELIVERY,
+      intakeMethod: LaundryIntakeMethod.DROP_OFF,
+      returnDelivery,
     };
+    const pickupDropOff = {
+      ...command,
+      fulfillmentType: LaundryFulfillmentType.PICKUP,
+      returnDelivery: undefined,
+    };
+
+    beforeEach(() => {
+      manager.findOneByOrFail.mockImplementation(
+        (_e: unknown, where: WhereById) =>
+          Promise.resolve(anOrder({ id: where.id })),
+      );
+    });
 
     it('validates the customer before opening a transaction', async () => {
       customersService.getCustomer.mockResolvedValue(null);
@@ -158,11 +202,6 @@ describe('LaundryOrdersService', () => {
     });
 
     it('passes the command tenantId to getCustomer', async () => {
-      manager.findOneByOrFail.mockImplementation(
-        (_e: unknown, where: WhereById) =>
-          Promise.resolve(anOrder({ id: where.id })),
-      );
-
       await service.receive(command);
 
       expect(customersService.getCustomer).toHaveBeenCalledWith(
@@ -171,11 +210,7 @@ describe('LaundryOrdersService', () => {
       );
     });
 
-    it('creates the order at RECEIVED and audits laundry_order.received', async () => {
-      manager.findOneByOrFail.mockImplementation(
-        (_e: unknown, where: WhereById) =>
-          Promise.resolve(anOrder({ id: where.id })),
-      );
+    it('creates the order at RECEIVED and audits laundry_order.received with the intake method', async () => {
       const result = await service.receive(command);
 
       expect(manager.save).toHaveBeenCalledWith(
@@ -183,6 +218,7 @@ describe('LaundryOrdersService', () => {
           customerId: 'cust-1',
           tenantId: TENANT,
           fulfillmentType: LaundryFulfillmentType.DELIVERY,
+          intakeMethod: LaundryIntakeMethod.DROP_OFF,
           status: LaundryOrderStatus.RECEIVED,
           totalMinorUnits: null,
           weightGrams: null,
@@ -195,8 +231,229 @@ describe('LaundryOrdersService', () => {
       expect(auditLogger.log).toHaveBeenCalledWith({
         ...tagged('laundry_order.received', 'generated-1'),
         actorId: 'actor-1',
+        metadata: { intakeMethod: LaundryIntakeMethod.DROP_OFF },
       });
       expect(result.status).toBe(LaundryOrderStatus.RECEIVED);
+    });
+
+    it('DROP_OFF + DELIVERY creates one return leg on the same manager, after the order and its audit', async () => {
+      await service.receive(command);
+
+      expect(legWriter.createLeg).toHaveBeenCalledTimes(1);
+      expect(legWriter.createLeg).toHaveBeenCalledWith(
+        manager,
+        { id: 'generated-1', tenantId: TENANT, customerId: 'cust-1' },
+        LaundryLogisticsDirection.RETURN_DELIVERY,
+        returnDelivery,
+        'actor-1',
+      );
+      expect(auditLogger.log.mock.invocationCallOrder[0]).toBeLessThan(
+        legWriter.createLeg.mock.invocationCallOrder[0],
+      );
+    });
+
+    it('DROP_OFF + PICKUP creates no leg', async () => {
+      await service.receive(pickupDropOff);
+      expect(legWriter.createLeg).not.toHaveBeenCalled();
+    });
+
+    it('COLLECTION creates the order at AWAITING_COLLECTION, then the collection leg, then the return leg', async () => {
+      await service.receive({
+        ...command,
+        collection,
+        intakeMethod: LaundryIntakeMethod.COLLECTION,
+      });
+
+      expect(manager.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          intakeMethod: LaundryIntakeMethod.COLLECTION,
+          status: LaundryOrderStatus.AWAITING_COLLECTION,
+        }),
+      );
+      expect(auditLogger.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'laundry_order.received',
+          metadata: { intakeMethod: LaundryIntakeMethod.COLLECTION },
+        }),
+      );
+      expect(
+        legWriter.createLeg.mock.calls.map((call: unknown[]) => call[2]),
+      ).toEqual([
+        LaundryLogisticsDirection.COLLECTION,
+        LaundryLogisticsDirection.RETURN_DELIVERY,
+      ]);
+      const [firstCall] = legWriter.createLeg.mock.calls as unknown[][];
+      expect(firstCall[3]).toBe(collection);
+    });
+
+    it('a leg failure propagates out of the transaction (nothing is returned)', async () => {
+      legWriter.createLeg.mockRejectedValue(
+        new BadRequestException(
+          'Saved address field city is not valid for delivery: required',
+        ),
+      );
+      await expect(service.receive(command)).rejects.toThrow(
+        'Saved address field city is not valid for delivery: required',
+      );
+      expect(manager.findOneByOrFail).not.toHaveBeenCalled();
+    });
+
+    // Plan decision q: (1) leg presence, (2) role, (3) customer lookup,
+    // (4) the transaction. Each refusal happens before the lookup.
+    it.each([
+      [
+        'COLLECTION without collection',
+        { intakeMethod: LaundryIntakeMethod.COLLECTION },
+        'collection is required when intakeMethod is COLLECTION',
+      ],
+      [
+        'DROP_OFF with collection',
+        { collection },
+        'collection is not allowed when intakeMethod is DROP_OFF',
+      ],
+      [
+        'DELIVERY without returnDelivery',
+        { returnDelivery: undefined },
+        'returnDelivery is required when fulfillmentType is DELIVERY',
+      ],
+      [
+        'PICKUP with returnDelivery',
+        { fulfillmentType: LaundryFulfillmentType.PICKUP },
+        'returnDelivery is not allowed when fulfillmentType is PICKUP',
+      ],
+    ])(
+      '%s is refused before the customer lookup',
+      async (_label, over, message) => {
+        await expect(service.receive({ ...command, ...over })).rejects.toThrow(
+          new BadRequestException(message),
+        );
+        expect(customersService.getCustomer).not.toHaveBeenCalled();
+        expect(dataSource.transaction).not.toHaveBeenCalled();
+      },
+    );
+
+    it('the leg-presence check runs before the role check', async () => {
+      await expect(
+        service.receive({
+          ...command,
+          actorRole: Role.CUSTOMER_SUPPORT,
+          collection: { ...collection, assignedStaffId: 'staff-1' },
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it.each([
+      [
+        'collection',
+        {
+          collection: { ...collection, assignedStaffId: 'staff-1' },
+          intakeMethod: LaundryIntakeMethod.COLLECTION,
+        },
+      ],
+      [
+        'returnDelivery',
+        { returnDelivery: { ...returnDelivery, assignedStaffId: 'staff-1' } },
+      ],
+    ])(
+      'a CUSTOMER_SUPPORT intake assigning staff on %s is Forbidden before the lookup',
+      async (_leg, over) => {
+        await expect(
+          service.receive({
+            ...command,
+            actorRole: Role.CUSTOMER_SUPPORT,
+            ...over,
+          }),
+        ).rejects.toThrow(
+          new ForbiddenException('Your role cannot assign staff'),
+        );
+        expect(customersService.getCustomer).not.toHaveBeenCalled();
+        expect(dataSource.transaction).not.toHaveBeenCalled();
+      },
+    );
+
+    it('a CUSTOMER_SUPPORT intake may book a time without assigning staff', async () => {
+      const scheduledAt = new Date('2026-12-12T01:30:00Z');
+      await service.receive({
+        ...command,
+        actorRole: Role.CUSTOMER_SUPPORT,
+        returnDelivery: { ...returnDelivery, scheduledAt },
+      });
+      expect(legWriter.createLeg).toHaveBeenCalledWith(
+        manager,
+        expect.anything(),
+        LaundryLogisticsDirection.RETURN_DELIVERY,
+        expect.objectContaining({ scheduledAt }),
+        'actor-1',
+      );
+    });
+
+    it.each([Role.TENANT_OWNER, Role.OPS_MANAGER, Role.SCHEDULER])(
+      '%s may assign staff at intake',
+      async (actorRole) => {
+        await service.receive({
+          ...command,
+          actorRole,
+          returnDelivery: { ...returnDelivery, assignedStaffId: 'staff-1' },
+        });
+        expect(legWriter.createLeg).toHaveBeenCalledTimes(1);
+      },
+    );
+  });
+
+  describe('complete guard (spec §4.7)', () => {
+    const t = { actorId: 'a', orderId: 'order-1', tenantId: TENANT };
+    const GUARD =
+      'Complete or cancel the return delivery to complete this order';
+
+    beforeEach(() => {
+      manager.findOneByOrFail.mockImplementation(
+        (_e: unknown, where: WhereById) =>
+          Promise.resolve(anOrder({ id: where.id })),
+      );
+    });
+
+    it('from AWAITING_DELIVERY with an open return leg is refused and writes nothing', async () => {
+      manager.findOne.mockResolvedValue(
+        anOrder({
+          fulfillmentType: LaundryFulfillmentType.DELIVERY,
+          status: LaundryOrderStatus.AWAITING_DELIVERY,
+        }),
+      );
+      logisticsReader.hasOpenReturnLeg.mockResolvedValue(true);
+
+      await expect(service.complete(t)).rejects.toThrow(
+        new BadRequestException(GUARD),
+      );
+      expect(logisticsReader.hasOpenReturnLeg).toHaveBeenCalledWith(
+        manager,
+        'order-1',
+        TENANT,
+      );
+      expect(manager.update).not.toHaveBeenCalled();
+      expect(auditLogger.log).not.toHaveBeenCalled();
+    });
+
+    it('from AWAITING_DELIVERY with no open return leg completes', async () => {
+      manager.findOne.mockResolvedValue(
+        anOrder({
+          fulfillmentType: LaundryFulfillmentType.DELIVERY,
+          status: LaundryOrderStatus.AWAITING_DELIVERY,
+        }),
+      );
+      await service.complete(t);
+      expect(manager.update).toHaveBeenCalledWith(
+        LaundryOrderEntity,
+        { id: 'order-1', tenantId: TENANT },
+        expect.objectContaining({ status: LaundryOrderStatus.COMPLETED }),
+      );
+    });
+
+    it('from AWAITING_PICKUP does not read the legs', async () => {
+      manager.findOne.mockResolvedValue(
+        anOrder({ status: LaundryOrderStatus.AWAITING_PICKUP }),
+      );
+      await service.complete(t);
+      expect(logisticsReader.hasOpenReturnLeg).not.toHaveBeenCalled();
     });
   });
 
@@ -749,45 +1006,131 @@ describe('LaundryOrdersService', () => {
       await expect(service.getOrder('order-1', null)).resolves.toBeNull();
       expect(orderRepository.findOneBy).not.toHaveBeenCalled();
     });
+  });
 
-    it('getOrderForInvoicing returns null for a missing id', async () => {
-      orderRepository.findOneBy.mockResolvedValue(null);
+  // Spec §4.7 / plan decision c: the narrow surface logistics and billing use.
+  describe('narrow service for logistics and invoicing', () => {
+    const S = LaundryOrderStatus;
+    const base = {
+      actorId: 'admin-1',
+      orderId: 'order-1',
+      tenantId: TENANT,
+      action: 'laundry_order.collection_received',
+    };
+
+    it('lockOrderForLogistics locks { id, tenantId } pessimistic_write and projects the order', async () => {
+      manager.findOne.mockResolvedValue(
+        anOrder({ status: S.AWAITING_COLLECTION }),
+      );
       await expect(
-        service.getOrderForInvoicing('nope', TENANT),
-      ).resolves.toBeNull();
-      expect(orderRepository.findOneBy).toHaveBeenCalledWith({
-        id: 'nope',
-        tenantId: TENANT,
-      });
-      expect(lineRepository.find).not.toHaveBeenCalled();
-    });
-
-    it('getOrderForInvoicing projects the order plus its lines', async () => {
-      orderRepository.findOneBy.mockResolvedValue({
+        service.lockOrderForLogistics(manager as never, 'order-1', TENANT),
+      ).resolves.toEqual({
         id: 'order-1',
         customerId: 'cust-1',
         tenantId: TENANT,
-        status: LaundryOrderStatus.PRICED,
-        totalMinorUnits: 3500,
+        fulfillmentType: LaundryFulfillmentType.PICKUP,
+        intakeMethod: LaundryIntakeMethod.COLLECTION,
+        status: S.AWAITING_COLLECTION,
       });
-      lineRepository.find.mockResolvedValue([
+      expect(manager.findOne).toHaveBeenCalledWith(LaundryOrderEntity, {
+        lock: { mode: 'pessimistic_write' },
+        where: { id: 'order-1', tenantId: TENANT },
+      });
+    });
+
+    it('lockOrderForLogistics throws NotFoundException for a missing order', async () => {
+      manager.findOne.mockResolvedValue(null);
+      await expect(
+        service.lockOrderForLogistics(manager as never, 'nope', TENANT),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('transitionForLogistics refuses a stale expectedStatus and writes nothing', async () => {
+      manager.findOne.mockResolvedValue(anOrder({ status: S.CANCELLED }));
+      const err = await service
+        .transitionForLogistics(manager as never, {
+          ...base,
+          expectedStatus: S.AWAITING_COLLECTION,
+          targetStatus: S.RECEIVED,
+        })
+        .catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(BadRequestException);
+      expect((err as Error).message).toBe(
+        'Laundry order is CANCELLED, not AWAITING_COLLECTION',
+      );
+      expect(manager.update).not.toHaveBeenCalled();
+      expect(auditLogger.log).not.toHaveBeenCalled();
+    });
+
+    it('transitionForLogistics asserts the policy, updates the status and audits with metadata', async () => {
+      manager.findOne.mockResolvedValue(
+        anOrder({ status: S.AWAITING_COLLECTION }),
+      );
+      const spy = jest.spyOn(
+        LaundryOrderStatusTransitionPolicy.prototype,
+        'assertTransition',
+      );
+      await service.transitionForLogistics(manager as never, {
+        ...base,
+        expectedStatus: S.AWAITING_COLLECTION,
+        targetStatus: S.RECEIVED,
+        metadata: { legId: 'leg-1' },
+      });
+      expect(spy).toHaveBeenCalledWith(S.AWAITING_COLLECTION, S.RECEIVED);
+      expect(manager.update).toHaveBeenCalledWith(
+        LaundryOrderEntity,
+        { id: 'order-1', tenantId: TENANT },
+        { status: S.RECEIVED, updatedAt: expect.any(Date) },
+      );
+      expect(auditLogger.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          entityId: 'order-1',
+          action: 'laundry_order.collection_received',
+          entityType: 'laundry_order',
+          metadata: { legId: 'leg-1' },
+        }),
+      );
+      spy.mockRestore();
+    });
+
+    it('transitionForLogistics writes nothing when the policy refuses the target', async () => {
+      manager.findOne.mockResolvedValue(
+        anOrder({ status: S.AWAITING_COLLECTION }),
+      );
+      await expect(
+        service.transitionForLogistics(manager as never, {
+          ...base,
+          expectedStatus: S.AWAITING_COLLECTION,
+          targetStatus: S.PAID,
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(manager.update).not.toHaveBeenCalled();
+      expect(auditLogger.log).not.toHaveBeenCalled();
+    });
+
+    it('lockOrderForInvoicing returns null for a missing order, reading nothing else', async () => {
+      manager.findOne.mockResolvedValue(null);
+      await expect(
+        service.lockOrderForInvoicing(manager as never, 'nope', TENANT),
+      ).resolves.toBeNull();
+      expect(manager.findOne).toHaveBeenCalledWith(LaundryOrderEntity, {
+        lock: { mode: 'pessimistic_write' },
+        where: { id: 'nope', tenantId: TENANT },
+      });
+      expect(manager.find).not.toHaveBeenCalled();
+      expect(orderRepository.findOneBy).not.toHaveBeenCalled();
+    });
+
+    it('lockOrderForInvoicing returns the projection read on the given manager', async () => {
+      manager.findOne.mockResolvedValue(
+        anOrder({ status: S.PRICED, totalMinorUnits: 200 }),
+      );
+      manager.find.mockResolvedValue([
         {
           addOnId: null,
+          serviceId: 'svc-1',
           pricingSnapshot: {
             pricingRuleId: 'rule-1',
-            amountMinorUnits: 3525,
-            minimumChargeApplied: false,
-            minimumChargeMinorUnits: null,
-            quantity: 2350,
-            rateMinorUnits: 1500,
-            unit: PricingUnit.PER_KG,
-          },
-          serviceId: 'svc-1',
-        },
-        {
-          addOnId: 'addon-1',
-          pricingSnapshot: {
-            pricingRuleId: 'rule-2',
             amountMinorUnits: 200,
             minimumChargeApplied: false,
             minimumChargeMinorUnits: null,
@@ -795,12 +1138,10 @@ describe('LaundryOrdersService', () => {
             rateMinorUnits: 200,
             unit: PricingUnit.FLAT,
           },
-          serviceId: null,
         },
       ]);
-
       await expect(
-        service.getOrderForInvoicing('order-1', TENANT),
+        service.lockOrderForInvoicing(manager as never, 'order-1', TENANT),
       ).resolves.toEqual({
         id: 'order-1',
         customerId: 'cust-1',
@@ -808,29 +1149,19 @@ describe('LaundryOrdersService', () => {
         lines: [
           {
             addOnId: null,
-            pricingSnapshot: {
-              amountMinorUnits: 3525,
-              quantity: 2350,
-              rateMinorUnits: 1500,
-              unit: PricingUnit.PER_KG,
-            },
             serviceId: 'svc-1',
-          },
-          {
-            addOnId: 'addon-1',
             pricingSnapshot: {
               amountMinorUnits: 200,
               quantity: 1,
               rateMinorUnits: 200,
               unit: PricingUnit.FLAT,
             },
-            serviceId: null,
           },
         ],
-        status: LaundryOrderStatus.PRICED,
-        totalMinorUnits: 3500,
+        status: S.PRICED,
+        totalMinorUnits: 200,
       });
-      expect(lineRepository.find).toHaveBeenCalledWith({
+      expect(manager.find).toHaveBeenCalledWith(LaundryOrderLineEntity, {
         order: { createdAt: 'ASC' },
         where: { laundryOrderId: 'order-1', tenantId: TENANT },
       });

@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Test, TestingModule } from '@nestjs/testing';
-import { DataSource } from 'typeorm';
+import { DataSource, EntityManager } from 'typeorm';
 import { AUDIT_LOGGER } from '../../../../platform/audit/application/audit-logger.port';
 import { AdminScope } from '../../../../platform/auth/domain/admin-scope';
 import { PricingUnit } from '../../../catalog/domain/pricing-unit';
@@ -13,6 +13,9 @@ import { AddOnsService } from '../../../catalog/application/services/add-ons.ser
 import { ServicesService } from '../../../catalog/application/services/services.service';
 import { LaundryOrdersService } from '../../../laundry/application/services/laundry-orders.service';
 import { LaundryOrderStatus } from '../../../laundry/domain/laundry-order-status';
+import { LaundryLogisticsReader } from '../../../logistics/application/services/laundry-logistics-reader';
+import { LaundryLogisticsDirection } from '../../../logistics/domain/laundry-logistics-direction';
+import { InvoiceLineKind } from '../../domain/invoice-line-kind';
 import { InvoicePaymentStatus } from '../../domain/invoice-payment-status';
 import { InvoicePaymentTerms } from '../../domain/invoice-payment-terms';
 import { InvoiceEntity } from '../../infrastructure/persistence/invoice.entity';
@@ -23,6 +26,12 @@ import { InvoiceVoidWriter } from '../../application/services/invoice-void-write
 // Mocked Repository/DataSource unit tests (plan §7 Slice D). The mock
 // `manager` stands in for the transaction EntityManager; `query` answers the
 // per-tenant counter upsert (#87 slice decision 9).
+//
+// Generation runs wholly inside `dataSource.transaction` (Amendment #42 to
+// #38, §11.1 item 7; #42 plan decision y): the order lock, eligibility, the
+// active check, the predecessor query, catalog resolution, the fee read,
+// number allocation, the saves and the audit. Every refusal is raised inside
+// the callback, so the transaction rolls back and no number is consumed.
 describe('InvoicesService', () => {
   let service: InvoicesService;
   let manager: {
@@ -34,7 +43,8 @@ describe('InvoicesService', () => {
   };
   let dataSource: { transaction: jest.Mock };
   let invoiceRepository: { findOneBy: jest.Mock };
-  let laundryOrdersService: { getOrderForInvoicing: jest.Mock };
+  let laundryOrdersService: { lockOrderForInvoicing: jest.Mock };
+  let logisticsReader: { listFeesForInvoicing: jest.Mock };
   let servicesService: { getServicesByIds: jest.Mock };
   let addOnsService: { getAddOnsByIds: jest.Mock };
   let auditLogger: { log: jest.Mock };
@@ -80,6 +90,15 @@ describe('InvoicesService', () => {
     ...over,
   });
 
+  const fee = (
+    direction: LaundryLogisticsDirection,
+    feeMinorUnits: number,
+  ) => ({
+    direction,
+    feeMinorUnits,
+    legId: `leg-${direction}`,
+  });
+
   let seq = 0;
   // Rows the predecessor query returns (#222 decision d); [] = first-time
   // generation.
@@ -121,7 +140,10 @@ describe('InvoicesService', () => {
     };
     invoiceRepository = { findOneBy: jest.fn().mockResolvedValue(null) };
     laundryOrdersService = {
-      getOrderForInvoicing: jest.fn().mockResolvedValue(anOrder()),
+      lockOrderForInvoicing: jest.fn().mockResolvedValue(anOrder()),
+    };
+    logisticsReader = {
+      listFeesForInvoicing: jest.fn().mockResolvedValue([]),
     };
     servicesService = {
       getServicesByIds: jest
@@ -146,6 +168,7 @@ describe('InvoicesService', () => {
           useValue: invoiceRepository,
         },
         { provide: LaundryOrdersService, useValue: laundryOrdersService },
+        { provide: LaundryLogisticsReader, useValue: logisticsReader },
         { provide: ServicesService, useValue: servicesService },
         { provide: AddOnsService, useValue: addOnsService },
         { provide: AUDIT_LOGGER, useValue: auditLogger },
@@ -165,6 +188,11 @@ describe('InvoicesService', () => {
   const savedInvoice = () => savedEntities().find((e) => 'invoiceNumber' in e);
 
   const savedLines = () => savedEntities().filter((e) => 'description' in e);
+
+  // The promise `dataSource.transaction` returned for the first call.
+  const transactionResult = () =>
+    (dataSource.transaction.mock.results[0] as { value: Promise<unknown> })
+      .value;
 
   describe('golden path', () => {
     it('builds the invoice from the priced order', async () => {
@@ -187,7 +215,7 @@ describe('InvoicesService', () => {
       );
     });
 
-    it('copies each line snapshot verbatim and freezes the catalog name', async () => {
+    it('copies each line snapshot verbatim, freezes the catalog name and marks it ORDER_LINE', async () => {
       await service.generateFromOrder(cmd());
 
       const lines = savedLines();
@@ -195,6 +223,7 @@ describe('InvoicesService', () => {
         expect.objectContaining({
           amountMinorUnits: 3525,
           description: 'Wash & Fold',
+          kind: InvoiceLineKind.ORDER_LINE,
           quantity: 2350,
           rateMinorUnits: 1500,
           unit: PricingUnit.PER_KG,
@@ -202,6 +231,7 @@ describe('InvoicesService', () => {
         expect.objectContaining({
           amountMinorUnits: 200,
           description: 'Starch Finish (add-on)',
+          kind: InvoiceLineKind.ORDER_LINE,
           quantity: 1,
           rateMinorUnits: 200,
           unit: PricingUnit.FLAT,
@@ -218,22 +248,23 @@ describe('InvoicesService', () => {
       expect(params).toEqual(['t-a']);
     });
 
-    it('scopes the order lookup, both invoice-exists checks and the re-read by tenant', async () => {
+    it('locks the order on the transaction manager and scopes the active check, the fee read and the re-read by tenant', async () => {
       await service.generateFromOrder(cmd());
-      expect(laundryOrdersService.getOrderForInvoicing).toHaveBeenCalledWith(
+      expect(laundryOrdersService.lockOrderForInvoicing).toHaveBeenCalledWith(
+        manager,
         'order-1',
         't-a',
       );
-      expect(invoiceRepository.findOneBy).toHaveBeenCalledWith({
-        laundryOrderId: 'order-1',
-        tenantId: 't-a',
-        paymentStatus: notVoid,
-      });
       expect(manager.findOneBy).toHaveBeenCalledWith(InvoiceEntity, {
         laundryOrderId: 'order-1',
         tenantId: 't-a',
         paymentStatus: notVoid,
       });
+      expect(logisticsReader.listFeesForInvoicing).toHaveBeenCalledWith(
+        manager,
+        'order-1',
+        't-a',
+      );
       expect(manager.findOneByOrFail).toHaveBeenCalledWith(InvoiceEntity, {
         id: 'generated-1',
         tenantId: 't-a',
@@ -241,17 +272,18 @@ describe('InvoicesService', () => {
     });
 
     // Review Focus 4: the invoice's and the audit's tenant come from the
-    // tenant-scoped order row (which `getOrderForInvoicing` matched on the
+    // tenant-scoped order row (which `lockOrderForInvoicing` matched on the
     // command's tenant), never from an independent request value.
     it('stamps the invoice, its number and the audit with the order row’s tenant', async () => {
       // Distinct values (never equal at runtime, since the lookup filters on
       // the command's tenant) so the test can tell the two sources apart.
-      laundryOrdersService.getOrderForInvoicing.mockResolvedValue(
+      laundryOrdersService.lockOrderForInvoicing.mockResolvedValue(
         anOrder({ tenantId: 't-order' }),
       );
       await service.generateFromOrder(cmd({ tenantId: 't-cmd' }));
 
-      expect(laundryOrdersService.getOrderForInvoicing).toHaveBeenCalledWith(
+      expect(laundryOrdersService.lockOrderForInvoicing).toHaveBeenCalledWith(
+        manager,
         'order-1',
         't-cmd',
       );
@@ -259,16 +291,16 @@ describe('InvoicesService', () => {
         expect.objectContaining({ tenantId: 't-order' }),
       );
       expect(counterCalls()[0][1]).toEqual(['t-order']);
-      expect(invoiceRepository.findOneBy).toHaveBeenCalledWith({
-        laundryOrderId: 'order-1',
-        tenantId: 't-order',
-        paymentStatus: notVoid,
-      });
       expect(manager.findOneBy).toHaveBeenCalledWith(InvoiceEntity, {
         laundryOrderId: 'order-1',
         tenantId: 't-order',
         paymentStatus: notVoid,
       });
+      expect(logisticsReader.listFeesForInvoicing).toHaveBeenCalledWith(
+        manager,
+        'order-1',
+        't-order',
+      );
       expect(manager.findOneByOrFail).toHaveBeenCalledWith(InvoiceEntity, {
         id: 'generated-1',
         tenantId: 't-order',
@@ -283,12 +315,85 @@ describe('InvoicesService', () => {
       });
     });
 
-    it('runs allocation, the invoice and line saves and the audit on the transaction manager only', async () => {
+    it('runs every read and write in one transaction, never on the repository', async () => {
       await service.generateFromOrder(cmd());
       expect(dataSource.transaction).toHaveBeenCalledTimes(1);
       expect(counterCalls()).toHaveLength(1);
       expect(manager.save).toHaveBeenCalledTimes(3);
-      expect(invoiceRepository.findOneBy).toHaveBeenCalledTimes(1);
+      expect(invoiceRepository.findOneBy).not.toHaveBeenCalled();
+      // Catalog names are read on the transaction manager too: no second
+      // pool connection while the order lock is held (fix round 1).
+      expect(servicesService.getServicesByIds).toHaveBeenCalledWith(
+        ['svc-1'],
+        't-a',
+        manager,
+      );
+      expect(addOnsService.getAddOnsByIds).toHaveBeenCalledWith(
+        ['addon-1'],
+        't-a',
+        manager,
+      );
+    });
+
+    it('runs the steps in the order lock → active check → predecessor → catalog → fees → allocation → saves → audit', async () => {
+      const calls: string[] = [];
+      laundryOrdersService.lockOrderForInvoicing.mockImplementation(() => {
+        calls.push('lock');
+        return Promise.resolve(anOrder());
+      });
+      manager.findOneBy.mockImplementation(() => {
+        calls.push('active-check');
+        return Promise.resolve(null);
+      });
+      manager.query.mockImplementation((sql: string) => {
+        calls.push(isPredecessorQuery(sql) ? 'predecessor' : 'allocate');
+        return Promise.resolve(
+          isPredecessorQuery(sql) ? [] : [{ lastValue: '42' }],
+        );
+      });
+      servicesService.getServicesByIds.mockImplementation(
+        (_ids: string[], _tenantId: string, m: unknown) => {
+          calls.push(m === manager ? 'catalog' : 'catalog-off-manager');
+          return Promise.resolve([{ id: 'svc-1', name: 'Wash & Fold' }]);
+        },
+      );
+      addOnsService.getAddOnsByIds.mockImplementation(
+        (_ids: string[], _tenantId: string, m: unknown) => {
+          calls.push(m === manager ? 'catalog' : 'catalog-off-manager');
+          return Promise.resolve([{ id: 'addon-1', name: 'Starch Finish' }]);
+        },
+      );
+      logisticsReader.listFeesForInvoicing.mockImplementation(() => {
+        calls.push('fees');
+        return Promise.resolve([
+          fee(LaundryLogisticsDirection.COLLECTION, 5000),
+        ]);
+      });
+      manager.save.mockImplementation((entity: Record<string, unknown>) => {
+        calls.push('invoiceNumber' in entity ? 'save-invoice' : 'save-line');
+        return Promise.resolve(entity);
+      });
+      auditLogger.log.mockImplementation(() => {
+        calls.push('audit');
+        return Promise.resolve();
+      });
+
+      await service.generateFromOrder(cmd());
+
+      expect(calls).toEqual([
+        'lock',
+        'active-check',
+        'predecessor',
+        'catalog',
+        'catalog',
+        'fees',
+        'allocate',
+        'save-invoice',
+        'save-line',
+        'save-line',
+        'save-line',
+        'audit',
+      ]);
     });
 
     it('sets dueDate to issueDate for PAY_NOW', async () => {
@@ -308,36 +413,205 @@ describe('InvoicesService', () => {
     });
   });
 
-  describe('eligibility', () => {
-    it('throws NotFoundException (missing or other-tenant order) and opens no transaction', async () => {
-      laundryOrdersService.getOrderForInvoicing.mockResolvedValue(null);
-      await expect(service.generateFromOrder(cmd())).rejects.toThrow(
-        new NotFoundException('Laundry order order-1 not found'),
+  // Laundry Logistics spec §4.8; Amendment #42 to #38, §11.1 items 2–3.
+  describe('logistics fee lines', () => {
+    it('adds exactly one line for a non-zero collection fee and none for a zero return fee; totals include it', async () => {
+      logisticsReader.listFeesForInvoicing.mockResolvedValue([
+        fee(LaundryLogisticsDirection.COLLECTION, 5000),
+        fee(LaundryLogisticsDirection.RETURN_DELIVERY, 0),
+      ]);
+
+      await service.generateFromOrder(cmd());
+
+      const feeLines = savedLines().filter(
+        (l) => l.kind !== InvoiceLineKind.ORDER_LINE,
       );
-      expect(dataSource.transaction).not.toHaveBeenCalled();
+      expect(feeLines).toHaveLength(1);
+      // `generated-1` is the invoice, 2–3 the order lines.
+      expect(feeLines[0]).toEqual({
+        id: 'generated-4',
+        invoiceId: 'generated-1',
+        amountMinorUnits: 5000,
+        description: 'Collection',
+        kind: InvoiceLineKind.COLLECTION_FEE,
+        quantity: 1,
+        rateMinorUnits: 5000,
+        unit: PricingUnit.FLAT,
+      });
+      expect(savedInvoice()).toEqual(
+        expect.objectContaining({
+          subtotalMinorUnits: 8725,
+          totalMinorUnits: 8725,
+        }),
+      );
     });
 
-    it('throws BadRequestException when the order is not priced', async () => {
-      laundryOrdersService.getOrderForInvoicing.mockResolvedValue(
+    it('appends both fee lines after the order lines, collection first', async () => {
+      logisticsReader.listFeesForInvoicing.mockResolvedValue([
+        fee(LaundryLogisticsDirection.COLLECTION, 5000),
+        fee(LaundryLogisticsDirection.RETURN_DELIVERY, 7500),
+      ]);
+
+      await service.generateFromOrder(cmd());
+
+      expect(
+        savedLines().map((l) => [l.kind, l.description, l.amountMinorUnits]),
+      ).toEqual([
+        [InvoiceLineKind.ORDER_LINE, 'Wash & Fold', 3525],
+        [InvoiceLineKind.ORDER_LINE, 'Starch Finish (add-on)', 200],
+        [InvoiceLineKind.COLLECTION_FEE, 'Collection', 5000],
+        [InvoiceLineKind.RETURN_DELIVERY_FEE, 'Return delivery', 7500],
+      ]);
+      expect(savedLines()[3]).toEqual(
+        expect.objectContaining({
+          quantity: 1,
+          rateMinorUnits: 7500,
+          unit: PricingUnit.FLAT,
+        }),
+      );
+      expect(savedInvoice()).toEqual(
+        expect.objectContaining({
+          subtotalMinorUnits: 16225,
+          totalMinorUnits: 16225,
+        }),
+      );
+    });
+
+    it('adds no line when every fee is zero', async () => {
+      logisticsReader.listFeesForInvoicing.mockResolvedValue([
+        fee(LaundryLogisticsDirection.COLLECTION, 0),
+        fee(LaundryLogisticsDirection.RETURN_DELIVERY, 0),
+      ]);
+
+      await service.generateFromOrder(cmd());
+
+      expect(savedLines()).toHaveLength(2);
+      expect(savedInvoice()).toEqual(
+        expect.objectContaining({ totalMinorUnits: 3725 }),
+      );
+    });
+  });
+
+  // Review M1: the order lines plus the fee lines may not exceed the int4
+  // column bound; the refusal precedes number allocation and every save.
+  describe('invoice total bound', () => {
+    const MAX = 2_147_483_647;
+    const MESSAGE = 'Invoice total exceeds the maximum of ₱21,474,836.47';
+
+    it('accepts a total of exactly 2_147_483_647', async () => {
+      logisticsReader.listFeesForInvoicing.mockResolvedValue([
+        fee(LaundryLogisticsDirection.RETURN_DELIVERY, MAX - 3725),
+      ]);
+
+      await service.generateFromOrder(cmd());
+
+      expect(savedInvoice()).toEqual(
+        expect.objectContaining({
+          subtotalMinorUnits: MAX,
+          totalMinorUnits: MAX,
+        }),
+      );
+    });
+
+    it('refuses a total one above the bound, before number allocation and any save', async () => {
+      logisticsReader.listFeesForInvoicing.mockResolvedValue([
+        fee(LaundryLogisticsDirection.RETURN_DELIVERY, MAX - 3725 + 1),
+      ]);
+
+      await expect(service.generateFromOrder(cmd())).rejects.toThrow(
+        new BadRequestException(MESSAGE),
+      );
+      await expect(transactionResult()).rejects.toThrow(
+        new BadRequestException(MESSAGE),
+      );
+      expect(counterCalls()).toHaveLength(0);
+      expect(manager.save).not.toHaveBeenCalled();
+      expect(auditLogger.log).not.toHaveBeenCalled();
+    });
+  });
+
+  // Amendment #42 to #38, §11.1 item 7: every refusal is thrown inside the
+  // transaction callback (so the transaction rolls back), before a number
+  // is allocated and before anything is saved or audited.
+  describe('refusals inside the transaction', () => {
+    async function expectRefusedInside(error: Error | (new () => Error)) {
+      await expect(service.generateFromOrder(cmd())).rejects.toThrow(error);
+      expect(dataSource.transaction).toHaveBeenCalledTimes(1);
+      await expect(transactionResult()).rejects.toThrow(error);
+      expect(counterCalls()).toHaveLength(0);
+      expect(manager.save).not.toHaveBeenCalled();
+      expect(auditLogger.log).not.toHaveBeenCalled();
+    }
+
+    it('not found (missing or other-tenant order): NotFoundException', async () => {
+      laundryOrdersService.lockOrderForInvoicing.mockResolvedValue(null);
+      await expectRefusedInside(
+        new NotFoundException('Laundry order order-1 not found'),
+      );
+      expect(manager.findOneBy).not.toHaveBeenCalled();
+    });
+
+    it('unpriced: BadRequestException', async () => {
+      laundryOrdersService.lockOrderForInvoicing.mockResolvedValue(
         anOrder({ totalMinorUnits: null }),
       );
-      await expect(service.generateFromOrder(cmd())).rejects.toThrow(
-        BadRequestException,
+      await expectRefusedInside(
+        new BadRequestException(
+          'Laundry order is not priced — no invoice can be generated',
+        ),
       );
     });
 
     it.each([
+      LaundryOrderStatus.AWAITING_COLLECTION,
       LaundryOrderStatus.CANCELLED,
       LaundryOrderStatus.REJECTED,
       LaundryOrderStatus.LOST,
       LaundryOrderStatus.DAMAGED,
       LaundryOrderStatus.REFUNDED,
-    ])('rejects an excluded status: %s', async (status) => {
-      laundryOrdersService.getOrderForInvoicing.mockResolvedValue(
+    ])('excluded status %s: BadRequestException', async (status) => {
+      // Priced on purpose: the status alone must refuse it (spec §4.8 "so
+      // the refusal does not rest on the null total alone").
+      laundryOrdersService.lockOrderForInvoicing.mockResolvedValue(
         anOrder({ status }),
       );
-      await expect(service.generateFromOrder(cmd())).rejects.toThrow(
-        BadRequestException,
+      await expectRefusedInside(
+        new BadRequestException(
+          `Cannot generate an invoice for a laundry order in status ${status}`,
+        ),
+      );
+    });
+
+    it('no priced lines: BadRequestException', async () => {
+      laundryOrdersService.lockOrderForInvoicing.mockResolvedValue(
+        anOrder({ lines: [] }),
+      );
+      await expectRefusedInside(
+        new BadRequestException('Laundry order has no priced lines'),
+      );
+    });
+
+    it('active invoice: ConflictException', async () => {
+      manager.findOneBy.mockResolvedValue({ id: 'existing' });
+      await expectRefusedInside(
+        new ConflictException(
+          'An invoice already exists for this laundry order',
+        ),
+      );
+      expect(manager.query).not.toHaveBeenCalled();
+    });
+
+    it('unresolvable service id: BadRequestException', async () => {
+      servicesService.getServicesByIds.mockResolvedValue([]);
+      await expectRefusedInside(
+        new BadRequestException('Service svc-1 could not be resolved'),
+      );
+    });
+
+    it('unresolvable add-on id: BadRequestException', async () => {
+      addOnsService.getAddOnsByIds.mockResolvedValue([]);
+      await expectRefusedInside(
+        new BadRequestException('Add-on addon-1 could not be resolved'),
       );
     });
 
@@ -351,55 +625,26 @@ describe('InvoicesService', () => {
       LaundryOrderStatus.AWAITING_DELIVERY,
       LaundryOrderStatus.COMPLETED,
     ])('accepts an allowed status: %s', async (status) => {
-      laundryOrdersService.getOrderForInvoicing.mockResolvedValue(
+      laundryOrdersService.lockOrderForInvoicing.mockResolvedValue(
         anOrder({ status }),
       );
       await expect(service.generateFromOrder(cmd())).resolves.toBeDefined();
     });
-
-    it('rejects an order with no lines', async () => {
-      laundryOrdersService.getOrderForInvoicing.mockResolvedValue(
-        anOrder({ lines: [] }),
-      );
-      await expect(service.generateFromOrder(cmd())).rejects.toThrow(
-        BadRequestException,
-      );
-    });
-
-    it('throws ConflictException when an invoice already exists (pre-check)', async () => {
-      invoiceRepository.findOneBy.mockResolvedValue({ id: 'existing' });
-      await expect(service.generateFromOrder(cmd())).rejects.toThrow(
-        ConflictException,
-      );
-    });
   });
 
   describe('catalog resolution', () => {
-    it('throws BadRequestException and saves nothing when a service id does not resolve', async () => {
-      servicesService.getServicesByIds.mockResolvedValue([]);
-      await expect(service.generateFromOrder(cmd())).rejects.toThrow(
-        BadRequestException,
-      );
-      expect(manager.save).not.toHaveBeenCalled();
-    });
-
-    it('throws BadRequestException when an add-on id does not resolve', async () => {
-      addOnsService.getAddOnsByIds.mockResolvedValue([]);
-      await expect(service.generateFromOrder(cmd())).rejects.toThrow(
-        BadRequestException,
-      );
-    });
-
     it('generateFromOrder resolves line names within the command tenant', async () => {
       await service.generateFromOrder(cmd({ tenantId: 't-a' }));
 
       expect(servicesService.getServicesByIds).toHaveBeenCalledWith(
         ['svc-1'],
         't-a',
+        manager,
       );
       expect(addOnsService.getAddOnsByIds).toHaveBeenCalledWith(
         ['addon-1'],
         't-a',
+        manager,
       );
     });
 
@@ -437,12 +682,7 @@ describe('InvoicesService', () => {
         await expect(service.generateFromOrder(cmd())).rejects.toThrow(
           ConflictException,
         );
-        const transactionResult = dataSource.transaction.mock.results[0] as {
-          value: Promise<unknown>;
-        };
-        await expect(transactionResult.value).rejects.toThrow(
-          ConflictException,
-        );
+        await expect(transactionResult()).rejects.toThrow(ConflictException);
         expect(auditLogger.log).not.toHaveBeenCalled();
       },
     );
@@ -455,6 +695,22 @@ describe('InvoicesService', () => {
           : Promise.resolve(entity),
       );
       await expect(service.generateFromOrder(cmd())).rejects.toBe(err);
+    });
+
+    // #42 plan decision y: `uq_invoice_line_fee_kind` is a programming-error
+    // index, never a business conflict — rethrown unchanged (a 500).
+    it('rethrows a uq_invoice_line_fee_kind violation on a fee line unchanged', async () => {
+      logisticsReader.listFeesForInvoicing.mockResolvedValue([
+        fee(LaundryLogisticsDirection.COLLECTION, 5000),
+      ]);
+      const err = violation('uq_invoice_line_fee_kind');
+      manager.save.mockImplementation((entity: Record<string, unknown>) =>
+        entity.kind === InvoiceLineKind.COLLECTION_FEE
+          ? Promise.reject(err)
+          : Promise.resolve(entity),
+      );
+      await expect(service.generateFromOrder(cmd())).rejects.toBe(err);
+      expect(auditLogger.log).not.toHaveBeenCalled();
     });
   });
 
@@ -503,33 +759,6 @@ describe('InvoicesService', () => {
         /predecessor/,
       );
       expect(manager.save).not.toHaveBeenCalled();
-    });
-
-    it('reads the predecessor after the in-transaction active check and before allocation and save (guarantee 6)', async () => {
-      const order: string[] = [];
-      manager.findOneBy.mockImplementation(() => {
-        order.push('active-check');
-        return Promise.resolve(null);
-      });
-      manager.query.mockImplementation((sql: string) => {
-        order.push(isPredecessorQuery(sql) ? 'predecessor' : 'allocate');
-        return Promise.resolve(
-          isPredecessorQuery(sql) ? [] : [{ lastValue: '42' }],
-        );
-      });
-      manager.save.mockImplementation((entity: Record<string, unknown>) => {
-        if ('invoiceNumber' in entity) order.push('save');
-        return Promise.resolve(entity);
-      });
-
-      await service.generateFromOrder(cmd());
-
-      expect(order).toEqual([
-        'active-check',
-        'predecessor',
-        'allocate',
-        'save',
-      ]);
     });
   });
 
@@ -674,5 +903,33 @@ describe('InvoicesService', () => {
       await expect(service.getInvoice('i1', null)).resolves.toBeNull();
       expect(invoiceRepository.findOneBy).not.toHaveBeenCalled();
     });
+  });
+
+  // Fee lock read (Laundry Logistics spec §4.8, #42 plan decision z): on
+  // the caller's manager, scoped by `{ laundryOrderId, tenantId }`, any
+  // non-VOID invoice counts as active.
+  describe('hasActiveInvoice', () => {
+    it.each([true, false])(
+      'asks the caller’s manager for a non-VOID invoice of the order in the tenant (exists = %s)',
+      async (exists) => {
+        const txManager = { exists: jest.fn().mockResolvedValue(exists) };
+        await expect(
+          service.hasActiveInvoice(
+            txManager as unknown as EntityManager,
+            'order-1',
+            't-a',
+          ),
+        ).resolves.toBe(exists);
+        expect(txManager.exists).toHaveBeenCalledWith(InvoiceEntity, {
+          where: {
+            laundryOrderId: 'order-1',
+            paymentStatus: notVoid,
+            tenantId: 't-a',
+          },
+        });
+        expect(invoiceRepository.findOneBy).not.toHaveBeenCalled();
+        expect(dataSource.transaction).not.toHaveBeenCalled();
+      },
+    );
   });
 });

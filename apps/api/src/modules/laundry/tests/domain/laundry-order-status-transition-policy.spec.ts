@@ -6,9 +6,10 @@ const S = LaundryOrderStatus;
 
 // An independently hand-written copy of the spec §4.3 matrix. A typo in the
 // production matrix (`laundry-order-status-transition-policy.ts`) cannot
-// silently pass the 15x15 sweep below unless the same typo is made here
+// silently pass the 16x16 sweep below unless the same typo is made here
 // too.
 const EXPECTED: Record<LaundryOrderStatus, LaundryOrderStatus[]> = {
+  [S.AWAITING_COLLECTION]: [S.RECEIVED, S.CANCELLED],
   [S.RECEIVED]: [S.WEIGHED, S.REJECTED, S.CANCELLED],
   [S.WEIGHED]: [S.PRICED, S.REJECTED, S.CANCELLED],
   [S.PRICED]: [S.AWAITING_PAYMENT, S.PAID, S.CANCELLED],
@@ -37,7 +38,7 @@ const ALL = Object.values(S);
 describe('LaundryOrderStatusTransitionPolicy', () => {
   const policy = new LaundryOrderStatusTransitionPolicy();
 
-  describe('canTransition — exhaustive 15x15 sweep vs the independent matrix', () => {
+  describe('canTransition — exhaustive 16x16 sweep vs the independent matrix', () => {
     for (const from of ALL) {
       for (const to of ALL) {
         const legal = EXPECTED[from].includes(to);
@@ -103,10 +104,26 @@ describe('LaundryOrderStatusTransitionPolicy', () => {
     });
   });
 
-  it('is a total function — every one of the 15 statuses is a known source', () => {
+  describe('AWAITING_COLLECTION (Amendment #42)', () => {
+    it('permits only RECEIVED and CANCELLED out of AWAITING_COLLECTION', () => {
+      for (const to of ALL) {
+        expect(policy.canTransition(S.AWAITING_COLLECTION, to)).toBe(
+          to === S.RECEIVED || to === S.CANCELLED,
+        );
+      }
+    });
+
+    it('has no edge leading into AWAITING_COLLECTION (creation status only)', () => {
+      for (const from of ALL) {
+        expect(policy.canTransition(from, S.AWAITING_COLLECTION)).toBe(false);
+      }
+    });
+  });
+
+  it('is a total function — every one of the 16 statuses is a known source', () => {
     for (const status of ALL) {
       expect(() => policy.canTransition(status, S.REFUNDED)).not.toThrow();
     }
-    expect(ALL).toHaveLength(15);
+    expect(ALL).toHaveLength(16);
   });
 });

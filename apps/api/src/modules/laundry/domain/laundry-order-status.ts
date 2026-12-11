@@ -3,6 +3,7 @@
 // `LaundryOrderStatusTransitionPolicy` — a bare enum assignment is never a
 // valid way to change an order's status.
 export enum LaundryOrderStatus {
+  AWAITING_COLLECTION = 'AWAITING_COLLECTION',
   RECEIVED = 'RECEIVED',
   WEIGHED = 'WEIGHED',
   PRICED = 'PRICED',

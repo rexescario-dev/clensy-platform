@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
@@ -14,7 +15,12 @@ import { PricingRulesService } from '../../../catalog/application/services/prici
 import { ServicesService } from '../../../catalog/application/services/services.service';
 import { PricingUnit } from '../../../catalog/domain/pricing-unit';
 import { CustomersService } from '../../../customers/application/services/customers.service';
+import { LaundryLogisticsLegWriter } from '../../../logistics/application/services/laundry-logistics-leg-writer';
+import { LaundryLogisticsReader } from '../../../logistics/application/services/laundry-logistics-reader';
+import { LaundryLogisticsDirection } from '../../../logistics/domain/laundry-logistics-direction';
+import { LOGISTICS_ASSIGN_ROLES } from '../../../logistics/domain/logistics-roles';
 import { LaundryFulfillmentType } from '../../domain/laundry-fulfillment-type';
+import { LaundryIntakeMethod } from '../../domain/laundry-intake-method';
 import { LaundryLinePricingInput } from '../../domain/laundry-line-pricing';
 import { computeLaundryLineAmount } from '../../domain/laundry-line-pricing';
 import { LaundryOrder } from '../../domain/laundry-order';
@@ -25,6 +31,11 @@ import { LaundryOrderEntity } from '../../infrastructure/persistence/laundry-ord
 import { LaundryOrderLineEntity } from '../../infrastructure/persistence/laundry-order-line.entity';
 import { LaundryOrderLinePricingSnapshotEmbeddable } from '../../infrastructure/persistence/laundry-order-line-pricing-snapshot.embeddable';
 import { LaundryOrderTransitionCommand } from '../commands/laundry-order-transition.command';
+import type { JsonValue } from '../../../../platform/audit/domain/json-value';
+import {
+  LaundryOrderForLogistics,
+  LogisticsTransition,
+} from './laundry-order-for-logistics';
 import { LaundryPricePreview } from './laundry-price-preview';
 import { OrderForInvoicing } from './order-for-invoicing';
 import {
@@ -54,14 +65,14 @@ export class LaundryOrdersService {
     private readonly dataSource: DataSource,
     @InjectRepository(LaundryOrderEntity)
     private readonly orderRepository: Repository<LaundryOrderEntity>,
-    @InjectRepository(LaundryOrderLineEntity)
-    private readonly lineRepository: Repository<LaundryOrderLineEntity>,
     private readonly policy: LaundryOrderStatusTransitionPolicy,
     private readonly customersService: CustomersService,
     private readonly pricingRulesService: PricingRulesService,
     private readonly servicesService: ServicesService,
     private readonly addOnsService: AddOnsService,
     @Inject(AUDIT_LOGGER) private readonly auditLogger: AuditLogger,
+    private readonly legWriter: LaundryLogisticsLegWriter,
+    private readonly logisticsReader: LaundryLogisticsReader,
   ) {}
 
   // ---- reads --------------------------------------------------------------
@@ -70,8 +81,30 @@ export class LaundryOrdersService {
     return this.transitionVerb(c, S.CANCELLED, 'laundry_order.cancelled');
   }
 
+  // Laundry Logistics spec §4.7 (plan decision r): from AWAITING_DELIVERY,
+  // an open return-delivery leg blocks the completion. Read on this
+  // transaction, under the order lock. A `DELIVERY` order with no leg, or
+  // with a cancelled one, completes as before; AWAITING_PICKUP is unchanged.
   complete(c: LaundryOrderTransitionCommand): Promise<LaundryOrder> {
-    return this.transitionVerb(c, S.COMPLETED, 'laundry_order.completed');
+    return this.transitionVerb(
+      c,
+      S.COMPLETED,
+      'laundry_order.completed',
+      async (manager, order) => {
+        if (
+          order.status === S.AWAITING_DELIVERY &&
+          (await this.logisticsReader.hasOpenReturnLeg(
+            manager,
+            order.id,
+            order.tenantId,
+          ))
+        ) {
+          throw new BadRequestException(
+            'Complete or cancel the return delivery to complete this order',
+          );
+        }
+      },
+    );
   }
 
   // ---- intake ------------------------------------------------------------
@@ -90,39 +123,46 @@ export class LaundryOrdersService {
 
   // ---- weigh -----------------------------------------------------------
 
-  // Read-only projection for the Billing module (#38 spec §4.1). Returns
+  // Read-only projection for the Billing module (#38 spec §4.1), read on
+  // the caller's manager with the order row locked (#38 §11.1 items 4, 7):
   // the order plus its lines' `serviceId`/`addOnId` and the four snapshot
   // fields Billing copies verbatim, or `null` if the order does not exist in
   // `tenantId` (#87 slice decision 6: order and lines by `{ …, tenantId }`).
-  // Adds no capability to mutate an order and changes no existing contract.
-  async getOrderForInvoicing(
-    id: string,
+  // Adds no capability to mutate an order.
+  async lockOrderForInvoicing(
+    manager: EntityManager,
+    orderId: string,
     tenantId: string,
   ): Promise<OrderForInvoicing | null> {
-    const order = await this.orderRepository.findOneBy({ id, tenantId });
+    const order = await manager.findOne(LaundryOrderEntity, {
+      lock: { mode: 'pessimistic_write' },
+      where: { id: orderId, tenantId },
+    });
     if (!order) {
       return null;
     }
-    const lines = await this.lineRepository.find({
+    const lines = await manager.find(LaundryOrderLineEntity, {
       order: { createdAt: 'ASC' },
-      where: { laundryOrderId: id, tenantId },
+      where: { laundryOrderId: orderId, tenantId },
     });
+    return this.projectForInvoicing(order, lines);
+  }
+
+  // Narrow surface for logistics (spec §4.7, plan decision c). Locks the
+  // order by `{ id, tenantId }` on the caller's manager and projects it.
+  async lockOrderForLogistics(
+    manager: EntityManager,
+    orderId: string,
+    tenantId: string,
+  ): Promise<LaundryOrderForLogistics> {
+    const order = await this.lock(manager, orderId, tenantId);
     return {
       id: order.id,
       customerId: order.customerId,
       tenantId: order.tenantId,
-      lines: lines.map((line) => ({
-        addOnId: line.addOnId,
-        pricingSnapshot: {
-          amountMinorUnits: line.pricingSnapshot.amountMinorUnits,
-          quantity: line.pricingSnapshot.quantity,
-          rateMinorUnits: line.pricingSnapshot.rateMinorUnits,
-          unit: line.pricingSnapshot.unit,
-        },
-        serviceId: line.serviceId,
-      })),
+      fulfillmentType: order.fulfillmentType,
+      intakeMethod: order.intakeMethod,
       status: order.status,
-      totalMinorUnits: order.totalMinorUnits,
     };
   }
 
@@ -135,7 +175,7 @@ export class LaundryOrdersService {
       c,
       S.AWAITING_DELIVERY,
       'laundry_order.awaiting_delivery',
-      (order) =>
+      (_manager, order) =>
         this.requireFulfillment(order, LaundryFulfillmentType.DELIVERY),
     );
   }
@@ -155,7 +195,8 @@ export class LaundryOrdersService {
       c,
       S.AWAITING_PICKUP,
       'laundry_order.awaiting_pickup',
-      (order) => this.requireFulfillment(order, LaundryFulfillmentType.PICKUP),
+      (_manager, order) =>
+        this.requireFulfillment(order, LaundryFulfillmentType.PICKUP),
     );
   }
 
@@ -271,11 +312,26 @@ export class LaundryOrdersService {
     );
   }
 
-  // `getCustomer` runs before the transaction for a clean `NotFoundException`;
-  // `fk_laundry_order_customer_tenant` is the actual check/write-race guard
-  // (spec §4.1; #87 slice decision 4). The order is created with zero
-  // lines — lines are created only by `price` (spec §4.5).
+  // Plan decision q, in this order: (1) leg presence (`collection` iff
+  // `COLLECTION`, `returnDelivery` iff `DELIVERY`); (2) staff assignment
+  // only for a role that may assign (a `CUSTOMER_SUPPORT` intake may book a
+  // time); (3) `getCustomer`, before the transaction for a clean
+  // `NotFoundException` — `fk_laundry_order_customer_tenant` is the actual
+  // check/write-race guard (spec §4.1; #87 slice decision 4); (4) one
+  // transaction: the order (`AWAITING_COLLECTION` or `RECEIVED`), its
+  // `laundry_order.received` audit, the collection leg, then the return
+  // leg. A leg validation failure rolls the whole intake back (Laundry
+  // Logistics spec §4.10). The order is created with zero lines — lines
+  // are created only by `price` (spec §4.5).
   async receive(command: ReceiveLaundryOrderCommand): Promise<LaundryOrder> {
+    this.assertIntakeLegs(command);
+    const assigning = [command.collection, command.returnDelivery].some(
+      (leg) => leg?.assignedStaffId != null,
+    );
+    if (assigning && !LOGISTICS_ASSIGN_ROLES.includes(command.actorRole)) {
+      throw new ForbiddenException('Your role cannot assign staff');
+    }
+
     const customer = await this.customersService.getCustomer(
       command.customerId,
       command.tenantId,
@@ -290,7 +346,11 @@ export class LaundryOrdersService {
           customerId: command.customerId,
           tenantId: command.tenantId,
           fulfillmentType: command.fulfillmentType,
-          status: S.RECEIVED,
+          intakeMethod: command.intakeMethod,
+          status:
+            command.intakeMethod === LaundryIntakeMethod.COLLECTION
+              ? S.AWAITING_COLLECTION
+              : S.RECEIVED,
           totalMinorUnits: null,
           weightGrams: null,
         });
@@ -300,7 +360,33 @@ export class LaundryOrdersService {
           'laundry_order.received',
           entity.id,
           command.tenantId,
+          { intakeMethod: command.intakeMethod },
         );
+
+        const ref = {
+          id: entity.id,
+          tenantId: command.tenantId,
+          customerId: command.customerId,
+        };
+        if (command.collection) {
+          await this.legWriter.createLeg(
+            manager,
+            ref,
+            LaundryLogisticsDirection.COLLECTION,
+            command.collection,
+            command.actorId,
+          );
+        }
+        if (command.returnDelivery) {
+          await this.legWriter.createLeg(
+            manager,
+            ref,
+            LaundryLogisticsDirection.RETURN_DELIVERY,
+            command.returnDelivery,
+            command.actorId,
+          );
+        }
+
         return manager.findOneByOrFail(LaundryOrderEntity, {
           id: entity.id,
           tenantId: command.tenantId,
@@ -322,6 +408,30 @@ export class LaundryOrdersService {
       c,
       S.PROCESSING,
       'laundry_order.processing_started',
+    );
+  }
+
+  // A logistics-driven status change on the caller's transaction (spec §4.7).
+  // Re-locks (a no-op wait inside the same transaction), refuses unless the
+  // locked status is the one the caller expects, then goes through the single
+  // `transition` write path, which asserts the policy and audits.
+  async transitionForLogistics(
+    manager: EntityManager,
+    t: LogisticsTransition,
+  ): Promise<void> {
+    const order = await this.lock(manager, t.orderId, t.tenantId);
+    if (order.status !== t.expectedStatus) {
+      throw new BadRequestException(
+        `Laundry order is ${order.status}, not ${t.expectedStatus}`,
+      );
+    }
+    await this.transition(
+      manager,
+      order,
+      t.targetStatus,
+      t.action,
+      t.actorId,
+      t.metadata,
     );
   }
 
@@ -373,18 +483,39 @@ export class LaundryOrdersService {
 
   // ---- internals ---------------------------------------------------------
 
+  // Plan decision q step 1 (Amendment #42 §10): each leg input is present
+  // exactly when its trip exists.
+  private assertIntakeLegs(command: ReceiveLaundryOrderCommand): void {
+    const needsCollection =
+      command.intakeMethod === LaundryIntakeMethod.COLLECTION;
+    if (needsCollection !== (command.collection != null)) {
+      throw new BadRequestException(
+        `collection is ${needsCollection ? 'required' : 'not allowed'} when intakeMethod is ${command.intakeMethod}`,
+      );
+    }
+    const needsReturn =
+      command.fulfillmentType === LaundryFulfillmentType.DELIVERY;
+    if (needsReturn !== (command.returnDelivery != null)) {
+      throw new BadRequestException(
+        `returnDelivery is ${needsReturn ? 'required' : 'not allowed'} when fulfillmentType is ${command.fulfillmentType}`,
+      );
+    }
+  }
+
   // Tagged with the scoped order's tenant (#87 slice decision 11; RFC §4.6).
   private async audit(
     actorId: string,
     action: string,
     entityId: string,
     tenantId: string,
+    metadata?: Record<string, JsonValue>,
   ): Promise<void> {
     await this.auditLogger.log({
       actorId,
       entityId,
       action,
       entityType: ENTITY_TYPE,
+      ...(metadata === undefined ? {} : { metadata }),
       ...tenantAuditTags(tenantId),
     });
   }
@@ -404,6 +535,29 @@ export class LaundryOrdersService {
       throw new NotFoundException(`Laundry order ${id} not found`);
     }
     return order;
+  }
+
+  private projectForInvoicing(
+    order: LaundryOrderEntity,
+    lines: LaundryOrderLineEntity[],
+  ): OrderForInvoicing {
+    return {
+      id: order.id,
+      customerId: order.customerId,
+      tenantId: order.tenantId,
+      lines: lines.map((line) => ({
+        addOnId: line.addOnId,
+        pricingSnapshot: {
+          amountMinorUnits: line.pricingSnapshot.amountMinorUnits,
+          quantity: line.pricingSnapshot.quantity,
+          rateMinorUnits: line.pricingSnapshot.rateMinorUnits,
+          unit: line.pricingSnapshot.unit,
+        },
+        serviceId: line.serviceId,
+      })),
+      status: order.status,
+      totalMinorUnits: order.totalMinorUnits,
+    };
   }
 
   // One quoting path for price and preview (spec §4.5 steps 1–4 and 3a;
@@ -580,6 +734,7 @@ export class LaundryOrdersService {
     target: LaundryOrderStatus,
     action: string,
     actorId: string,
+    metadata?: Record<string, JsonValue>,
   ): Promise<void> {
     this.policy.assertTransition(lockedOrder.status, target);
     await manager.update(
@@ -587,14 +742,23 @@ export class LaundryOrdersService {
       { id: lockedOrder.id, tenantId: lockedOrder.tenantId },
       { status: target, updatedAt: new Date() },
     );
-    await this.audit(actorId, action, lockedOrder.id, lockedOrder.tenantId);
+    await this.audit(
+      actorId,
+      action,
+      lockedOrder.id,
+      lockedOrder.tenantId,
+      metadata,
+    );
   }
 
   private async transitionVerb(
     command: LaundryOrderTransitionCommand,
     target: LaundryOrderStatus,
     action: string,
-    precondition?: (order: LaundryOrderEntity) => void,
+    precondition?: (
+      manager: EntityManager,
+      order: LaundryOrderEntity,
+    ) => Promise<void> | void,
   ): Promise<LaundryOrder> {
     return this.dataSource.transaction((manager) =>
       runAuditInTransaction(manager, async () => {
@@ -603,7 +767,7 @@ export class LaundryOrdersService {
           command.orderId,
           command.tenantId,
         );
-        precondition?.(order);
+        await precondition?.(manager, order);
         await this.transition(manager, order, target, action, command.actorId);
         return manager.findOneByOrFail(LaundryOrderEntity, {
           id: order.id,

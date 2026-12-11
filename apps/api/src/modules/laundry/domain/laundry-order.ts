@@ -1,4 +1,5 @@
 import { LaundryFulfillmentType } from './laundry-fulfillment-type';
+import { LaundryIntakeMethod } from './laundry-intake-method';
 import { LaundryOrderStatus } from './laundry-order-status';
 
 // The central laundry operational aggregate (spec §4.2). Customer-only —
@@ -17,6 +18,9 @@ export interface LaundryOrder {
   tenantId: string;
   customerId: string;
   fulfillmentType: LaundryFulfillmentType;
+  // How the laundry reaches the shop (Amendment #42). Set at intake and
+  // immutable afterwards.
+  intakeMethod: LaundryIntakeMethod;
   status: LaundryOrderStatus;
   weightGrams: number | null;
   totalMinorUnits: number | null;

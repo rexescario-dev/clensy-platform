@@ -11,6 +11,7 @@ export function toLaundryOrderType(order: LaundryOrder): LaundryOrderType {
     customerId: order.customerId,
     createdAt: order.createdAt,
     fulfillmentType: order.fulfillmentType,
+    intakeMethod: order.intakeMethod,
     status: order.status,
     totalMinorUnits: order.totalMinorUnits,
     updatedAt: order.updatedAt,

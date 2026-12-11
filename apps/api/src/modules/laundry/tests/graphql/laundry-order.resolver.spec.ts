@@ -8,6 +8,7 @@ import { Role } from '../../../../platform/auth/domain/role';
 import { AuthGuard } from '../../../../platform/auth/guards/auth.guard';
 import { LaundryOrdersService } from '../../application/services/laundry-orders.service';
 import { LaundryFulfillmentType } from '../../domain/laundry-fulfillment-type';
+import { LaundryIntakeMethod } from '../../domain/laundry-intake-method';
 import { LaundryOrderStatus } from '../../domain/laundry-order-status';
 import { LaundryOrderResolver } from '../../presentation/graphql/laundry-order.resolver';
 
@@ -96,6 +97,7 @@ describe('LaundryOrderResolver', () => {
       tenantId: 'tenant-1',
       createdAt: new Date(),
       fulfillmentType: LaundryFulfillmentType.PICKUP,
+      intakeMethod: LaundryIntakeMethod.DROP_OFF,
       status: LaundryOrderStatus.RECEIVED,
       totalMinorUnits: null,
       updatedAt: new Date(),
@@ -267,17 +269,46 @@ describe('LaundryOrderResolver', () => {
       },
     );
 
-    it('receiveLaundryOrder threads the actor id into the command', async () => {
+    const returnDelivery = { feeMinorUnits: 0, propertyId: 'p1' };
+
+    it('receiveLaundryOrder threads the actor id and role into the command, defaulting the intake method', async () => {
       await resolver.receiveLaundryOrder(
-        { customerId: 'c1', fulfillmentType: LaundryFulfillmentType.DELIVERY },
-        user,
+        {
+          customerId: 'c1',
+          fulfillmentType: LaundryFulfillmentType.DELIVERY,
+          returnDelivery,
+        },
+        { ...principal, id: 'actor-9', tenantId: 'tenant-9' },
       );
       expect(service.receive).toHaveBeenCalledWith({
         actorId: 'actor-9',
         customerId: 'c1',
         tenantId: 'tenant-9',
+        actorRole: Role.OPS_MANAGER,
         fulfillmentType: LaundryFulfillmentType.DELIVERY,
+        intakeMethod: LaundryIntakeMethod.DROP_OFF,
+        returnDelivery,
       });
+    });
+
+    it('receiveLaundryOrder passes a COLLECTION intake and its leg through', async () => {
+      const collection = { feeMinorUnits: 1500, propertyId: 'p1' };
+      await resolver.receiveLaundryOrder(
+        {
+          customerId: 'c1',
+          collection,
+          fulfillmentType: LaundryFulfillmentType.PICKUP,
+          intakeMethod: LaundryIntakeMethod.COLLECTION,
+        },
+        { ...principal, role: Role.CUSTOMER_SUPPORT },
+      );
+      expect(service.receive).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actorRole: Role.CUSTOMER_SUPPORT,
+          collection,
+          intakeMethod: LaundryIntakeMethod.COLLECTION,
+        }),
+      );
     });
 
     it('startLaundryProcessing forwards { actorId, orderId }', async () => {

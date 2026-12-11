@@ -12,6 +12,7 @@ import {
 import { TenantEntity } from '../../../admins/infrastructure/persistence/tenant.entity';
 import { CustomerEntity } from '../../../customers/infrastructure/persistence/customer.entity';
 import { LaundryFulfillmentType } from '../../domain/laundry-fulfillment-type';
+import { LaundryIntakeMethod } from '../../domain/laundry-intake-method';
 import { LaundryOrder } from '../../domain/laundry-order';
 import { LaundryOrderStatus } from '../../domain/laundry-order-status';
 import { LaundryOrderLineEntity } from './laundry-order-line.entity';
@@ -77,6 +78,15 @@ export class LaundryOrderEntity implements LaundryOrder {
     enumName: 'laundry_fulfillment_type_enum',
   })
   fulfillmentType!: LaundryFulfillmentType;
+
+  // Immutable after intake (Amendment #42). The migration is Task 3.
+  @Column({
+    default: LaundryIntakeMethod.DROP_OFF,
+    enum: LaundryIntakeMethod,
+    enumName: 'laundry_intake_method_enum',
+    type: 'enum',
+  })
+  intakeMethod!: LaundryIntakeMethod;
 
   @Column({
     default: LaundryOrderStatus.RECEIVED,
