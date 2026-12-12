@@ -68,7 +68,7 @@ Specifications and implementation plans, produced by the project's [engineering 
 | [Refund button accessible names](specs/2026-12-08-refund-button-accessible-names-design.md): payment-history Refund buttons named after their payment | Accepted |
 | [Jobs status labels](specs/2026-12-10-jobs-status-labels-design.md): the `/app/jobs` list and drawer show job and booking statuses through the `jobs` and `bookings` messages, and `BookingDataTable` treats only own map entries as known statuses (#247) | Accepted, with Amendment A1 |
 | [Payment dialog stale submit error](specs/2026-12-10-payment-dialog-stale-error-design.md): the Record payment and Refund dialogs hide a failed write's error alert on any field edit or new submit (#231) | Accepted |
-| [Malformed IDs, error reasons and dialog height](specs/2026-12-11-error-contracts-dialog-height-design.md): shared `Modal`, `FormDialog` and `ConfirmDialog` capped at the viewport, with a scrolling content area and the action row (and `FormDialog`'s pinned message) kept on screen (§6); also the API's malformed-ID handling (§4) and machine-readable error reasons (§5), which are later slices (#272) | Accepted |
+| [Malformed IDs, error reasons and dialog height](specs/2026-12-11-error-contracts-dialog-height-design.md): shared `Modal`, `FormDialog` and `ConfirmDialog` capped at the viewport, with a scrolling content area and the action row (and `FormDialog`'s pinned message) kept on screen, and a focused field kept in view with its focus ring (§6; §6.3 invariant 2 added in revision 5, #272 O-1); also the API's malformed-ID handling (§4) and machine-readable error reasons (§5), which are later slices (#272) | Accepted |
 
 ## Plans
 
