@@ -1,6 +1,7 @@
 'use client';
 import { useId } from 'react';
 import type { ReactNode } from 'react';
+import { revealFocusedTextarea } from '../internal/focus-reveal';
 import { useDialogBehavior } from '../internal/use-dialog-behavior';
 
 export interface ModalProps {
@@ -38,8 +39,14 @@ export function Modal({ open, onClose, title, children }: ModalProps) {
             so their action rows stay outside the scroll. p-1 is room for the
             children's focus rings inside this scrollport; -mx-1 -mb-1 mt-3
             keep the children where mt-4 put them. Not focusable:
-            useDialogBehavior's focus order is unchanged. */}
-        <div data-modal-content className="-mx-1 -mb-1 mt-3 flex min-h-0 flex-1 flex-col overflow-y-auto p-1">
+            useDialogBehavior's focus order is unchanged. scroll-py-1 and
+            revealFocusedTextarea keep a focused child and its ring in view
+            (#272 O-1, spec §6.3 invariant 2). */}
+        <div
+          ref={revealFocusedTextarea}
+          data-modal-content
+          className="-mx-1 -mb-1 mt-3 flex min-h-0 flex-1 flex-col overflow-y-auto scroll-py-1 p-1"
+        >
           {children}
         </div>
       </div>

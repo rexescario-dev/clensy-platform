@@ -2,6 +2,7 @@
 import type { FormEvent, ReactNode } from 'react';
 import { Modal } from '../modal';
 import { Button } from '../button';
+import { revealFocusedTextarea } from '../../internal/focus-reveal';
 
 export interface FormDialogProps {
   open: boolean;
@@ -45,9 +46,15 @@ export function FormDialog({
       {/* #272 spec §6.2 item 3: the form shrinks inside Modal's capped
           content area, the children scroll in one region, and the pinned
           message and the action row stay on screen below it. -m-1 p-1 keeps
-          the layout while leaving room for focus rings. */}
+          the layout while leaving room for focus rings. scroll-py-1 and
+          revealFocusedTextarea keep a focused field and its ring in view
+          (#272 O-1, spec §6.3 invariant 2). */}
       <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-        <div data-dialog-scroll className="-m-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-1">
+        <div
+          ref={revealFocusedTextarea}
+          data-dialog-scroll
+          className="-m-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto scroll-py-1 p-1"
+        >
           {children}
         </div>
         {pinnedMessage ? (

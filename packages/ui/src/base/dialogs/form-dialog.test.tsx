@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Modal } from '../modal';
 import { FormDialog } from './form-dialog';
 
@@ -296,5 +296,616 @@ describe('FormDialog height (#272)', () => {
     expect(formDialog()!.querySelector('form')!.contains(save())).toBe(true);
     act(() => save().click());
     expect(submits).toBe(1);
+  });
+});
+
+// #272 O-1 (spec §6.3 invariant 2, revision 5; §7.3 item 1.4). jsdom has no
+// layout, so the region's geometry is stubbed: it spans viewport y 100–300,
+// 200px visible, with the 4px scroll padding scroll-py-1 gives it in the
+// browser (inline here, since jsdom has no Tailwind). A rows=3 textarea with
+// the app's classes measures 78px in Chromium; the stubs use a round 80px,
+// and no result depends on the exact height. jsdom has no Element.scrollTo,
+// so the region gets one that sets scrollTop. The press tracker is shared by the module for the whole file,
+// so the fake clock is installed once for this block (fake performance.now()
+// restarts at 0 on each install and must only move forward), and every test
+// starts with no touch held, a window blur (clears held presses) and the
+// clock 60s past any earlier press or key press.
+describe('FormDialog focus visibility (#272 O-1)', () => {
+  function rect(top: number, height: number): DOMRect {
+    return { bottom: top + height, height, left: 0, right: 300, toJSON: () => ({}), top, width: 300, x: 0, y: top } as DOMRect;
+  }
+
+  function openNotes(overflow = true): {
+    label: HTMLLabelElement;
+    name: HTMLInputElement;
+    notes: HTMLTextAreaElement;
+    region: HTMLElement;
+  } {
+    act(() =>
+      root.render(
+        <FormDialog open onClose={() => {}} title="Address" onSubmit={() => {}} submitLabel="Save">
+          <input aria-label="Name" />
+          <label htmlFor="notes">Notes</label>
+          <textarea id="notes" rows={3} />
+        </FormDialog>,
+      ),
+    );
+    const region = document.querySelector<HTMLElement>('[data-dialog-scroll]')!;
+    Object.defineProperty(region, 'clientHeight', { configurable: true, value: 200 });
+    Object.defineProperty(region, 'scrollHeight', { configurable: true, value: overflow ? 1000 : 200 });
+    region.style.scrollPaddingTop = '4px';
+    region.style.scrollPaddingBottom = '4px';
+    region.getBoundingClientRect = () => rect(100, 200);
+    region.scrollTo = ((options: ScrollToOptions) => {
+      region.scrollTop = options.top ?? region.scrollTop;
+    }) as typeof region.scrollTo;
+    const notes = document.querySelector<HTMLTextAreaElement>('textarea')!;
+    notes.getBoundingClientRect = () => rect(280, 80); // partly below: bottom 360, visible to 296
+    return {
+      label: document.querySelector<HTMLLabelElement>('label')!,
+      name: document.querySelector<HTMLInputElement>('input[aria-label="Name"]')!,
+      notes,
+      region,
+    };
+  }
+
+  function pointer(type: string, target: EventTarget, buttons: number, pointerType = 'mouse', pointerId = 1) {
+    act(() => {
+      target.dispatchEvent(new PointerEvent(type, { pointerId, bubbles: true, buttons, pointerType }));
+    });
+  }
+
+  function click(target: EventTarget) {
+    pointer('pointerdown', target, 1);
+    pointer('pointerup', target, 0);
+  }
+
+  function drag(type: string, target: EventTarget) {
+    // jsdom 29 has no DragEvent; the tracker reads only the event type.
+    act(() => {
+      target.dispatchEvent(new Event(type, { bubbles: true }));
+    });
+  }
+
+  function touch(type: string, target: EventTarget, touches: number) {
+    act(() => {
+      const event = new Event(type, { bubbles: true });
+      Object.defineProperty(event, 'touches', { value: { length: touches } });
+      target.dispatchEvent(event);
+    });
+  }
+
+  function key(name: string, init: KeyboardEventInit = {}) {
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { ...init, key: name }));
+    });
+  }
+
+  function focus(element: HTMLElement) {
+    act(() => element.focus());
+    expect(document.activeElement).toBe(element);
+  }
+
+  function wait(ms: number) {
+    act(() => {
+      vi.advanceTimersByTime(ms);
+    });
+  }
+
+  beforeAll(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+  });
+
+  afterAll(() => {
+    vi.useRealTimers();
+  });
+
+  beforeEach(() => {
+    // A touchend with no touches left also resets the touch count directly,
+    // so a test whose touch never ends cannot hold the next one.
+    const touchEnd = new Event('touchend');
+    Object.defineProperty(touchEnd, 'touches', { value: { length: 0 } });
+    window.dispatchEvent(touchEnd);
+    window.dispatchEvent(new Event('blur'));
+    vi.advanceTimersByTime(60_000);
+  });
+
+  it('pads the region so the browser stops 4px short of its edge', () => {
+    openForm(false);
+    const region = document.querySelector<HTMLElement>('[data-dialog-scroll]')!;
+    expect(region.classList).toContain('scroll-py-1');
+    expect(region.classList).toContain('p-1');
+  });
+
+  it('shows a textarea partly below the region whole at once when the keyboard moves focus down to it', () => {
+    const { notes, region } = openNotes();
+    key('Tab');
+    focus(notes);
+    expect(region.scrollTop).toBe(64);
+  });
+
+  it('shows a textarea partly above the region whole at once on code focus', () => {
+    const { notes, region } = openNotes();
+    region.scrollTop = 500;
+    notes.getBoundingClientRect = () => rect(90, 80); // top 90, visible from 104
+    focus(notes);
+    expect(region.scrollTop).toBe(486);
+  });
+
+  it('waits for a held press to end and then 500ms before showing a clicked textarea whole', () => {
+    const { notes, region } = openNotes();
+    pointer('pointerdown', notes, 1);
+    focus(notes);
+    wait(2000);
+    expect(region.scrollTop).toBe(0);
+    pointer('pointerup', notes, 0);
+    wait(499);
+    expect(region.scrollTop).toBe(0);
+    wait(1);
+    expect(region.scrollTop).toBe(64);
+  });
+
+  it('restarts the 500ms when another press starts within it (a double-click)', () => {
+    const { notes, region } = openNotes();
+    click(notes);
+    focus(notes);
+    wait(300);
+    click(notes);
+    wait(300);
+    expect(region.scrollTop).toBe(0);
+    wait(200);
+    expect(region.scrollTop).toBe(64);
+  });
+
+  it('treats focus from a label click as pointer-originated', () => {
+    const { label, notes, region } = openNotes();
+    click(label);
+    focus(notes);
+    expect(region.scrollTop).toBe(0);
+    wait(500);
+    expect(region.scrollTop).toBe(64);
+  });
+
+  it('moves nothing during a double-click right after a mouse press held over 500ms', () => {
+    const { notes, region } = openNotes();
+    pointer('pointerdown', notes, 1);
+    focus(notes);
+    wait(700);
+    pointer('pointerup', notes, 0);
+    wait(150);
+    click(notes);
+    wait(100);
+    click(notes);
+    expect(region.scrollTop).toBe(0);
+    wait(500);
+    expect(region.scrollTop).toBe(64);
+  });
+
+  it('keeps a drag-and-drop held through pointercancel and dragend until its drop', () => {
+    const { notes, region } = openNotes();
+    click(notes);
+    focus(notes);
+    pointer('pointerdown', notes, 1);
+    drag('dragstart', notes);
+    pointer('pointercancel', notes, 1);
+    wait(1000);
+    expect(region.scrollTop).toBe(0);
+    drag('drop', notes);
+    drag('dragend', notes);
+    wait(499);
+    expect(region.scrollTop).toBe(0);
+    wait(1);
+    expect(region.scrollTop).toBe(64);
+  });
+
+  it('moves nothing after Escape cancels a drag while the button stays down', () => {
+    const { notes, region } = openNotes();
+    click(notes);
+    focus(notes);
+    pointer('pointerdown', notes, 1);
+    drag('dragstart', notes);
+    pointer('pointercancel', notes, 1);
+    drag('dragend', notes); // Escape: dragend with the button still down
+    wait(1500);
+    expect(region.scrollTop).toBe(0);
+    pointer('pointerup', notes, 0);
+    wait(499);
+    expect(region.scrollTop).toBe(0);
+    wait(1);
+    expect(region.scrollTop).toBe(64);
+  });
+
+  it('holds a drag the page never sees dropped until a buttonless move, delaying keyboard focus too', () => {
+    const { name, notes, region } = openNotes();
+    pointer('pointerdown', name, 1);
+    drag('dragstart', name);
+    pointer('pointercancel', name, 1);
+    drag('dragend', name); // dropped outside the window: no drop, no pointerup
+    key('Tab');
+    focus(notes);
+    wait(1000);
+    expect(region.scrollTop).toBe(0);
+    pointer('pointermove', document.body, 0);
+    wait(499);
+    expect(region.scrollTop).toBe(0);
+    wait(1);
+    expect(region.scrollTop).toBe(64);
+  });
+
+  it('ends the hold of a dragstart cancelled by page code at its pointerup', () => {
+    const { name, notes, region } = openNotes();
+    pointer('pointerdown', name, 1);
+    drag('dragstart', name); // cancelled: no pointercancel, no dragend
+    pointer('pointerup', name, 0);
+    key('Tab');
+    focus(notes);
+    expect(region.scrollTop).toBe(64);
+  });
+
+  it('ends the hold of a drag whose dragend never reaches the document at the next buttonless move', () => {
+    const { name, notes, region } = openNotes();
+    pointer('pointerdown', name, 1);
+    drag('dragstart', name);
+    pointer('pointercancel', name, 1); // source removed: its dragend is not seen
+    pointer('pointermove', document.body, 0);
+    wait(500);
+    key('Tab');
+    focus(notes);
+    expect(region.scrollTop).toBe(64);
+  });
+
+  it('treats focus arriving after a touch held over 500ms as pointer-originated', () => {
+    const { notes, region } = openNotes();
+    touch('touchstart', notes, 1);
+    pointer('pointerdown', notes, 0, 'touch', 2);
+    pointer('pointercancel', notes, 0, 'touch', 2); // a pan begins; the finger stays down
+    wait(700);
+    touch('touchend', notes, 0);
+    focus(notes); // after touchend, then the compatibility mouse events
+    act(() => {
+      notes.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      notes.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+      notes.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    expect(region.scrollTop).toBe(0);
+    wait(500);
+    expect(region.scrollTop).toBe(64);
+  });
+
+  it('keeps a touch held from touchstart to touchend even after a pointercancel', () => {
+    const { notes, region } = openNotes();
+    touch('touchstart', notes, 1);
+    pointer('pointercancel', notes, 0, 'touch', 2);
+    focus(notes);
+    wait(1000);
+    expect(region.scrollTop).toBe(0);
+    touch('touchend', notes, 0);
+    wait(500);
+    expect(region.scrollTop).toBe(64);
+  });
+
+  it('ends a held touch at touchcancel and waits 500ms from the cancellation, not from the touch start', () => {
+    const { notes, region } = openNotes();
+    touch('touchstart', notes, 1);
+    focus(notes);
+    wait(1000);
+    expect(region.scrollTop).toBe(0); // still held: nothing moves
+    touch('touchcancel', notes, 0);
+    wait(499);
+    expect(region.scrollTop).toBe(0);
+    wait(1);
+    expect(region.scrollTop).toBe(64);
+  });
+
+  it('clears a held touch on window blur, so the next keyboard focus is corrected at once', () => {
+    const { name, notes, region } = openNotes();
+    touch('touchstart', name, 1); // its touchend is never seen
+    act(() => {
+      window.dispatchEvent(new Event('blur'));
+    });
+    key('Tab');
+    focus(notes);
+    expect(region.scrollTop).toBe(64);
+  });
+
+  it('keeps a mouse press held while it moves with the button down', () => {
+    const { notes, region } = openNotes();
+    pointer('pointerdown', notes, 1);
+    focus(notes);
+    pointer('pointermove', notes, 1); // a drag-selection in progress
+    wait(1000);
+    expect(region.scrollTop).toBe(0);
+    pointer('pointerup', notes, 0);
+    wait(499);
+    expect(region.scrollTop).toBe(0);
+    wait(1);
+    expect(region.scrollTop).toBe(64);
+  });
+
+  it('restarts the 500ms when a buttonless move clears a stale press', () => {
+    const { notes, region } = openNotes();
+    pointer('pointerdown', notes, 1); // its pointerup is never seen
+    focus(notes);
+    wait(1000);
+    expect(region.scrollTop).toBe(0);
+    pointer('pointermove', document.body, 0); // the same mouse, no button held
+    wait(499);
+    expect(region.scrollTop).toBe(0);
+    wait(1);
+    expect(region.scrollTop).toBe(64);
+  });
+
+  it.each(['mouse', 'pen'])('ends a %s press at its pointercancel and waits 500ms from it', (pointerType) => {
+    const { notes, region } = openNotes();
+    pointer('pointerdown', notes, 1, pointerType, 3);
+    focus(notes);
+    wait(1000);
+    expect(region.scrollTop).toBe(0);
+    pointer('pointercancel', notes, 0, pointerType, 3);
+    wait(499);
+    expect(region.scrollTop).toBe(0);
+    wait(1);
+    expect(region.scrollTop).toBe(64);
+  });
+
+  it('makes the next focus keyboard-originated after a key press, without shortening a pending wait', () => {
+    const { name, notes, region } = openNotes();
+    click(notes);
+    focus(notes);
+    key('a');
+    wait(100);
+    expect(region.scrollTop).toBe(0);
+    wait(400);
+    expect(region.scrollTop).toBe(64);
+    region.scrollTop = 0;
+    focus(name);
+    click(name);
+    key('Tab');
+    focus(notes);
+    expect(region.scrollTop).toBe(64);
+  });
+
+  it('does not count modifier-only or IME-composition key presses as keyboard input', () => {
+    const { notes, region } = openNotes();
+    click(notes);
+    key('Shift');
+    key('a', { isComposing: true });
+    key('Process', { keyCode: 229 });
+    focus(notes);
+    expect(region.scrollTop).toBe(0);
+    wait(500);
+    expect(region.scrollTop).toBe(64);
+  });
+
+  it('abandons a pending correction when a touch pan scrolls the region, and corrects the next keyboard focus afresh', () => {
+    const { name, notes, region } = openNotes();
+    touch('touchstart', notes, 1);
+    touch('touchend', notes, 0);
+    focus(notes);
+    wait(100);
+    act(() => {
+      region.dispatchEvent(new Event('touchmove'));
+      region.scrollTop = 40;
+      region.dispatchEvent(new Event('scroll')); // within 150ms of the touch move
+    });
+    wait(1000);
+    expect(region.scrollTop).toBe(40); // the user's scroll stands; no correction ran
+    key('Tab');
+    focus(name);
+    key('Tab');
+    focus(notes);
+    expect(region.scrollTop).toBe(104); // 40 + 64: a new focus is classified and corrected afresh
+  });
+
+  it('does not run an earlier pending correction when focus leaves and returns within the interval', () => {
+    const { name, notes, region } = openNotes();
+    click(notes);
+    focus(notes);
+    wait(100);
+    focus(name);
+    wait(100);
+    key('Tab');
+    focus(notes); // keyboard-originated: corrected at once
+    expect(region.scrollTop).toBe(64);
+    act(() => {
+      region.scrollTop = 0; // reset, with no wheel or touch input
+    });
+    wait(1000);
+    expect(region.scrollTop).toBe(0);
+  });
+
+  it('ends a drag-and-drop press on a buttonless move of any mouse or pen, not only the dragging one', () => {
+    const { name, notes, region } = openNotes();
+    pointer('pointerdown', name, 1);
+    drag('dragstart', name);
+    pointer('pointercancel', name, 1);
+    drag('dragend', name); // dropped where the page sees no drop
+    key('Tab');
+    focus(notes);
+    wait(1000);
+    expect(region.scrollTop).toBe(0);
+    pointer('pointermove', document.body, 0, 'pen', 9); // another pointer, no buttons held
+    wait(499);
+    expect(region.scrollTop).toBe(0);
+    wait(1);
+    expect(region.scrollTop).toBe(64);
+  });
+
+  it('restarts the 500ms when the window loses focus during a held press, for the focus that returns', () => {
+    const { notes, region } = openNotes();
+    pointer('pointerdown', notes, 1); // its pointerup is never seen
+    focus(notes);
+    wait(1000);
+    expect(region.scrollTop).toBe(0);
+    act(() => {
+      notes.blur(); // as the browser does when the window loses focus
+      window.dispatchEvent(new Event('blur'));
+    });
+    wait(100);
+    focus(notes); // the window regains focus and the textarea with it
+    expect(region.scrollTop).toBe(0); // pointer-originated: within 500ms of the blur that ended the press
+    wait(399);
+    expect(region.scrollTop).toBe(0);
+    wait(1);
+    expect(region.scrollTop).toBe(64);
+  });
+
+  it.each(['wheel', 'touchmove'])('abandons a pending correction when the region scrolls 149ms after a %s', (input) => {
+    const { name, notes, region } = openNotes();
+    click(notes);
+    focus(notes);
+    act(() => {
+      region.dispatchEvent(new Event(input));
+    });
+    wait(149);
+    act(() => {
+      region.scrollTop = 40;
+      region.dispatchEvent(new Event('scroll'));
+    });
+    wait(1000);
+    expect(region.scrollTop).toBe(40); // the user's scroll stands
+    key('Tab');
+    focus(name);
+    key('Tab');
+    focus(notes);
+    expect(region.scrollTop).toBe(104); // a new focus is corrected afresh
+  });
+
+  it.each(['wheel', 'touchmove'])('still corrects when the region scrolls 151ms after a %s', (input) => {
+    const { notes, region } = openNotes();
+    click(notes);
+    focus(notes);
+    act(() => {
+      region.dispatchEvent(new Event(input));
+    });
+    wait(151);
+    act(() => {
+      region.scrollTop = 40;
+      region.dispatchEvent(new Event('scroll'));
+    });
+    wait(1000);
+    expect(region.scrollTop).toBe(104);
+  });
+
+  it('abandons a pending correction when the user scrolls the region (guard) [C]', () => {
+    const { notes, region } = openNotes();
+    click(notes);
+    focus(notes);
+    act(() => {
+      region.dispatchEvent(new Event('wheel'));
+      region.scrollTop = 40;
+      region.dispatchEvent(new Event('scroll'));
+    });
+    wait(1000);
+    expect(region.scrollTop).toBe(40);
+  });
+
+  it('still corrects after a wheel or touch move that does not scroll the region, typing, or content inserted above', () => {
+    const { notes, region } = openNotes();
+    click(notes);
+    focus(notes);
+    act(() => {
+      region.dispatchEvent(new Event('wheel'));
+      region.dispatchEvent(new Event('touchmove'));
+    });
+    wait(200);
+    act(() => {
+      region.scrollTop = 12; // the caret scroll while typing, or scroll anchoring
+      region.dispatchEvent(new Event('scroll'));
+    });
+    wait(300);
+    expect(region.scrollTop).toBe(76);
+  });
+
+  it('drops a pending correction when focus moves away before it runs, and corrects a later focus afresh', () => {
+    const { name, notes, region } = openNotes();
+    click(notes);
+    focus(notes);
+    focus(name);
+    wait(1000);
+    expect(region.scrollTop).toBe(0);
+    focus(notes);
+    expect(region.scrollTop).toBe(64);
+  });
+
+  it('clears a stale press on window blur and on a buttonless move of the same pointer', () => {
+    const { name, notes, region } = openNotes();
+    pointer('pointerdown', name, 1); // its pointerup is never seen
+    act(() => {
+      window.dispatchEvent(new Event('blur'));
+    });
+    key('Tab');
+    focus(notes);
+    expect(region.scrollTop).toBe(64);
+    region.scrollTop = 0;
+    focus(name);
+    pointer('pointerdown', name, 1, 'pen', 7);
+    pointer('pointermove', document.body, 0, 'pen', 7);
+    wait(500);
+    key('Tab');
+    focus(notes);
+    expect(region.scrollTop).toBe(64);
+  });
+
+  it('stops correcting once the dialog unmounts (guard) [C]', () => {
+    const { notes, region } = openNotes();
+    act(() => root.render(<></>));
+    document.body.appendChild(region); // the detached region, still holding its textarea
+    key('Tab');
+    focus(notes);
+    const scrolled = region.scrollTop;
+    region.remove(); // before asserting, so a failure leaves no textarea behind
+    expect(scrolled).toBe(0);
+  });
+
+  it('shows a textarea exactly as tall as the region less its padding whole, with the padding', () => {
+    const { notes, region } = openNotes();
+    notes.getBoundingClientRect = () => rect(250, 192);
+    focus(notes);
+    expect(region.scrollTop).toBe(146);
+  });
+
+  it('shows a textarea exactly as tall as the region whole, with no margin', () => {
+    const { notes, region } = openNotes();
+    notes.getBoundingClientRect = () => rect(250, 200);
+    focus(notes);
+    expect(region.scrollTop).toBe(150);
+  });
+
+  it('splits the free space equally for a textarea too tall for the padding but not for the region', () => {
+    const { notes, region } = openNotes();
+    notes.getBoundingClientRect = () => rect(250, 196);
+    focus(notes);
+    expect(region.scrollTop).toBe(148);
+  });
+
+  it('does not scroll to a textarea taller than the region (guard) [C]', () => {
+    const { notes, region } = openNotes();
+    notes.getBoundingClientRect = () => rect(250, 201);
+    focus(notes);
+    expect(region.scrollTop).toBe(0);
+  });
+
+  it('does not scroll when the focused textarea is already fully visible (guard) [C]', () => {
+    const { notes, region } = openNotes();
+    region.scrollTop = 300;
+    notes.getBoundingClientRect = () => rect(150, 80);
+    focus(notes);
+    expect(region.scrollTop).toBe(300);
+  });
+
+  it('does not scroll a region that does not overflow (guard) [C]', () => {
+    const { notes, region } = openNotes(false);
+    focus(notes);
+    expect(region.scrollTop).toBe(0);
+  });
+
+  it('leaves every control other than a textarea to the browser (guard) [C]', () => {
+    const { name, region } = openNotes();
+    name.getBoundingClientRect = () => rect(280, 40);
+    key('Tab');
+    act(() => name.blur());
+    focus(name);
+    expect(region.scrollTop).toBe(0);
   });
 });
