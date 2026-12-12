@@ -622,6 +622,30 @@ describe('FormDialog focus visibility (#272 O-1)', () => {
     expect(region.scrollTop).toBe(64);
   });
 
+  it('does not restart the 500ms on a buttonless move that clears no press (hover)', () => {
+    const { notes, region } = openNotes();
+    click(notes);
+    focus(notes);
+    wait(300);
+    pointer('pointermove', document.body, 0);
+    wait(199);
+    expect(region.scrollTop).toBe(0);
+    wait(1);
+    expect(region.scrollTop).toBe(64);
+  });
+
+  it('does not restart the 500ms on a pointercancel of a mouse pointer that is not held', () => {
+    const { notes, region } = openNotes();
+    click(notes);
+    focus(notes);
+    wait(300);
+    pointer('pointercancel', document.body, 0, 'mouse', 7);
+    wait(199);
+    expect(region.scrollTop).toBe(0);
+    wait(1);
+    expect(region.scrollTop).toBe(64);
+  });
+
   it('restarts the 500ms when a buttonless move clears a stale press', () => {
     const { notes, region } = openNotes();
     pointer('pointerdown', notes, 1); // its pointerup is never seen
@@ -712,6 +736,36 @@ describe('FormDialog focus visibility (#272 O-1)', () => {
     });
     wait(1000);
     expect(region.scrollTop).toBe(0);
+  });
+
+  it("does not end a drag-and-drop press on another pointer's pointerup", () => {
+    const { notes, region } = openNotes();
+    click(notes);
+    focus(notes);
+    pointer('pointerdown', notes, 1);
+    drag('dragstart', notes);
+    pointer('pointercancel', notes, 1);
+    pointer('pointerdown', document.body, 1, 'pen', 9);
+    pointer('pointerup', document.body, 0, 'pen', 9);
+    wait(1000);
+    expect(region.scrollTop).toBe(0);
+    drag('drop', notes);
+    wait(500);
+    expect(region.scrollTop).toBe(64);
+  });
+
+  it("ends another pointer's own press on its pointercancel during a drag", () => {
+    const { notes, region } = openNotes();
+    click(notes);
+    focus(notes);
+    pointer('pointerdown', notes, 1);
+    drag('dragstart', notes);
+    pointer('pointercancel', notes, 1);
+    pointer('pointerdown', document.body, 1, 'pen', 9);
+    pointer('pointercancel', document.body, 1, 'pen', 9);
+    drag('drop', notes);
+    wait(500);
+    expect(region.scrollTop).toBe(64);
   });
 
   it('ends a drag-and-drop press on a buttonless move of any mouse or pen, not only the dragging one', () => {
@@ -877,6 +931,14 @@ describe('FormDialog focus visibility (#272 O-1)', () => {
     notes.getBoundingClientRect = () => rect(250, 196);
     focus(notes);
     expect(region.scrollTop).toBe(148);
+  });
+
+  it('splits the free space equally for a textarea too tall for the padding above the region', () => {
+    const { notes, region } = openNotes();
+    region.scrollTop = 500;
+    notes.getBoundingClientRect = () => rect(90, 199);
+    focus(notes);
+    expect(region.scrollTop).toBe(489.5);
   });
 
   it('does not scroll to a textarea taller than the region (guard) [C]', () => {
