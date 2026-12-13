@@ -4,13 +4,13 @@
 
 | Field | Value |
 | --- | --- |
-| Status | **Accepted** — revision 4, 2026-12-13, at M5 round 3. The reviewed text is revision 3 (SHA-256 `6d72f6d4d077e5b7847f90f571dbede4fe170bfdc6b371f34f99eac736a112b8`); the only changes since are round 3's six non-blocking corrections and this record. Not committed. |
+| Status | **Accepted** — revision 4, 2026-12-13, at M5 round 3. The reviewed text is revision 3 (SHA-256 `6d72f6d4d077e5b7847f90f571dbede4fe170bfdc6b371f34f99eac736a112b8`); the only changes since are round 3's six non-blocking corrections and this record. Not committed. **[Updated 2026-12-13:]** "Not committed" was true at M5. Revision 4 (`60f4ed3a…cc12`) was committed unchanged with Task 1 in `dc193ef`. M6 to M10 are recorded under Gate outcomes; later edits to this file are records only. |
 | Date | 2026-12-12 |
 | Tracking issue | [#272](https://github.com/rexescario-dev/clensy-platform/issues/272), the API part: spec §4 (malformed IDs) and §5 (error reasons). §6 (dialog height and O-1) is delivered by PR #274. |
 | Implements | [Malformed IDs, Error Reasons and Dialog Height — Design](../specs/2026-12-11-error-contracts-dialog-height-design.md), **Accepted** (revision 5, committed in `c8c4a24`), §4, §5, §7.1 and §7.2, with the owner's M3 decisions R1–R4 (§3) as recommended. |
 | Authority | Where this plan and the Accepted spec disagree, the **spec wins** and this plan must be revised. File names, module names (`platform/errors/`), the helper `badRequestWithReason`, test titles and task grouping are planning decisions, not product semantics. |
 | Owner decisions | 2026-12-12: deliver §4 and §5 as **one combined slice**. This overrides the spec's informative §8 recommendation of separate slices; §8 is informative (spec §2), so no spec change is needed. |
-| Branch and base | `feat/272-error-contracts-api` (worktree `/home/rex/Project/clensy-platform/.worktrees/272-api`), created at `b966e37`, the head of PR #274, because the spec is not on `main` until #274 merges. Default (owner-overridable): the PR is opened against `main` after #274 merges; see Planning defaults, item 1. |
+| Branch and base | `feat/272-error-contracts-api` (worktree `/home/rex/Project/clensy-platform/.worktrees/272-api`), created at `b966e37`, the head of PR #274, because the spec is not on `main` until #274 merges. Default (owner-overridable): the PR is opened against `main` after #274 merges; see Planning defaults, item 1. **[Updated 2026-12-13:]** #274 merged as `6185b91`. With the owner's approval, `origin/main` was merged in (`git merge --no-ff`, no conflicts) as `fe9766d`, so `BASE` is now `6185b91`. The slice's patch-id is unchanged (`4b749b6a…`). |
 | Scope | `apps/api` and `apps/web` only. <ul><li>Production: new `apps/api/src/platform/errors/` (4 files: `malformed-value.ts`, `malformed-value.interceptor.ts`, `errors.module.ts`, `bad-request-with-reason.ts`); `apps/api/src/app/app.module.ts`; new `apps/api/src/modules/billing/domain/invoice-refusal-reasons.ts`; `apps/api/src/modules/billing/application/services/invoices.service.ts`; `apps/web/lib/use-generate-laundry-invoice.ts`.</li><li>Tests: new `apps/api/src/platform/errors/tests/malformed-value.interceptor.spec.ts`, new `apps/api/src/platform/errors/tests/bad-request-with-reason.spec.ts`, new `apps/api/test/malformed-ids.e2e-spec.ts`; `apps/api/src/modules/billing/tests/application/invoices.service.spec.ts`; `apps/api/test/logistics-billing.e2e-spec.ts`; `apps/web/lib/use-generate-laundry-invoice.hook.test.tsx`; `apps/api/test/customers-properties.e2e-spec.ts` (comment-only rewording at lines 653–659, Planning defaults item 2).</li><li>In total **15 files**: 8 production, 7 test. The M5 reviewer's prototype of Tasks 1–3 (no e2e files) touched 12 of them.</li></ul> |
 | Depends on (Accepted) | [GraphQL error stack traces](../specs/2026-11-26-graphql-error-stacktrace-design.md) (#236), [Multi-tenant architecture](../specs/2026-09-23-multi-tenant-architecture-design.md), [Laundry invoices](../specs/2026-09-06-laundry-invoices-design.md), each as spec §9 relies on it. |
 
@@ -71,7 +71,7 @@
 ### Pre-validation (**partial**)
 
 Validated by the M5 round 1 reviewer's prototype of Tasks 1–3 (`/tmp/claude-1000/s/155349133643/scratchpad/m5-272api/repo/`; logs `api-jest-baseline.log`, `web-vitest-baseline.log` beside it):
-- Task 0 Step 1 api unit baseline: 1719 passed. With the prototype's Task 1–2 unit specs: 1729 passed.
+- Task 0 Step 1 api unit baseline: 1719 passed. With the prototype's Task 1–2 unit specs: 1729 passed. **[M6 note 2026-12-13:]** the delivered specs give 1730 (1719 + 8 for Task 1 + 3 for Task 2), which meets Task 4 Step 3's Expected line. The 1729 was the prototype's count.
 - Task 0 Step 1 web baseline: 3061 passed.
 - Task 3 Step 2 fail-first: exactly 3 failed cases (cases 2, 3 and 5).
 - The prototype's diff is 12 files (every Scope file except the three e2e specs).
@@ -80,7 +80,7 @@ Validated by the M5 round 2 reviewer (`/tmp/claude-1000/s/155349133643/scratchpa
 
 Validated by the M5 rounds 2 and 3 reviewers (`/tmp/claude-1000/s/155349133643/scratchpad/m5r3-272api/`, logs `breaks-unit.log`, `t1s4-failfirst.log`, `t2s2-failfirst.log`, `t2s2-failfirst-b.log`, `t2s5-break.log`), each matching this plan:
 - the unit parts of breaks b1–b6;
-- Task 2 Step 5's unit break (1 of 122 cases fails);
+- Task 2 Step 5's unit break (1 of 122 cases fails; **[M6 note 2026-12-13:]** the reviewer's run covered 12 suites, while Step 5's command runs 2 suites with 60 cases, of which 1 fails);
 - Task 3 Step 5's break (cases 2 and 3 fail);
 - Task 1 Step 4's fail-first (the suite fails with module not found, 0 tests run);
 - Task 2 Step 2's fail-first (both suites fail with module not found, given that the pin case imports the domain constant).
@@ -172,7 +172,7 @@ Validated by the M5 rounds 2 and 3 reviewers (`/tmp/claude-1000/s/155349133643/s
 - [ ] **Step 2: Run them to see them fail.** `corepack pnpm --filter api exec jest platform/errors/tests/bad-request-with-reason billing/tests/application/invoices.service` (Expected: FAIL; the `bad-request-with-reason` suite and the whole `invoices.service.spec` suite each fail to load with module not found, `../bad-request-with-reason` and `invoice-refusal-reasons` respectively, so no case in either runs) and `PATH="/tmp/claude-1000/s/155349133643/scratchpad/272-api-shim:$PATH" DB_NAME=errors272_test corepack pnpm --filter api test:e2e -- logistics-billing` (Expected: case 8 fails on `originalError.reason`).
 - [ ] **Step 3: Implement.** `badRequestWithReason` passes the full four-field object, keys in the order `error, message, reason, statusCode`, to `new BadRequestException(body)` (Nest uses an object body verbatim). `invoices.service.ts` throws `badRequestWithReason('Invoice total exceeds the maximum of ₱21,474,836.47', INVOICE_TOTAL_TOO_LARGE)`; the message literal is unchanged. `invoice-refusal-reasons.ts` carries a comment: reasons are append-only and never renamed or reused (§5.3 invariant 1), and the web copy lives in `apps/web/lib/use-generate-laundry-invoice.ts`.
 - [ ] **Step 4: Run them to see them pass.** Same commands. Expected: all pass.
-- [ ] **Step 5: Break run** (outside the commit): the refusal drops `reason` (plain `BadRequestException(message)`). Run `corepack pnpm --filter api exec jest platform/errors/tests/bad-request-with-reason billing/tests/application/invoices.service` and `PATH="/tmp/claude-1000/s/155349133643/scratchpad/272-api-shim:$PATH" DB_NAME=errors272_test corepack pnpm --filter api test:e2e -- logistics-billing`. Expected: the `invoices.service.spec.ts` body case fails (1 of the 122 unit cases in these two suites) and e2e case 8 fails; nothing else. Restore with `git checkout -- apps/api/src/modules/billing/application/services/invoices.service.ts`.
+- [ ] **Step 5: Break run** (outside the commit): the refusal drops `reason` (plain `BadRequestException(message)`). Run `corepack pnpm --filter api exec jest platform/errors/tests/bad-request-with-reason billing/tests/application/invoices.service` and `PATH="/tmp/claude-1000/s/155349133643/scratchpad/272-api-shim:$PATH" DB_NAME=errors272_test corepack pnpm --filter api test:e2e -- logistics-billing`. Expected: the `invoices.service.spec.ts` body case fails (1 of the 122 unit cases in these two suites; **[M6 note 2026-12-13:]** the two suites hold 60 cases, so 1 of 60) and e2e case 8 fails; nothing else. Restore with `git checkout -- apps/api/src/modules/billing/application/services/invoices.service.ts`.
 - [ ] **Step 5a: Lint the changed files.** `git status --porcelain > /tmp/claude-1000/s/155349133643/scratchpad/272-api-st-before.txt && corepack pnpm --filter api exec eslint src/platform/errors src/modules/billing/domain/invoice-refusal-reasons.ts src/modules/billing/application/services/invoices.service.ts src/modules/billing/tests/application/invoices.service.spec.ts test/logistics-billing.e2e-spec.ts; git status --porcelain | diff /tmp/claude-1000/s/155349133643/scratchpad/272-api-st-before.txt -`. Expected: eslint prints no problem and exits 0, and `diff` prints nothing (`eslint` without `--fix` rewrites nothing; if a file did change, stop and report). Paths are relative to the package.
 - [ ] **Step 6: Commit** (only with the owner's authorization): `feat(api): give the invoice-total refusal the reason INVOICE_TOTAL_TOO_LARGE (#272)`.
 
@@ -271,6 +271,9 @@ These were open questions in revision 1. Revision 2 adopts the M5 round 1 review
 | M5 round 2 reviewer folder `/tmp/claude-1000/s/155349133643/scratchpad/m5r2-272api/` (build logs, `shim/pnpm`) | Yes | Remove | Owner approval at closeout, by exact path | — |
 | M5 round 3 reviewer folder `/tmp/claude-1000/s/155349133643/scratchpad/m5r3-272api/` (prototype repo, logs, `shim/`) | Yes | Remove | Owner approval at closeout, by exact path | — |
 | M6 `pnpm` shim directory `/tmp/claude-1000/s/155349133643/scratchpad/272-api-shim/` (Task 0 Step 0), or the exact path recorded in `baseline.md` if M6 used another scratchpad | Yes | Remove | Owner approval at closeout, by exact path | — |
+| *[Added at M9, 2026-12-13]* M7 round 1 reviewer folder `/tmp/claude-1000/s/155349133643/scratchpad/m7r1-272api/` (8 logs) | Yes | Remove | Owner approval at closeout, by exact path | — |
+| *[Added at M9]* M6 step files in `/tmp/claude-1000/s/155349133643/scratchpad/`, each by exact path: `272-api-st-before.txt` (Steps 7a, 5a), `272-scope.txt` (Task 4 Step 5), `272-isuuid-head.txt` and `272-isuuid-base.txt` (Task 4 Step 7), `hook-before.tsx` (Task 3 backup), `272-isuuid-head2.txt` and `272-isuuid-base2.txt` (Step 7 on the merged head), `272-merge-in.txt` and `272-slice-files.txt` (the merge's file lists), `m6r2-list.txt` (the re-run evidence list) | Yes | Remove | Owner approval at closeout, by exact path | Their results are in the ledger and in `m6r2/` |
+| *[Added at M9]* Ignored build outputs in the worktree: `apps/api/public/` (`build:graphiql`), `apps/api/dist/` (api build), `apps/web/tsconfig.tsbuildinfo` (`tsc --noEmit`), `apps/*/.turbo/` and `packages/*/.turbo/` (turbo lint), `apps/api/src/schema.gql` (generated) | Yes (regenerated) | Removed with the worktree | Part of the worktree "ask" path below | — |
 
 No container, image or volume is created. The shared `clensy_test` and `clensy` databases are not used.
 
@@ -290,4 +293,171 @@ No container, image or volume is created. The shared `clensy_test` and `clensy` 
 | --- | --- | --- |
 | M4 Implementation Planning | Complete | Revisions 1–3, 2026-12-12 |
 | M5 Plan Review | **Accepted**, round 3, 2026-12-13 | M5 history above; reviewed revision 3 (`6d72f6d4…`), revision 4 applies the non-blocking findings only |
-| M6–M10 | Not started | — |
+| M6 Implementation Execution | **Complete**, 2026-12-13, under the owner's M6 authorization. The first run was on `b966e37`. It was re-verified on the merged head `fe9766d` after the owner approved merging `origin/main`. | See "M6 record" below. Evidence: `.superpowers/sdd/2026-12-12-error-contracts-api-plan/` (`m6.sha256`; re-run in `m6r2/`, `m6r2.sha256`). |
+| M7 Code Review | **Approved for merge**, 2026-12-13, round 1, on `fe9766d`. A fresh, independent reviewer on the most capable model did the review. It did not implement the change and took no part in M4–M6, per `CLAUDE.md` "M7 code review". | See "M7 record" below |
+| M8 Refactoring | **N/A**, 2026-12-13 | See "M8 — Refactoring: N/A" below |
+| M9 Documentation | **Complete**, 2026-12-13. Not committed; the commit needs owner authorization. | See "M9 record" below |
+| M10 Workflow validation | **N/A**, 2026-12-13 | No workflow asset changed; see "M10" below |
+
+## M6 record
+
+Tasks 0–4 were implemented as written, on `feat/272-error-contracts-api`. These are local commits only, made under the owner's M6 authorization of 2026-12-13; nothing was pushed.
+
+| Commit | Task |
+| --- | --- |
+| `dc193ef` | Task 1, with this plan (revision 4, unchanged): malformed ID or value → 400 |
+| `aaa3e9a` | Task 2: `badRequestWithReason` and `INVOICE_TOTAL_TOO_LARGE` |
+| `2166d9c` | Task 3: the web classifies by reason |
+| `fe9766d` | Merge of `origin/main` (`6185b91`, PR #274's merge), with the owner's approval. `git merge --no-ff`, no conflicts. |
+
+**The merge.**
+- Patch-ids:
+  - before the merge (`A` = `2166d9c`, `M` = `b966e37`): `git diff M A | git patch-id --stable` = `4b749b6a64819f4b14443a34793776f8de6cf68e`;
+  - after it (`B` = `6185b91`, `N` = `fe9766d`): `git diff B N | git patch-id --stable` gives the same value.
+- **What the merge brought in:** four files, none of them a slice file and none a dependency or shared-configuration file:
+  - `docs/superpowers/plans/2026-12-11-dialog-focus-ring-plan.md`
+  - `docs/superpowers/specs/2026-12-11-error-contracts-dialog-height-design.md`
+  - `packages/ui/src/base/dialogs/form-dialog.test.tsx`
+  - `packages/ui/src/base/modal.test.tsx`
+- No M7 existed before the merge, so M7 ran on `N`.
+
+| Plan step | Result |
+| --- | --- |
+| Task 0 baseline | api unit 1719; web 3061; e2e 76 suites + 1 skipped, 872 tests + 1 skipped; release gate 1 suite, 12 tests. `errors272_test` was created (`created=true`, 32 migrations). |
+| Task 1 fail-first | e2e: 7 failed (cases 1–5), 4 controls passed, of 11; the characterization gate holds. Unit: module not found, 0 run. |
+| Task 1 green | unit 8/8; `malformed-ids` 11/11; `customers-properties` (Step 6a) passed |
+| Task 2 fail-first, green | unit: both suites fail with module not found; e2e case 8 fails on `originalError.reason`. Green: unit 60/60, `logistics-billing` 8/8. |
+| Task 3 fail-first, green | 3 of 27 fail (cases 2, 3, 5); green 27/27; render test 24/24, unchanged |
+| Break runs (re-run on `fe9766d`, committed code) | Every break matches its row in the table:<ul><li>b1: unit registration case 1/10; e2e cases 1–5, 7/11</li><li>b2: unit 23505 and 22003, 2/10; e2e `like` control 1/11</li><li>b3: unit plain-`Error` 22P02, 1/10; e2e all green</li><li>b4: unit `NotFoundException` 1/10; e2e REST 404 and duplicate-email controls 2/11</li><li>b5: unit 22P02 body case 1/10; e2e cases 1–5, 7/11</li><li>b6: unit 4/10 (23505, 22003, both plain `Error`s); e2e `like` control 1/11</li><li>Task 2 break: unit 1 of 60; e2e case 8, 1 of 8</li><li>Task 3 break: cases 2 and 3, 2 of 27</li></ul>The unit command now also runs `bad-request-with-reason.spec.ts`, hence 10 cases, not 8. |
+| Task 4 on `fe9766d` | <ul><li>api build 0; web `tsc` 0</li><li>`turbo run lint --force` 6/6, `git status` unchanged</li><li>api unit 1730; web 3064</li><li>e2e 77 suites + 1 skipped, 883 tests + 1 skipped; release gate 1 suite, 12 tests</li><li>Scope: exactly the 15 paths</li><li>Step 6: no `22P02` outside `platform/errors`; one web hit, in the test file</li><li>Step 7: 9 comment lines, identical to `BASE`; diff count 0</li></ul> |
+
+**Rulings** (all recorded in the ledger):
+1. A fresh worktree has no `apps/api/public/`. It was built with `build:graphiql` before the e2e baseline.
+2. The break restores used hash-verified backups during the first run, because `git checkout --` would also have reverted the uncommitted implementation. On `fe9766d` the implementation is committed, so the restores used `git checkout -- <file>`, each followed by a clean `git status`.
+3. The first run's Task 1 lint fixes came after its break runs. The re-run on the committed code supersedes that question.
+4. Task 2's break assertions are in the existing refusal case, through a third `generateFromOrder` call.
+5. "1 of 122" should read 1 of 60.
+6. Task 3's break keeps `reasonOf` referenced.
+
+## M7 record
+
+```text
+Decision: Approved for merge
+Subject: feat/272-error-contracts-api at fe9766d (slice diff 6185b91..fe9766d, patch-id 4b749b6a…)
+Accepted specification: docs/superpowers/specs/2026-12-11-error-contracts-dialog-height-design.md (revision 5), §4, §5, §7.1, §7.2
+Accepted implementation plan: this plan (revision 4, 60f4ed3a…cc12)
+Reviewer: fresh independent agent on the most capable model; no part in M4–M6 (CLAUDE.md "M7 code review")
+
+Plan tasks reviewed:
+- Task 0: ✓  - Task 1: ✓  - Task 2: ✓  - Task 3: ✓  - Task 4: ✓
+
+Verification evidence (re-run by the reviewer on fe9766d):
+- api jest 1730; web hook + render 27 + 24; e2e targeted 52; e2e full 883 + 1 skipped; release gate 12
+- eslint (no --fix) on the changed files 0; web tsc 0; Task 4 Steps 5–7
+- every m6r2 break log checked against the break table: each assigned test failed for its break's reason; nothing else failed
+- extra break: fieldResolverEnhancers [] fails only case 2.4 (proves field-level interception)
+- extra probe: neq, gt, gte, lt, lte, notIn on id all §4.2-shaped
+
+Blocking findings: None
+Non-blocking observations: R1-1 to R1-5 (below)
+```
+
+| ID | Finding | Class | Resolution |
+| --- | --- | --- | --- |
+| R1-1 | `malformed-value.interceptor.ts:36–40`: the original `QueryFailedError` is not logged server-side. On REST, Nest's base filter logs only non-HTTP errors; on GraphQL, the log shows only the new `BadRequestException`. This makes spec §4.4's accepted risk (a server-side bug reads as a client 400) harder to diagnose. The spec says nothing about logging. | C, follow-up | Not fixed: logging is new behavior outside this plan. A later slice can log the original error server-side, or attach it as `cause`, never in the response. |
+| R1-2 | `customers-properties.e2e-spec.ts:658–661`: ragged comment wrap | D | Not fixed |
+| R1-3 | `bad-request-with-reason.spec.ts:58–71`: the Apollo case asserts only `code` and `reason`. The four-field body is pinned by the unit case and by e2e case 8. | D | Not fixed |
+| R1-4 | `neq`, `notIn` and the ordering comparisons are not in the committed suite, as the Traceability row for §4.2 item 3 declares. The reviewer's probe shows them correct. | D, informational | None |
+| R1-5 | This plan's stale Status and Gate rows, the "1 of 122" and "1729" counts, and the `m6.sha256` `progress.md` entry | C | Fixed at M9 (this record and the dated notes above) and M10 (the final manifest) |
+
+No A or B finding, so the M6/M7 cycle did not repeat. Reviewer logs: `/tmp/claude-1000/s/155349133643/scratchpad/m7r1-272api/`.
+
+## M8 — Refactoring: N/A (2026-12-13)
+
+**Scope reviewed:** the 8 production and 7 test files of `6185b91..fe9766d`.
+
+**Candidates examined:**
+- **Sharing a matcher with `platform/database/unique-violation.ts`.** They differ on purpose: `isMalformedValueError` has no plain `{ code }` fallback (§4.3 invariant 1, pinned by b3), so merging them would weaken the narrow match.
+- **The interceptor's conditional rethrow.** It is the plan's verbatim shape, pinned by b4, b5 and b6.
+- **`malformed-ids.e2e-spec.ts`.** It is already factored into `expectMalformed`, `gql`, `auditCount`, `saveCustomer` and `saveProperty`.
+- **The web `reasonOf` and `carriesTotalTooLarge`.** They have one guard per level, as Task 3 specifies.
+
+No change is worth its risk, and any change would diverge from the exact-string break runs. Decision: **N/A**. No file changed.
+
+## M9 record
+
+```text
+Decision: Complete (not committed; the commit needs owner authorization)
+Subject: feat/272-error-contracts-api at fe9766d (M7 Approved for merge; not merged, not pushed)
+Accepted specification: docs/superpowers/specs/2026-12-11-error-contracts-dialog-height-design.md (revision 5)
+Accepted implementation plan: this plan (revision 4)
+M7: Approved for merge (round 1, fresh independent review)
+M8: N/A
+Documentation scope:
+- this plan (records only: Status and Branch-and-base notes, two count notes, Closeout inventory rows, Gate outcomes, M6–M10 records, completion report)
+- docs/superpowers/README.md
+- docs/history/shipped-slices.md
+- docs/features/laundry.md
+Updated artifacts:
+- this plan ← M6, M7 and M8 outcomes, the merge of origin/main, M7 R1-5
+- docs/superpowers/README.md ← this plan (plan count 96 → 97; the #272 spec row says §4–§5 are delivered in a second slice and links this plan)
+- docs/history/shipped-slices.md ← the slice changes API behavior (the README's rule: such slices have a note); new section "Malformed IDs and error reasons (#272 §4–§5)"
+- docs/features/laundry.md ← spec §5.2 item 4: the invoice-total ceiling paragraph names the reason INVOICE_TOTAL_TOO_LARGE and the web's classification by it
+Editorial changes: none beyond the above
+Content updates: as listed; history is annotated with dated notes, not rewritten
+Verification:
+- Links checked: every new relative link resolves to an existing file, and the laundry.md anchor #invoices-and-fee-lines matches its heading
+- Heading hierarchy checked: the new shipped-slices section is an H2, like its siblings; the new plan sections are H2
+- Status consistency checked: plan Status, Gate outcomes, ledger and handoff agree
+- Cross-references checked: the spec row, plan and shipped-slices note link each other
+- Terminology checked: "malformed-value error", "reason", "INVOICE_TOTAL_TOO_LARGE" as in spec §4–§5
+- Duplicates and outdated refs checked: "later slices (#272)" replaced; no other mention of §4–§5 as future work
+Gate: Documentation complete. Code, behavior and contracts unchanged by this stage.
+```
+
+M9 is a docs-only change after M7. Under `CLAUDE.md`'s reviewer rule it is checked by **self-review**; no application code or test changed.
+
+## M10 — Workflow validation: N/A (2026-12-13)
+
+No workflow asset changed:
+- `git diff --name-only 6185b91 HEAD -- docs/workflows workflow.yaml .claude` prints nothing;
+- `git status --porcelain -- docs/workflows workflow.yaml .claude` prints nothing.
+
+M10 applies only when a slice changes workflow assets (workflow spec §2.12), so it is N/A, as in the #272 dialog-height and focus-ring plans. The slice-level completion check the owner asked for is in the ledger ("M10 completion check") and its final manifest, `final.sha256`.
+
+## Slice Completion Report
+
+| Field | Result |
+| --- | --- |
+| Slice | #272 §4–§5: malformed IDs and error reasons (API slice) |
+| Tracking | [#272](https://github.com/rexescario-dev/clensy-platform/issues/272) |
+| M4 | Plan **Accepted** |
+| M5 | Review **Accepted** (round 3) |
+| M6 | **Complete** |
+| M7 | **Approved** (round 1, fresh independent review) |
+| M8 | N/A |
+| M9 | **Complete** (not committed) |
+| Branch | `feat/272-error-contracts-api` at `fe9766d`, local only |
+| PR | none yet; opening one needs owner authorization |
+| Status | **Ready for merge** once pushed with a PR and the merge preflight passes |
+
+### Shipped
+
+- A Postgres `22P02` (a malformed ID or value) is answered with a fixed 400 malformed-value error on REST, and with `BAD_REQUEST` on GraphQL root and field resolvers. Before, it was a 500 or `INTERNAL_SERVER_ERROR`.
+- One global interceptor, registered once. Every other error passes through unchanged, and `like` on an ID keeps today's answer.
+- Reason-bearing refusals: `{ error, message, reason, statusCode }`. The invoice-total refusal carries `INVOICE_TOTAL_TOO_LARGE`.
+- The web classifies that refusal by its reason, not its message.
+
+### Validation
+
+| Check | Result |
+| --- | --- |
+| Tests | **Passed** (api unit 1730; web 3064; e2e 883 + 1 skipped; release gate 12) |
+| Typecheck | **Passed** (web `tsc --noEmit`; api build) |
+| Lint | **Passed** (`turbo run lint --force` 6/6) |
+| Build | **Passed** (api build) |
+| Package validation | N/A |
+
+### Next Gate
+
+**Closeout (§2.12)**: push and PR (owner authorization), then the merge preflight readiness run.

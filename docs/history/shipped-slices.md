@@ -202,3 +202,16 @@ Shipped in this slice. It adds collection and return-delivery legs to laundry or
 - Spec (Accepted): [2026-12-11-laundry-logistics-design.md](../superpowers/specs/2026-12-11-laundry-logistics-design.md), with Amendment #42 in [2026-09-06-laundry-orders-lifecycle-design.md](../superpowers/specs/2026-09-06-laundry-orders-lifecycle-design.md#10-amendment-42--collection-intake-and-logistics-coupling) and [2026-09-06-laundry-invoices-design.md](../superpowers/specs/2026-09-06-laundry-invoices-design.md#11-amendment-42--logistics-fee-lines)
 - Plan (Accepted): [2026-12-11-laundry-logistics-plan.md](../superpowers/plans/2026-12-11-laundry-logistics-plan.md)
 - Current behavior: [laundry orders](../features/laundry.md#collection-and-return-delivery-42)
+
+## Malformed IDs and error reasons (#272 §4–§5)
+
+Shipped in this slice. Two changes to the API's error contract. The dialog-height part of #272 (§6) shipped earlier, in PR [#274](https://github.com/rexescario-dev/clensy-platform/pull/274).
+
+- **Malformed IDs and values are a 400.** A value Postgres cannot convert to its column type (SQLSTATE `22P02`, in practice a non-UUID string where an ID is expected) is answered with one fixed error instead of a 500 or `INTERNAL_SERVER_ERROR`. REST returns 400 with `{ error: 'Bad Request', message: 'Invalid ID or value format.', statusCode: 400 }`. GraphQL returns `extensions.code: 'BAD_REQUEST'`, that body in `extensions.originalError`, and the same top-level message. The response never repeats the value or Postgres's text. This covers REST handlers, root queries and mutations, and relation fields, through one global interceptor (`apps/api/src/platform/errors/`). The interceptor only replaces the thrown error and never retries or continues a request. `createProperty`, `createBooking` and `POST /bookings` with a malformed customer ID are tested to write nothing.
+- **Unchanged:** every other error, including the existing `23505` mappings and every `HttpException` a service throws; `like`, `notLike`, `iLike` and `notILike` on an ID field (still `INTERNAL_SERVER_ERROR`); ID fields keep `@IsString()` (no UUID validation); stack-trace behavior.
+- **Error reasons.** A refusal can carry a machine-readable `reason` beside its message: the body is `{ error, message, reason, statusCode }`, read at `extensions.originalError.reason` in GraphQL. The first reason is `INVOICE_TOTAL_TOO_LARGE`, on the invoice-total ceiling refusal; its message, status and code are unchanged. Reasons are append-only: never renamed and never reused for another meaning.
+- **Web.** The Generate invoice action recognises the ceiling refusal by its reason, no longer by matching the message text. What the user sees is unchanged.
+
+- Spec (Accepted): [2026-12-11-error-contracts-dialog-height-design.md](../superpowers/specs/2026-12-11-error-contracts-dialog-height-design.md), §4 and §5
+- Plan (Accepted): [2026-12-12-error-contracts-api-plan.md](../superpowers/plans/2026-12-12-error-contracts-api-plan.md)
+- Current behavior: [laundry orders](../features/laundry.md#invoices-and-fee-lines) (invoice-total ceiling)
