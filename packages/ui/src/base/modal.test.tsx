@@ -170,6 +170,16 @@ describe('Modal focus visibility (#272 O-1)', () => {
     expect(area.scrollTop).toBe(34);
   });
 
+  it('scales the top scroll padding too when it scrolls up (CSS zoom)', () => {
+    const { area, reason } = paintVoidLike();
+    Object.defineProperty(area, 'clientHeight', { configurable: true, value: 100 });
+    Object.defineProperty(area, 'offsetHeight', { configurable: true, value: 100 });
+    area.scrollTop = 500;
+    reason.getBoundingClientRect = () => rect(90, 80);
+    tabTo(reason); // scale 2: limit 100 + 4·2 = 108, gap −18, scroll −9
+    expect(area.scrollTop).toBe(491);
+  });
+
   it('scrolls only the nearest region: the FormDialog region, not the Modal content area around it', () => {
     act(() =>
       root.render(
