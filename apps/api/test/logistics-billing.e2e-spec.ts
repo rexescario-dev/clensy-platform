@@ -593,8 +593,16 @@ describe('Logistics fee lines on invoices (e2e)', () => {
     const refused = await gql(GENERATE, {
       i: { laundryOrderId: orderId, paymentTerms: InvoicePaymentTerms.PAY_NOW },
     });
+    // #272 spec §7.2 item 2: the refusal carries its reason (§5.2 item 4).
     expect(refused.body.errors?.[0]).toMatchObject({
-      extensions: { code: 'BAD_REQUEST' },
+      extensions: {
+        code: 'BAD_REQUEST',
+        originalError: {
+          message: 'Invoice total exceeds the maximum of ₱21,474,836.47',
+          reason: 'INVOICE_TOTAL_TOO_LARGE',
+          statusCode: 400,
+        },
+      },
       message: 'Invoice total exceeds the maximum of ₱21,474,836.47',
     });
 

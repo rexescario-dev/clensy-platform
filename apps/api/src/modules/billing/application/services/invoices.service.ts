@@ -10,6 +10,7 @@ import { DataSource, EntityManager, Not, Repository } from 'typeorm';
 import { AUDIT_LOGGER } from '../../../../platform/audit/application/audit-logger.port';
 import type { AuditLogger } from '../../../../platform/audit/application/audit-logger.port';
 import { runAuditInTransaction } from '../../../../platform/audit/infrastructure/audit-logger.service';
+import { badRequestWithReason } from '../../../../platform/errors/bad-request-with-reason';
 import { AddOnsService } from '../../../catalog/application/services/add-ons.service';
 import { ServicesService } from '../../../catalog/application/services/services.service';
 import { LaundryOrdersService } from '../../../laundry/application/services/laundry-orders.service';
@@ -27,6 +28,7 @@ import { PricingUnit } from '../../../catalog/domain/pricing-unit';
 import { Invoice } from '../../domain/invoice';
 import { InvoiceLineKind } from '../../domain/invoice-line-kind';
 import { MAX_INVOICE_MINOR_UNITS } from '../../domain/invoice-limits';
+import { INVOICE_TOTAL_TOO_LARGE } from '../../domain/invoice-refusal-reasons';
 import { computeInvoiceTotals } from '../../domain/invoice-totals';
 import {
   formatInvoiceNumber,
@@ -229,8 +231,9 @@ export class InvoicesService {
           subtotalMinorUnits > MAX_INVOICE_MINOR_UNITS ||
           totalMinorUnits > MAX_INVOICE_MINOR_UNITS
         ) {
-          throw new BadRequestException(
+          throw badRequestWithReason(
             'Invoice total exceeds the maximum of ₱21,474,836.47',
+            INVOICE_TOTAL_TOO_LARGE,
           );
         }
 
