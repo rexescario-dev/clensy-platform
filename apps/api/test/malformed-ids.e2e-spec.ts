@@ -1,4 +1,4 @@
-import { INestApplication } from '@nestjs/common';
+import { INestApplication, Logger } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import cookieParser from 'cookie-parser';
@@ -279,6 +279,29 @@ describe('Malformed IDs (e2e)', () => {
     expect(response.body.data).toBeNull();
   });
 
+  // §7.1 item 2.3 (revision 6) and §4.2 item 3: every other comparison
+  // that raises 22P02. Characterization: the mapping already answers them;
+  // breaks b1 and b5 pin them.
+  it.each([
+    ['neq', () => ({ neq: BAD })],
+    ['notIn', () => ({ notIn: [customer1.id, BAD] })],
+    ['gt', () => ({ gt: BAD })],
+    ['gte', () => ({ gte: BAD })],
+    ['lt', () => ({ lt: BAD })],
+    ['lte', () => ({ lte: BAD })],
+  ])(
+    'answers a customers filter with id %s a malformed value with the malformed-value error',
+    async (_comparison, comparison) => {
+      const response = await gql(
+        `query($f: CustomerFilter) { customers(filter: $f) { nodes { id } } }`,
+        { f: { id: comparison() } },
+      );
+
+      expectMalformed(response.body.errors as GraphQLErrorShape[] | undefined);
+      expect(response.body.data).toBeNull();
+    },
+  );
+
   // §7.1 item 2.4: a relation connection's filter, through two parents.
   it('answers a malformed properties filter under two customer parents with only malformed-value errors', async () => {
     const response = await gql(
@@ -333,6 +356,83 @@ describe('Malformed IDs (e2e)', () => {
         where: { tenantId: BOOTSTRAP_TENANT_ID },
       }),
     ).toBe(bookingsBefore);
+  });
+
+  // §7.1 item 5 and §4.3 invariant 8 (revision 6): one server-side warning
+  // per failed statement, naming the request kind and the handler, never
+  // the submitted value or Postgres's text.
+  describe('server-side diagnostics (§4.3 invariant 8)', () => {
+    let warn: jest.SpyInstance;
+
+    // The interceptor's warnings: they name the SQLSTATE.
+    function diagnostics(): string[] {
+      return warn.mock.calls
+        .map(([message]) => String(message))
+        .filter((message) => message.includes('22P02'));
+    }
+
+    function expectValueFree(logged: string[]): void {
+      for (const message of logged) {
+        expect(message).toContain('string_to_uuid');
+        expect(message).not.toContain(BAD);
+        expect(message).not.toContain('invalid input syntax');
+      }
+    }
+
+    beforeEach(() => {
+      warn = jest
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation(() => undefined);
+    });
+
+    afterEach(() => warn.mockRestore());
+
+    it('writes one warning for a REST request, naming http and the controller method', async () => {
+      await request(app.getHttpServer())
+        .get(`/bookings/${BAD}`)
+        .set('Cookie', cookie)
+        .expect(400);
+
+      const logged = diagnostics();
+      expect(logged).toHaveLength(1);
+      expect(logged[0]).toContain(' in http BookingController.findOne;');
+      expectValueFree(logged);
+    });
+
+    it('writes one warning for a root GraphQL filter, naming graphql and the resolver method', async () => {
+      await gql(
+        `query($f: CustomerFilter) { customers(filter: $f) { nodes { id } } }`,
+        { f: { id: { eq: BAD } } },
+      );
+
+      const logged = diagnostics();
+      expect(logged).toHaveLength(1);
+      expect(logged[0]).toContain(
+        ' in graphql CustomerReadResolver.queryMany;',
+      );
+      expectValueFree(logged);
+    });
+
+    it('writes one warning for a relation filter under two parents (one failed statement)', async () => {
+      await gql(
+        `query($f: CustomerFilter, $pf: PropertyFilter) {
+          customers(filter: $f) {
+            nodes { id properties(filter: $pf) { nodes { id } } }
+          }
+        }`,
+        {
+          f: { id: { in: [customer1.id, customer2.id] } },
+          pf: { id: { eq: BAD } },
+        },
+      );
+
+      const logged = diagnostics();
+      expect(logged).toHaveLength(1);
+      expect(logged[0]).toContain(
+        ' in graphql CustomerReadResolver.queryProperties;',
+      );
+      expectValueFree(logged);
+    });
   });
 
   // Controls (§7.1 item 3), characterization: today's answers, unchanged.

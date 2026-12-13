@@ -654,16 +654,15 @@ describe('Customers & Properties (e2e)', () => {
     // --- Step 8: createProperty with a nonexistent customerId (as Owner) is
     // rejected with a not-found error, and no property is persisted. The
     // nonexistent id must still be a well-formed UUID — `customerId` is a
-    // Postgres `uuid` column (`PropertyEntity`), so a non-UUID string would
-    // be answered with the 400 malformed-value error (#272 §4) before the
+    // Postgres `uuid` column (`PropertyEntity`), so a non-UUID string would be
+    // answered with the 400 malformed-value error (#272 §4) before the
     // service's `NotFoundException` existence check this step targets could
-    // run. `@nestjs/apollo`
-    // only remaps HTTP 401/403/400/422 to well-known Apollo codes (see
-    // `apolloPredefinedExceptions` in `apollo-base.driver.js`) — a 404
-    // `NotFoundException` falls through to `extensions.code:
-    // 'INTERNAL_SERVER_ERROR'` with the original HTTP status preserved at
-    // `extensions.status`, so that (not `NOT_FOUND`) is what a not-found
-    // GraphQL error actually looks like in this codebase.
+    // run. `@nestjs/apollo` only remaps HTTP 401/403/400/422 to well-known
+    // Apollo codes (see `apolloPredefinedExceptions` in
+    // `apollo-base.driver.js`) — a 404 `NotFoundException` falls through to
+    // `extensions.code: 'INTERNAL_SERVER_ERROR'` with the original HTTP status
+    // preserved at `extensions.status`, so that (not `NOT_FOUND`) is what a
+    // not-found GraphQL error actually looks like in this codebase.
     const nonexistentCustomerId = '00000000-0000-0000-0000-000000000000';
     const uniquePropertyLabel = `should-not-persist-${runId}`;
     const missingParentResponse = await authedRequest(ownerSessionCookie).send({
