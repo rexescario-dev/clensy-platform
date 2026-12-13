@@ -30,7 +30,7 @@ vi.mock('@clensy/client', async (importOriginal) => ({
   usePriceLaundryOrderMutation: () => [api.price, { loading: false }],
 }));
 
-const { INVOICE_TOTAL_TOO_LARGE_MESSAGE, useGenerateLaundryInvoice } = await import('./use-generate-laundry-invoice');
+const { INVOICE_TOTAL_TOO_LARGE_REASON, useGenerateLaundryInvoice } = await import('./use-generate-laundry-invoice');
 const { ApolloError } = await import('@apollo/client');
 const { useLaundryMutationLock } = await import('./use-laundry-mutation-lock');
 type Hook = ReturnType<typeof useGenerateLaundryInvoice>;
@@ -101,7 +101,15 @@ afterEach(() => {
   expect(api.price).not.toHaveBeenCalled();
 });
 
-describe('useGenerateLaundryInvoice failure reason (#42 R4)', () => {
+// #272 spec §5.2 item 5 and §7.2 item 3: totalTooLarge is decided by
+// extensions.originalError.reason only, never by the message.
+describe('useGenerateLaundryInvoice failure reason (#42 R4, #272)', () => {
+  const OLD_MESSAGE = 'Invoice total exceeds the maximum of ₱21,474,836.47';
+  const withReason = (reason: string, message = 'anything') => ({
+    message,
+    extensions: { originalError: { error: 'Bad Request', message, reason, statusCode: 400 } },
+  });
+
   async function failWith(how: 'reject' | 'resolve', value: unknown) {
     act(() => {
       void latest.generate('PAY_NOW');
@@ -110,25 +118,37 @@ describe('useGenerateLaundryInvoice failure reason (#42 R4)', () => {
     await settle(api.refetches, 0, 'resolve', undefined);
   }
 
-  it('the constant is the API message', () => {
-    expect(INVOICE_TOTAL_TOO_LARGE_MESSAGE).toBe('Invoice total exceeds the maximum of ₱21,474,836.47');
-  });
-
-  it('a result whose errors carry the message is totalTooLarge', async () => {
-    await failWith('resolve', { errors: [{ message: 'x' }, { message: INVOICE_TOTAL_TOO_LARGE_MESSAGE }] });
+  it('a result whose errors carry the reason is totalTooLarge', async () => {
+    await failWith('resolve', { errors: [{ message: 'x' }, withReason('INVOICE_TOTAL_TOO_LARGE', OLD_MESSAGE)] });
     expect(latest.failed).toBe(true);
     expect(latest.failure).toBe('totalTooLarge');
   });
 
-  it('another error is generic', async () => {
-    await failWith('resolve', { errors: [{ message: 'Conflict' }] });
+  it('a thrown ApolloError with the reason is totalTooLarge', async () => {
+    await failWith('reject', new ApolloError({ graphQLErrors: [withReason('INVOICE_TOTAL_TOO_LARGE', OLD_MESSAGE) as never] }));
+    expect(latest.failure).toBe('totalTooLarge');
+  });
+
+  it('the reason with a different message is totalTooLarge', async () => {
+    await failWith('resolve', { errors: [withReason('INVOICE_TOTAL_TOO_LARGE', 'Total too big')] });
+    expect(latest.failure).toBe('totalTooLarge');
+  });
+
+  it('the old message without the reason is generic (no text matching)', async () => {
+    await failWith('resolve', { errors: [{ message: OLD_MESSAGE }] });
     expect(latest.failed).toBe(true);
     expect(latest.failure).toBe('generic');
   });
 
-  it('a thrown ApolloError with the message is totalTooLarge', async () => {
-    await failWith('reject', new ApolloError({ graphQLErrors: [{ message: INVOICE_TOTAL_TOO_LARGE_MESSAGE } as never] }));
-    expect(latest.failure).toBe('totalTooLarge');
+  it('another reason is generic', async () => {
+    await failWith('resolve', { errors: [withReason('OTHER_REASON')] });
+    expect(latest.failure).toBe('generic');
+  });
+
+  it('another error without extensions is generic', async () => {
+    await failWith('resolve', { errors: [{ message: 'Conflict' }] });
+    expect(latest.failed).toBe(true);
+    expect(latest.failure).toBe('generic');
   });
 
   it('a network failure is generic and success has no failure', async () => {
@@ -141,6 +161,10 @@ describe('useGenerateLaundryInvoice failure reason (#42 R4)', () => {
     await settle(api.generates, 1, 'resolve', GENERATED);
     await settle(api.refetches, 1, 'resolve', undefined);
     expect(latest.failure).toBeNull();
+  });
+
+  it('the reason constant is the API reason', () => {
+    expect(INVOICE_TOTAL_TOO_LARGE_REASON).toBe('INVOICE_TOTAL_TOO_LARGE');
   });
 });
 

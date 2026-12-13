@@ -16,6 +16,7 @@ import { LaundryOrderStatus } from '../../../laundry/domain/laundry-order-status
 import { LaundryLogisticsReader } from '../../../logistics/application/services/laundry-logistics-reader';
 import { LaundryLogisticsDirection } from '../../../logistics/domain/laundry-logistics-direction';
 import { InvoiceLineKind } from '../../domain/invoice-line-kind';
+import { INVOICE_TOTAL_TOO_LARGE } from '../../domain/invoice-refusal-reasons';
 import { InvoicePaymentStatus } from '../../domain/invoice-payment-status';
 import { InvoicePaymentTerms } from '../../domain/invoice-payment-terms';
 import { InvoiceEntity } from '../../infrastructure/persistence/invoice.entity';
@@ -527,6 +528,25 @@ describe('InvoicesService', () => {
       expect(counterCalls()).toHaveLength(0);
       expect(manager.save).not.toHaveBeenCalled();
       expect(auditLogger.log).not.toHaveBeenCalled();
+
+      // #272 spec §5.2 items 1, 2 and 4, §7.2 item 1: the refusal carries
+      // the reason; its message, status and every other field are unchanged.
+      const thrown = (await service
+        .generateFromOrder(cmd())
+        .catch((error: unknown) => error)) as BadRequestException;
+      expect(thrown).toBeInstanceOf(BadRequestException);
+      expect(thrown.getStatus()).toBe(400);
+      expect(thrown.getResponse()).toEqual({
+        error: 'Bad Request',
+        message: MESSAGE,
+        reason: 'INVOICE_TOTAL_TOO_LARGE',
+        statusCode: 400,
+      });
+    });
+
+    // §5.3 invariant 1: a shipped reason is never renamed.
+    it('pins the reason literal', () => {
+      expect(INVOICE_TOTAL_TOO_LARGE).toBe('INVOICE_TOTAL_TOO_LARGE');
     });
   });
 

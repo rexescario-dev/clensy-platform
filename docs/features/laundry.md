@@ -130,7 +130,7 @@ Staff book a trip to collect a customer's laundry, and a trip to return finished
 
 Invoice lines have a `kind`: `ORDER_LINE`, `COLLECTION_FEE` or `RETURN_DELIVERY_FEE`. A fee line has description "Collection" or "Return delivery", quantity 1, unit `FLAT`, and rate and amount equal to the leg's fee; the invoice totals include it, and the order's own total does not. Lines sort by `kind` (order lines first), then `createdAt`, then `id`; `kind` is filterable and sortable. At most one fee line of each kind exists per invoice, and a replacement invoice copies the fees again. `generateInvoiceFromOrder` now runs entirely inside its transaction and refuses an `AWAITING_COLLECTION` order.
 
-**Invoice-total ceiling.** An invoice's subtotal and total are `integer` columns. Generation refuses a total above 2,147,483,647 minor units (₱21,474,836.47) with "Invoice total exceeds the maximum of ₱21,474,836.47", before an invoice number is allocated; nothing is written, and generation succeeds once a fee is lowered.
+**Invoice-total ceiling.** An invoice's subtotal and total are `integer` columns. Generation refuses a total above 2,147,483,647 minor units (₱21,474,836.47) with "Invoice total exceeds the maximum of ₱21,474,836.47", before an invoice number is allocated; nothing is written, and generation succeeds once a fee is lowered. The refusal (400, `BAD_REQUEST`) carries the machine-readable reason `INVOICE_TOTAL_TOO_LARGE` in its body, at `extensions.originalError.reason` in GraphQL (#272 §5). The web console recognises it by that reason, not by the message.
 
 ## Tenancy
 
