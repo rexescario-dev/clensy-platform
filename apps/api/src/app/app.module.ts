@@ -15,6 +15,7 @@ import { AppConfigModule } from '../platform/config/config.module';
 import { AuditModule } from '../platform/audit/audit.module';
 import { AuthModule } from '../platform/auth/auth.module';
 import { DatabaseModule } from '../platform/database/database.module';
+import { ErrorsModule } from '../platform/errors/errors.module';
 import { GraphqlModule } from '../platform/graphql/graphql.module';
 
 // Composition root (spec §3 / plan §3): the only place `AuthModule` and
@@ -39,6 +40,7 @@ import { GraphqlModule } from '../platform/graphql/graphql.module';
     GraphqlModule,
     DatabaseModule,
     AuditModule,
+    ErrorsModule,
     AdminsModule,
     AuthModule.forRootAsync({
       imports: [AdminsModule],

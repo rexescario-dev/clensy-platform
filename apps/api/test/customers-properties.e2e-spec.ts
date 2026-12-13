@@ -655,8 +655,9 @@ describe('Customers & Properties (e2e)', () => {
     // rejected with a not-found error, and no property is persisted. The
     // nonexistent id must still be a well-formed UUID — `customerId` is a
     // Postgres `uuid` column (`PropertyEntity`), so a non-UUID string would
-    // fail differently (a DB type error), not exercise the service's
-    // `NotFoundException` existence check this step targets. `@nestjs/apollo`
+    // be answered with the 400 malformed-value error (#272 §4) before the
+    // service's `NotFoundException` existence check this step targets could
+    // run. `@nestjs/apollo`
     // only remaps HTTP 401/403/400/422 to well-known Apollo codes (see
     // `apolloPredefinedExceptions` in `apollo-base.driver.js`) — a 404
     // `NotFoundException` falls through to `extensions.code:
