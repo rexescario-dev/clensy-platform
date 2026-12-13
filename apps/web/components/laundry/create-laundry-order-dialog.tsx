@@ -241,100 +241,88 @@ export function CreateLaundryOrderDialog({ onClose, onCreated, open, role, showA
       onSubmit={handleSubmit}
       submitLabel={submitting ? t('create.creating') : t('create.submit')}
       submitting={submitting}
+      pinnedMessage={formError ? <p role="alert" className="text-sm text-red-600">{formError}</p> : null}
     >
-      {/* The fields scroll inside the dialog, capped at the viewport, so the
-          Cancel and Create order buttons stay on screen however many leg
-          fields show (#42; the shared Modal has no height cap, deviation
-          D8). The region holds focusable fields, and focusing a field (on
-          Tab or on an error) scrolls it into view. Small padding keeps the
-          focus rings from being clipped. */}
-      <div data-intake-fields className="-mx-1 flex max-h-[calc(100dvh-14rem)] flex-col gap-4 overflow-y-auto px-1 py-1">
-        <Controller
-          control={form.control}
-          name="customerId"
-          render={({ field, fieldState }) => (
-            <LaundryCustomerPicker
-              id="laundry-customer"
-              inputRef={field.ref}
-              query={customerQuery}
-              options={search.options}
-              status={search.status}
-              truncated={search.truncated}
-              error={fieldState.error?.message}
-              selectedEmail={selectedCustomer?.email}
-              // A user edit drops any selection: the input must name the
-              // customer the order is created for (picker selection contract).
-              onQueryChange={(text) => {
-                setCustomerQuery(text);
-                setSelectedCustomer(null);
-                if (field.value !== '') {
-                  field.onChange('');
-                  clearSavedAddresses();
-                }
-              }}
-              // The chosen name is shown without going through
-              // `onQueryChange`, so it does not clear the selection.
-              onSelect={(option) => {
-                setCustomerQuery(option.fullName);
-                setSelectedCustomer(option);
-                if (field.value !== option.id) clearSavedAddresses();
-                field.onChange(option.id);
-              }}
-            />
-          )}
-        />
-        {showAddCustomerLink ? (
-          <Link
-            href="/app/customers"
-            className="self-start text-sm text-slate-700 underline focus:outline-none focus:ring-2 focus:ring-slate-400"
-          >
-            {t('create.addCustomer')}
-          </Link>
-        ) : null}
-        <Controller
-          control={form.control}
-          name="intakeMethod"
-          render={({ field, fieldState }) => (
-            <LaundryIntakeMethodFieldset
-              name="laundry-intake"
-              inputRef={field.ref}
-              value={field.value}
-              error={fieldState.error?.message}
-              onChange={field.onChange}
-            />
-          )}
-        />
-        {intakeMethod === 'COLLECTION' ? (
-          <LaundryLogisticsLegFields block="collection" form={form} savedAddresses={savedAddresses} staffOptions={staffOptions} />
-        ) : null}
-        <Controller
-          control={form.control}
-          name="fulfillmentType"
-          render={({ field, fieldState }) => (
-            <LaundryFulfillmentFieldset
-              name="laundry-fulfillment"
-              inputRef={field.ref}
-              value={field.value}
-              error={fieldState.error?.message}
-              onChange={field.onChange}
-            />
-          )}
-        />
-        {fulfillmentType === 'DELIVERY' ? (
-          <LaundryLogisticsLegFields
-            block="returnDelivery"
-            form={form}
-            savedAddresses={savedAddresses}
-            staffOptions={staffOptions}
-            showSameAsCollection={returnUsesCollectionAddress({ fulfillmentType, intakeMethod, returnSameAsCollection: true })}
+      {/* The fields scroll in FormDialog's region under the shared Modal cap, and the failure alert is its pinned message, next to the buttons (#272 spec §6.2 item 5; retires #42 deviation D8). */}
+      <Controller
+        control={form.control}
+        name="customerId"
+        render={({ field, fieldState }) => (
+          <LaundryCustomerPicker
+            id="laundry-customer"
+            inputRef={field.ref}
+            query={customerQuery}
+            options={search.options}
+            status={search.status}
+            truncated={search.truncated}
+            error={fieldState.error?.message}
+            selectedEmail={selectedCustomer?.email}
+            // A user edit drops any selection: the input must name the
+            // customer the order is created for (picker selection contract).
+            onQueryChange={(text) => {
+              setCustomerQuery(text);
+              setSelectedCustomer(null);
+              if (field.value !== '') {
+                field.onChange('');
+                clearSavedAddresses();
+              }
+            }}
+            // The chosen name is shown without going through
+            // `onQueryChange`, so it does not clear the selection.
+            onSelect={(option) => {
+              setCustomerQuery(option.fullName);
+              setSelectedCustomer(option);
+              if (field.value !== option.id) clearSavedAddresses();
+              field.onChange(option.id);
+            }}
           />
-        ) : null}
-      </div>
-      {/* Outside the scroll region, so the failure is always visible next to the buttons. */}
-      {formError ? (
-        <p role="alert" className="text-sm text-red-600">
-          {formError}
-        </p>
+        )}
+      />
+      {showAddCustomerLink ? (
+        <Link
+          href="/app/customers"
+          className="self-start text-sm text-slate-700 underline focus:outline-none focus:ring-2 focus:ring-slate-400"
+        >
+          {t('create.addCustomer')}
+        </Link>
+      ) : null}
+      <Controller
+        control={form.control}
+        name="intakeMethod"
+        render={({ field, fieldState }) => (
+          <LaundryIntakeMethodFieldset
+            name="laundry-intake"
+            inputRef={field.ref}
+            value={field.value}
+            error={fieldState.error?.message}
+            onChange={field.onChange}
+          />
+        )}
+      />
+      {intakeMethod === 'COLLECTION' ? (
+        <LaundryLogisticsLegFields block="collection" form={form} savedAddresses={savedAddresses} staffOptions={staffOptions} />
+      ) : null}
+      <Controller
+        control={form.control}
+        name="fulfillmentType"
+        render={({ field, fieldState }) => (
+          <LaundryFulfillmentFieldset
+            name="laundry-fulfillment"
+            inputRef={field.ref}
+            value={field.value}
+            error={fieldState.error?.message}
+            onChange={field.onChange}
+          />
+        )}
+      />
+      {fulfillmentType === 'DELIVERY' ? (
+        <LaundryLogisticsLegFields
+          block="returnDelivery"
+          form={form}
+          savedAddresses={savedAddresses}
+          staffOptions={staffOptions}
+          showSameAsCollection={returnUsesCollectionAddress({ fulfillmentType, intakeMethod, returnSameAsCollection: true })}
+        />
       ) : null}
     </FormDialog>
   );

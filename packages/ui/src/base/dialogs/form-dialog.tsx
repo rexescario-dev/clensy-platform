@@ -2,6 +2,7 @@
 import type { FormEvent, ReactNode } from 'react';
 import { Modal } from '../modal';
 import { Button } from '../button';
+import { revealFocusedTextarea } from '../../internal/focus-reveal';
 
 export interface FormDialogProps {
   open: boolean;
@@ -10,6 +11,8 @@ export interface FormDialogProps {
   onSubmit: () => Promise<void> | void;
   submitLabel: string;
   submitting?: boolean;
+  // Shown between the scrolling children and the action row, never scrolled away (#272 spec §6.2 item 3).
+  pinnedMessage?: ReactNode;
   children: ReactNode;
 }
 
@@ -20,6 +23,7 @@ export function FormDialog({
   onSubmit,
   submitLabel,
   submitting = false,
+  pinnedMessage,
   children,
 }: FormDialogProps) {
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -39,9 +43,26 @@ export function FormDialog({
 
   return (
     <Modal open={open} onClose={requestClose} title={title}>
-      <form onSubmit={handleSubmit}>
-        <div className="flex flex-col gap-4">{children}</div>
-        <div className="mt-6 flex justify-end gap-3">
+      {/* #272 spec §6.2 item 3: the form shrinks inside Modal's capped
+          content area, the children scroll in one region, and the pinned
+          message and the action row stay on screen below it. -m-1 p-1 keeps
+          the layout while leaving room for focus rings. scroll-py-1 and
+          revealFocusedTextarea keep a focused field and its ring in view
+          (#272 O-1, spec §6.3 invariant 2). */}
+      <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+        <div
+          ref={revealFocusedTextarea}
+          data-dialog-scroll
+          className="-m-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto scroll-py-1 p-1"
+        >
+          {children}
+        </div>
+        {pinnedMessage ? (
+          <div data-dialog-message className="mt-4 shrink-0">
+            {pinnedMessage}
+          </div>
+        ) : null}
+        <div className="mt-6 flex shrink-0 justify-end gap-3">
           <Button type="button" variant="secondary" onClick={requestClose} disabled={submitting}>
             Cancel
           </Button>

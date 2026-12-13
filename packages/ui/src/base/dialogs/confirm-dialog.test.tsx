@@ -307,3 +307,20 @@ describe('ConfirmDialog dismissal (#194)', () => {
     expect(confirmDialog()).not.toBeNull();
   });
 });
+
+describe('ConfirmDialog height (#272)', () => {
+  it('scrolls the description in a region, with the action row outside it', () => {
+    openConfirm(false);
+    const regions = confirmDialog()!.querySelectorAll<HTMLElement>('[data-dialog-scroll]');
+    expect(regions).toHaveLength(1);
+    const scroll = regions[0];
+    for (const token of ['min-h-0', 'flex-1', 'overflow-y-auto']) {
+      expect(scroll.classList).toContain(token);
+    }
+    expect(scroll.hasAttribute('tabindex')).toBe(false);
+    expect(scroll.textContent).toBe('Sure?');
+    expect(scroll.contains(cancel())).toBe(false);
+    expect(scroll.contains(confirmButton())).toBe(false);
+    expect(cancel().parentElement!.classList).toContain('shrink-0');
+  });
+});
