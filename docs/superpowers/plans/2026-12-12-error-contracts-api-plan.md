@@ -5,6 +5,7 @@
 | Field | Value |
 | --- | --- |
 | Status | **Accepted** — revision 4, 2026-12-13, at M5 round 3. The reviewed text is revision 3 (SHA-256 `6d72f6d4d077e5b7847f90f571dbede4fe170bfdc6b371f34f99eac736a112b8`); the only changes since are round 3's six non-blocking corrections and this record. Not committed. **[Updated 2026-12-13:]** "Not committed" was true at M5. Revision 4 (`60f4ed3a…cc12`) was committed unchanged with Task 1 in `dc193ef`. M6 to M10 are recorded under Gate outcomes; later edits to this file are records only. |
+| Amendment (revision 5) | 2026-12-13, **Accepted** at M5 round 2 (was Draft, pending M5; see "Amendment FU1" below). **M5, revision 5, round 1** (2026-12-13, fresh independent reviewer, together with spec revision 6's M3 round 1): Returned for Revision, for the duplicate warning under several parents (A1) and a missing pre-validation statement (A2). It also raised B1 (a lint check that cannot see uncommitted files) and wording findings. All are addressed in this text. This is an owner-authorized follow-up to M7 round 1's findings R1-1 to R1-4. It implements spec revision 6 (§4.3 invariant 8; §7.1 items 2.3 and 5) through Tasks 5–8. Revision 4's text above, Tasks 0–4 and their records are unchanged. **M5, revision 5, round 2** (2026-12-13, a different fresh independent reviewer): **Accepted**, no blockers. Its non-blocking findings N1–N7 are applied below: the b5 parameter name and expectations, BASE on the working tree, `where` in the unit fake, the pre-validation list, the comment's lines 654–666, the reviewer-folder row, and the spec revision. This revision implements spec **revision 6** (Accepted at its M3 round 2); the Implements row above, which cites revision 5, describes revision 4 of this plan. |
 | Date | 2026-12-12 |
 | Tracking issue | [#272](https://github.com/rexescario-dev/clensy-platform/issues/272), the API part: spec §4 (malformed IDs) and §5 (error reasons). §6 (dialog height and O-1) is delivered by PR #274. |
 | Implements | [Malformed IDs, Error Reasons and Dialog Height — Design](../specs/2026-12-11-error-contracts-dialog-height-design.md), **Accepted** (revision 5, committed in `c8c4a24`), §4, §5, §7.1 and §7.2, with the owner's M3 decisions R1–R4 (§3) as recommended. |
@@ -210,6 +211,100 @@ Validated by the M5 rounds 2 and 3 reviewers (`/tmp/claude-1000/s/155349133643/s
 - [ ] **Step 6: Single mechanism.** `git grep -n "22P02" -- apps/api/src ':!apps/api/src/platform/errors'`. Expected: no output (§4.2 item 4). `git grep -n "INVOICE_TOTAL_TOO_LARGE_MESSAGE\|exceeds the maximum of" -- apps/web`. Expected: test-file hits only (§5.3 invariant 2).
 - [ ] **Step 7:** `git grep -n "IsUUID\|ParseUUIDPipe" -- apps/api/src`. Expected: output identical to `git grep -n "IsUUID\|ParseUUIDPipe" "$BASE" -- apps/api/src` with the `$BASE:` prefix removed (`BASE` from Step 5). At `b966e37` that is exactly 9 comment lines, all `//` comments explaining why `@IsString()` is used: `billing/presentation/graphql/generate-invoice-from-order.input.ts:6`; `bookings/presentation/graphql/create-booking.input.ts:4,7`; `bookings/presentation/graphql/update-booking.input.ts:8`; `bookings/presentation/rest/create-booking.dto.ts:5,7`; `laundry/presentation/graphql/laundry-order.inputs.ts:16,18`; `logistics/presentation/graphql/logistics.inputs.ts:19` (paths under `apps/api/src/modules/`). No decorator or pipe use. Then `git diff "$BASE" HEAD -- apps/api/src | grep -c "IsUUID\|ParseUUIDPipe"`. Expected: `0` (§4.3 invariant 5).
 
+## Amendment FU1: diagnostics, comparison coverage, comment (revision 5, 2026-12-13)
+
+**Why.** These are the owner's 2026-12-13 instructions to resolve M7 round 1's findings R1-1 to R1-4 after M6–M10:
+- **R1-1:** a mapped `22P02` left no server-side record. Nest 11's REST and GraphQL exception filters skip every `HttpException`, so neither path logs it, and before the slice both logged Postgres's text. Spec revision 6 adds §4.3 invariant 8.
+- **R1-4:** spec §4.2 item 3 names `neq`, `notIn`, `gt`, `gte`, `lt` and `lte`, but the committed suite covers only `eq` and `in`.
+- **R1-2:** a comment reflow.
+- **R1-3:** no change (see below).
+
+`CLAUDE.md` classes a production change as a spec and plan amendment, not a test-only follow-up, so spec revision 6 goes through M3 and this revision through M5 before M6.
+
+**Scope.** These are the same files as revision 4, with no new file:
+- `apps/api/src/platform/errors/malformed-value.interceptor.ts` (production);
+- `apps/api/src/platform/errors/tests/malformed-value.interceptor.spec.ts`;
+- `apps/api/test/malformed-ids.e2e-spec.ts`;
+- `apps/api/test/customers-properties.e2e-spec.ts` (comment only).
+
+Task 8 Step 2's scope check therefore still expects exactly the 15 Scope paths.
+
+**Pre-validation (revision 5): none.** Every Expected line in Tasks 5–8 is a prediction:
+- Task 5 Steps 2, 4, 6 and 6a; Task 6 Step 2; Task 7 Step 2;
+- Task 8 Step 1 (counts, identical lint hashes), Step 2 (15 paths), and the break rows (b1–b9, Task 2, Task 3).
+
+The M5 reviewer checked the counts and the break predictions by reading the code, not by running them.
+
+**Commits.** None without the owner's separate authorization (owner instruction, 2026-12-13). The changes stay uncommitted next to the uncommitted M9 records, so every break restores from a hash-verified backup, never with `git checkout --`.
+
+**R1-3: no change, by evidence.** The Apollo case in `bad-request-with-reason.spec.ts` asserts `extensions.code` and `originalError.reason` only. Two existing pieces of evidence already cover the full four-field `originalError`:
+- the same file's unit case pins `getResponse()` to exactly `{ error, message, reason, statusCode }`;
+- `@nestjs/apollo` 13.4.4 copies `exceptionRef.response` verbatim into `extensions.originalError` (`apollo-base.driver.js` `createTransformHttpErrorFn`), which `malformed-ids.e2e-spec.ts`'s `expectMalformed` already proves end to end, with `toEqual` on `originalError` over the GraphQL path.
+
+No change in this repository's code could alter the Apollo copy without failing one of those. A full-body assertion here would duplicate them.
+
+### Task 5: Server-side diagnostics (type: code) — spec §4.3 invariant 8, §7.1 item 5
+
+**Interfaces.** `MalformedValueInterceptor` gets a `private readonly logger = new Logger(MalformedValueInterceptor.name)` and a `private readonly logged = new WeakSet<object>()`. The interceptor is an application singleton, and the `WeakSet` lets each error instance be logged once (spec invariant 8: once per failed statement, since DataLoader rejects every parent of a batched relation field with the same error). Its `catchError` keeps the ternary `isMalformedValueError(error) ? <mapped> : error`, so the b4, b5 and b6 edits still apply. The mapped branch calls a private method. That method's parameter is named `error` (so b5's edit, `(error as Error).message`, applies unchanged) and typed `unknown`, so b4 and b6 still compile, and it reads the driver error's `code` and `routine` and the error's `query` defensively. It writes one `warn` unless that error object was already logged (it adds only objects to the `WeakSet`, so a primitive under a break cannot throw), and returns `new BadRequestException(MALFORMED_VALUE_MESSAGE)`. The warning names the SQLSTATE, the routine, `context.getType()`, `context.getClass().name` and `context.getHandler().name`, and the SQL text. It never contains the error's `message`, its `parameters`, the driver's message, or any other driver field (such as `where` or `detail`).
+
+- [ ] **Step 1: Write the failing unit cases** in `malformed-value.interceptor.spec.ts`.
+  - Spy on `Logger.prototype.warn` (silenced), as `tenant-label-overrides.e2e-spec.ts` does. Pass every call a fake `ExecutionContext` with `getType`, `getClass` and `getHandler`.
+  - `queryFailed` gains the value-bearing shape a real driver error has: SQL `SELECT "c"."id" FROM "customer_entity" "c" WHERE "c"."id" = $1`, parameters `['not-a-uuid']`, driver message `invalid input syntax for type uuid: "not-a-uuid"`, `routine: 'string_to_uuid'`, `where: "unnamed portal parameter $1 = 'not-a-uuid'"` (a real driver error can carry it; TypeORM copies every driver field onto the `QueryFailedError`).
+  - New case: a mapped `22P02` writes exactly one warning. It contains `22P02`, `string_to_uuid`, the request kind, `<Class>.<method>` and the SQL text. It contains neither `not-a-uuid` nor `invalid input syntax`.
+  - New case: the same error instance mapped by two `intercept` calls writes exactly one warning, and both calls reject with a `BadRequestException` (`instanceof` only; the body is pinned by the existing 22P02 case).
+  - The pass-through `it.each` also asserts that no warning was written. These assertions are **characterization**: they pass before the change. Breaks b4 and b6 fail them (Task 8).
+- [ ] **Step 2: Run to see it fail.** `corepack pnpm --filter api exec jest platform/errors`. Expected: the two new cases fail (0 calls). The pass-through cases pass, since today nothing is logged.
+- [ ] **Step 3: Write the failing e2e cases** in `malformed-ids.e2e-spec.ts`, in a `describe('server-side diagnostics (§4.3 invariant 8)')` with the same spy. Each case asserts that the interceptor's warnings (those containing `22P02`) contain `string_to_uuid`, and neither `BAD` nor `invalid input syntax`:
+  - REST `GET /bookings/<BAD>`: exactly one, naming `http` and the controller's `<Class>.<method>`;
+  - root `customers(filter: { id: { eq: BAD } })`: exactly one, naming `graphql` and the resolver's `<Class>.<method>`;
+  - case 2.4's relation filter under two parents: exactly one, naming `graphql` and the relation field's handler (the name is learned at RED and then asserted exactly).
+- [ ] **Step 4: Run to see it fail.** `PATH="/tmp/claude-1000/s/155349133643/scratchpad/272-api-shim:$PATH" DB_NAME=errors272_test corepack pnpm --filter api test:e2e -- malformed-ids`. Expected: the three diagnostics cases fail (no warning); every other case passes.
+- [ ] **Step 5: Implement**, as in Interfaces, with a comment citing invariant 8.
+- [ ] **Step 6: Run both to see them pass.** The same two commands. Expected: all pass.
+- [ ] **Step 6a: Lint the changed files, without `--fix`.** `corepack pnpm --filter api exec eslint src/platform/errors test/malformed-ids.e2e-spec.ts test/customers-properties.e2e-spec.ts`. Expected: no problem, exit 0. The `api` lint script runs `eslint --fix`, and these files are uncommitted, so a `git status` comparison could not see a rewrite.
+
+### Task 6: Every named comparison (type: code — tests only) — spec §4.2 item 3, §7.1 item 2.3
+
+- [ ] **Step 1:** In `malformed-ids.e2e-spec.ts`, add one `it.each` over the root `customers` filter on `id`, for `neq: BAD`, `notIn: [customer1.id, BAD]`, `gt: BAD`, `gte: BAD`, `lt: BAD` and `lte: BAD`. Each case asserts `expectMalformed` and `data` null.
+- [ ] **Step 2:** Run the `malformed-ids` e2e command. Expected: the 6 new cases pass. These are **characterization** tests, since the mapping already exists; their evidence is breaks b1 and b5 (Task 8).
+
+### Task 7: Comment reflow (R1-2; comment only)
+
+- [ ] **Step 1:** Reflow the comment at `apps/api/test/customers-properties.e2e-spec.ts:654–666` (the bad wrap is at line 660; line 653 is blank), with the same words.
+- [ ] **Step 2:** `git diff -U0` on that file. Expected: every changed line is a `//` comment line, and the comment's words are unchanged (compare the word sequences). Then run the `customers-properties` e2e command. Expected: pass.
+
+### Task 8: Whole-change verification and break runs (no edits expected)
+
+- [ ] **Step 0:** Set `BASE=$(git merge-base HEAD origin/main)`, used by Steps 1 and 2.
+- [ ] **Step 1:** Run Task 4 Steps 1–4 and 6–7 again on the final tree. Around Task 4 Step 2's `turbo run lint --force`, compare `sha256sum` of every file `git status --porcelain` lists, before and after, in addition to the status listing. Expected: identical. Task 4 Step 7's diff count runs on the working tree: `git diff "$BASE" -- apps/api/src | grep -c "IsUUID\|ParseUUIDPipe"`.
+  - api unit: Expected 1732 (1730 + Task 5's 2 new cases).
+  - web: Expected 3064.
+  - e2e: Expected 892 passed + 1 skipped (883 + Task 5's 3 + Task 6's 6), in the same suites.
+  - release gate: Expected 12.
+  - Lint must leave `git status` unchanged.
+- [ ] **Step 2:** Run Task 4 Step 5 (scope) against `BASE` = `git merge-base HEAD origin/main`, on the committed diff plus the working tree (`git diff --name-only "$BASE" -- apps packages`). Expected: exactly the 15 Scope paths.
+- [ ] **Step 3: Break runs** on the final tree. Before each, back up the file under `.superpowers/sdd/2026-12-12-error-contracts-api-plan/fu1/`; after it, restore from the backup and check the SHA-256 and `git status --porcelain` against the pre-break listing. Each break runs the unit line `jest platform/errors` and the e2e line `malformed-ids`, as in Task 1 Step 7, plus the extra line in the Task 2 and Task 3 rows.
+
+  | # | Behavior broken | Expected failures | Expected to stay green |
+  | --- | --- | --- | --- |
+  | b1–b6 | as in Task 1 Step 7, with the same edits | as in Task 1 Step 7. b1 and b5 also fail Task 6's 6 comparison cases. b1 also fails the 3 diagnostics cases. b5 leaves the unit warning and dedupe cases and Task 5's 3 e2e diagnostics cases green (it changes only the response message). | as in Task 1 Step 7. b2, b3, b4 and b6 leave Task 6's and Task 5's e2e cases green. |
+  | b7 | the mapped branch no longer writes the warning | unit warning and dedupe cases; e2e 3 diagnostics cases | everything else |
+  | b8 | the warning also appends the error's `message` (Postgres's text, with the value) | unit warning case and dedupe case (no-value assertion, which both make); e2e 3 diagnostics cases | everything else |
+  | b9 | no dedupe: the `WeakSet` check is removed, so every mapping logs | unit dedupe case; e2e relation-field diagnostics case (2 warnings for 2 parents) | everything else |
+  | Task 2 | as in Task 2 Step 5 | as there | as there |
+  | Task 3 | as in Task 3 Step 5 | as there | as there |
+
+- [ ] **Step 4:** Record the results in the ledger and the evidence directory, with a SHA-256 manifest.
+
+**Traceability (revision 5).**
+
+| Requirement | Task and test |
+| --- | --- |
+| §4.3 invariant 8: one warning per failed statement, with the named fields | Task 5 unit warning and dedupe cases; e2e diagnostics cases (exactly one each); breaks b7 and b9 |
+| §4.3 invariant 8: never the value, parameters or Postgres's text | Task 5 unit and e2e no-value assertions; break b8 |
+| §4.3 invariant 8: client response unchanged | the Task 1 cases, unchanged and green |
+| §4.2 item 3 / §7.1 item 2.3: `neq`, `notIn`, `gt`, `gte`, `lt`, `lte` | Task 6; breaks b1 and b5 |
+
 ## Traceability
 
 | Spec requirement | Task and test |
@@ -217,7 +312,7 @@ Validated by the M5 rounds 2 and 3 reviewers (`/tmp/claude-1000/s/155349133643/s
 | §4.2 item 1 REST shape | Task 1 e2e 5a, 5b; unit 22P02 case |
 | §4.2 item 1 GraphQL shape, no `INTERNAL_SERVER_ERROR` left | Task 1 e2e 1–4 (`expectMalformed`) |
 | §4.2 item 2 fixed message, no reflection | Task 1 e2e reflection assertion (§7.1 item 4); break b5 |
-| §4.2 item 3 every surface and comparison | Task 1 e2e 1–5 (`eq`, `in`; root, field, REST). `neq`/ordering comparisons reach the same `22P02` and the same interceptor; not separately tested |
+| §4.2 item 3 every surface and comparison | Task 1 e2e 1–5 (`eq`, `in`; root, field, REST). `neq`/ordering comparisons reach the same `22P02` and the same interceptor; not separately tested. **[Superseded by revision 5:]** Task 6 tests every named comparison; see the revision 5 traceability table. |
 | §4.2 item 4 one mechanism | Task 1 unit registration case; Task 4 Step 6 |
 | §4.2 item 5 `like` unchanged | Task 1 e2e `like` control |
 | §4.3 inv. 1 narrow match | Task 1 unit pass-through cases; breaks b2, b3, b6 |
@@ -272,7 +367,9 @@ These were open questions in revision 1. Revision 2 adopts the M5 round 1 review
 | M5 round 3 reviewer folder `/tmp/claude-1000/s/155349133643/scratchpad/m5r3-272api/` (prototype repo, logs, `shim/`) | Yes | Remove | Owner approval at closeout, by exact path | — |
 | M6 `pnpm` shim directory `/tmp/claude-1000/s/155349133643/scratchpad/272-api-shim/` (Task 0 Step 0), or the exact path recorded in `baseline.md` if M6 used another scratchpad | Yes | Remove | Owner approval at closeout, by exact path | — |
 | *[Added at M9, 2026-12-13]* M7 round 1 reviewer folder `/tmp/claude-1000/s/155349133643/scratchpad/m7r1-272api/` (8 logs) | Yes | Remove | Owner approval at closeout, by exact path | — |
+| *[Added in revision 5]* M3/M5 amendment reviewer folders `/tmp/claude-1000/s/155349133643/scratchpad/m35-fu1-272api/` (round 1) and `/tmp/claude-1000/s/155349133643/scratchpad/m35r2-fu1-272api/` (round 2) | Yes | Remove | Owner approval at closeout, by exact path | — |
 | *[Added at M9]* M6 step files in `/tmp/claude-1000/s/155349133643/scratchpad/`, each by exact path: `272-api-st-before.txt` (Steps 7a, 5a), `272-scope.txt` (Task 4 Step 5), `272-isuuid-head.txt` and `272-isuuid-base.txt` (Task 4 Step 7), `hook-before.tsx` (Task 3 backup), `272-isuuid-head2.txt` and `272-isuuid-base2.txt` (Step 7 on the merged head), `272-merge-in.txt` and `272-slice-files.txt` (the merge's file lists), `m6r2-list.txt` (the re-run evidence list) | Yes | Remove | Owner approval at closeout, by exact path | Their results are in the ledger and in `m6r2/` |
+| *[Added at FU1 M9]* M7 round 2 reviewer folder `/tmp/claude-1000/s/155349133643/scratchpad/m7r2-272api/`; FU1 step files `/tmp/claude-1000/s/155349133643/scratchpad/272-isuuid-head3.txt` and `/tmp/claude-1000/s/155349133643/scratchpad/272-isuuid-base3.txt` | Yes | Remove | Owner approval at closeout, by exact path | Results in the ledger and `fu1/` |
 | *[Added at M9]* Ignored build outputs in the worktree: `apps/api/public/` (`build:graphiql`), `apps/api/dist/` (api build), `apps/web/tsconfig.tsbuildinfo` (`tsc --noEmit`), `apps/*/.turbo/` and `packages/*/.turbo/` (turbo lint), `apps/api/src/schema.gql` (generated) | Yes (regenerated) | Removed with the worktree | Part of the worktree "ask" path below | — |
 
 No container, image or volume is created. The shared `clensy_test` and `clensy` databases are not used.
@@ -293,11 +390,11 @@ No container, image or volume is created. The shared `clensy_test` and `clensy` 
 | --- | --- | --- |
 | M4 Implementation Planning | Complete | Revisions 1–3, 2026-12-12 |
 | M5 Plan Review | **Accepted**, round 3, 2026-12-13 | M5 history above; reviewed revision 3 (`6d72f6d4…`), revision 4 applies the non-blocking findings only |
-| M6 Implementation Execution | **Complete**, 2026-12-13, under the owner's M6 authorization. The first run was on `b966e37`. It was re-verified on the merged head `fe9766d` after the owner approved merging `origin/main`. | See "M6 record" below. Evidence: `.superpowers/sdd/2026-12-12-error-contracts-api-plan/` (`m6.sha256`; re-run in `m6r2/`, `m6r2.sha256`). |
-| M7 Code Review | **Approved for merge**, 2026-12-13, round 1, on `fe9766d`. A fresh, independent reviewer on the most capable model did the review. It did not implement the change and took no part in M4–M6, per `CLAUDE.md` "M7 code review". | See "M7 record" below |
-| M8 Refactoring | **N/A**, 2026-12-13 | See "M8 — Refactoring: N/A" below |
-| M9 Documentation | **Complete**, 2026-12-13. Not committed; the commit needs owner authorization. | See "M9 record" below |
-| M10 Workflow validation | **N/A**, 2026-12-13 | No workflow asset changed; see "M10" below |
+| M6 Implementation Execution | **Complete**, 2026-12-13, under the owner's M6 authorization. The first run was on `b966e37`. It was re-verified on the merged head `fe9766d` after the owner approved merging `origin/main`. **[Updated 2026-12-13, FU1:]** re-run for plan revision 5 (Tasks 5–8) on `fe9766d` plus the uncommitted follow-up. See "Follow-up FU1 record". | See "M6 record" below. Evidence: `.superpowers/sdd/2026-12-12-error-contracts-api-plan/` (`m6.sha256`; re-run in `m6r2/`, `m6r2.sha256`). |
+| M7 Code Review | **Approved for merge**, 2026-12-13, round 1, on `fe9766d`. A fresh, independent reviewer on the most capable model did the review. It did not implement the change and took no part in M4–M6, per `CLAUDE.md` "M7 code review". **[Updated 2026-12-13, FU1:]** round 2 **Approved for merge** on `fe9766d` plus the follow-up diff `ef4d6195…`, by a fresh independent reviewer that took no part in round 1 or the amendment reviews. | See "M7 record" below |
+| M8 Refactoring | **N/A**, 2026-12-13 **[Updated, FU1:]** N/A again for the follow-up. | See "M8 — Refactoring: N/A" below |
+| M9 Documentation | **Complete**, 2026-12-13. Not committed; the commit needs owner authorization. **[Updated, FU1:]** reconciled with the follow-up. Still not committed. | See "M9 record" below |
+| M10 Workflow validation | **N/A**, 2026-12-13 **[Updated, FU1:]** still N/A. | No workflow asset changed; see "M10" below |
 
 ## M6 record
 
@@ -370,6 +467,8 @@ Non-blocking observations: R1-1 to R1-5 (below)
 | R1-4 | `neq`, `notIn` and the ordering comparisons are not in the committed suite, as the Traceability row for §4.2 item 3 declares. The reviewer's probe shows them correct. | D, informational | None |
 | R1-5 | This plan's stale Status and Gate rows, the "1 of 122" and "1729" counts, and the `m6.sha256` `progress.md` entry | C | Fixed at M9 (this record and the dated notes above) and M10 (the final manifest) |
 
+**[FU1, 2026-12-13:]** the owner then authorized resolving R1-1 to R1-4. R1-1 is resolved by spec §4.3 invariant 8, R1-2 by the reflow, R1-4 by Task 6's tests, and R1-3 is kept unchanged with evidence. See "Follow-up FU1 record".
+
 No A or B finding, so the M6/M7 cycle did not repeat. Reviewer logs: `/tmp/claude-1000/s/155349133643/scratchpad/m7r1-272api/`.
 
 ## M8 — Refactoring: N/A (2026-12-13)
@@ -425,6 +524,67 @@ No workflow asset changed:
 
 M10 applies only when a slice changes workflow assets (workflow spec §2.12), so it is N/A, as in the #272 dialog-height and focus-ring plans. The slice-level completion check the owner asked for is in the ledger ("M10 completion check") and its final manifest, `final.sha256`.
 
+## Follow-up FU1 record (2026-12-13)
+
+This is the owner's instruction of 2026-12-13: resolve R1-1 to R1-4, with no commit and no push without separate authorization. The records above are kept as they were written; this section adds to them.
+
+| Stage | Outcome |
+| --- | --- |
+| M2/M3 | Spec revision 6. Round 1 was Returned (one blocker: one warning per parent); round 2 **Accepted**. Each round had a different fresh independent reviewer. |
+| M4/M5 | Plan revision 5 (Amendment FU1). Round 1 was Returned (the same blocker, plus a missing pre-validation statement); round 2 **Accepted**, with N1–N7 applied. |
+| M6 | **Complete**. See the next three subsections. |
+| M7 | Round 2 **Approved for merge**. Fresh independent reviewer, who took no part in round 1 or the amendment reviews. |
+| M8 | **N/A** |
+| M9 | **Complete**, not committed |
+| M10 | **N/A** |
+
+**M6 fail-first.**
+- Unit: 2 of 12 failed, the warning and dedupe cases, on "Received length: 0".
+- e2e: 3 of 14 failed, the three diagnostics cases, on "Received length: 0".
+
+**M6 green.**
+- Unit 12/12; `malformed-ids` 20/20 (11 + 3 diagnostics + 6 comparisons); `customers-properties` 33/33.
+- eslint without `--fix` exits 0 on the changed files. It first found formatting problems and one `unbound-method`; fixed with Prettier on those files only and a plain named function.
+
+**Task 8**, on the final tree:
+- api build 0; web `tsc` 0.
+- `turbo run lint --force` 6/6, with `git status` and the SHA-256 of all 9 modified files identical before and after.
+- api unit 1732; web 3064; e2e 892 + 1 skipped; release gate 12.
+- Scope: 15 paths. The `22P02`, web and `IsUUID` greps are unchanged.
+- Breaks b1–b9, Task 2 and Task 3 all match the revision 5 table: b1 fails 16/20 e2e cases, b5 13/20, b7 and b8 2/12 unit and 3/20 e2e, b9 1/12 unit and 1/20 e2e. Each break was restored from a hash-checked backup, and the tree was identical to the start at the end.
+
+**Rulings.**
+- The GraphQL handler names could not be learned at RED, because no warning existed yet. They were learned after GREEN from a temporary, restored edit, then pinned: `CustomerReadResolver.queryMany` and `CustomerReadResolver.queryProperties`; REST is `BookingController.findOne`.
+- The comment range is 654–666, as the M5 reviewer said.
+
+**Evidence.** `.superpowers/sdd/2026-12-12-error-contracts-api-plan/fu1/` (manifest `fu1-m6.sha256`). The code diff is `fu1/fu1-code.diff` (SHA-256 `ef4d6195…24f3fb`).
+
+**M7 round 2** checked the following itself:
+- it re-ran api unit 1732, e2e 892 + 1 skipped, the release gate 12, and eslint;
+- it checked every break and fail-first log;
+- its probe logged every `Logger` level across 13 mapped requests. Each wrote exactly one warning and nothing else at warning or error level, with no submitted value or Postgres text. The SQL held only `$n` placeholders and inlined `LIMIT`/`OFFSET` integers.
+
+| ID | Finding | Class | Resolution |
+| --- | --- | --- | --- |
+| R1-1 | No server-side record of a mapped `22P02` | B | **Resolved**: spec §4.3 invariant 8; Task 5; breaks b7, b8, b9 |
+| R1-2 | Ragged comment wrap | D | **Resolved**: Task 7, comment only, same words |
+| R1-3 | The Apollo case asserts only code and reason | D | **No change**: covered by the unit `getResponse()` pin, Apollo's verbatim copy and `expectMalformed`'s `toEqual` (revision 5) |
+| R1-4 | `neq`, `notIn` and ordering not tested | B | **Resolved**: Task 6; breaks b1 and b5 |
+| R1-5 | Plan record bookkeeping | C | Resolved at M9; verified intact |
+| R2-1 | e2e cases don't assert that no other log line is written | C, follow-up | **Accepted.** The M7 probe shows no other line today. A future change could add one; asserting no `Logger.prototype.error` call in the diagnostics cases would close that. |
+| R2-2 | Duplicated no-value assertion in the dedupe case | D | **Accepted**: the plan's b8 row assigns it |
+
+**M8: N/A.** The follow-up's production change is about 50 lines in one class: a logger, a `WeakSet`, one private method and two module functions. It is already factored, and its exact strings are pinned by breaks b4–b9. Restructuring would only invalidate those.
+
+**M9: Complete, not committed.** Updated:
+- this record and the dated notes above;
+- the Closeout inventory rows for the new reviewer folders and scratch files;
+- the `docs/history/shipped-slices.md` note (diagnostics and comparisons).
+
+The links resolve and `git diff --check` is clean. Self-review, docs only.
+
+**M10: N/A.** No workflow asset changed.
+
 ## Slice Completion Report
 
 | Field | Result |
@@ -434,12 +594,12 @@ M10 applies only when a slice changes workflow assets (workflow spec §2.12), so
 | M4 | Plan **Accepted** |
 | M5 | Review **Accepted** (round 3) |
 | M6 | **Complete** |
-| M7 | **Approved** (round 1, fresh independent review) |
+| M7 | **Approved** (round 1, fresh independent review; **[FU1:]** round 2 Approved on the follow-up) |
 | M8 | N/A |
 | M9 | **Complete** (not committed) |
 | Branch | `feat/272-error-contracts-api` at `fe9766d`, local only |
 | PR | none yet; opening one needs owner authorization |
-| Status | **Ready for merge** once pushed with a PR and the merge preflight passes |
+| Status | **Ready for merge** once committed (owner authorization), pushed with a PR, and the merge preflight passes |
 
 ### Shipped
 
@@ -452,7 +612,7 @@ M10 applies only when a slice changes workflow assets (workflow spec §2.12), so
 
 | Check | Result |
 | --- | --- |
-| Tests | **Passed** (api unit 1730; web 3064; e2e 883 + 1 skipped; release gate 12) |
+| Tests | **Passed** (api unit 1730; web 3064; e2e 883 + 1 skipped; release gate 12. **[FU1:]** api unit 1732; e2e 892 + 1 skipped; web 3064; release gate 12) |
 | Typecheck | **Passed** (web `tsc --noEmit`; api build) |
 | Lint | **Passed** (`turbo run lint --force` 6/6) |
 | Build | **Passed** (api build) |
