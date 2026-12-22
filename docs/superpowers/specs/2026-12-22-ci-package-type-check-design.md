@@ -2,8 +2,10 @@
 
 | Field | Value |
 | --- | --- |
-| Status | **Accepted** (revision 1), 2026-12-22 (M3 round 1). |
+| Status | **Accepted** (revision 1), 2026-12-22 (M3 round 1). **Amendment A1: Accepted**, 2026-12-22 (M3), against #169. The unchanged remainder stayed Accepted throughout. |
 | M3 decision | **Accepted** — 2026-12-22, by a fresh independent reviewer (most capable model, not the author), on the owner's instruction to run M2 and M3. Reviewed revision 1, uncommitted, SHA-256 `662f9f93c8cd0427e1499660f6d4bd6b7fd5de830aeb74ebeefe72959e01621f`, taken before this row and the Status row were filled in. No design blockers. The reviewer re-ran the §1.1 baseline on `990da7e` and got the same result. Non-blocking notes carried into M4 as hints. **N1:** the §1 thesis says "every file in those packages". Coverage is the `tsconfig` `include` (`src/**`), as invariant 5 says. The step comment and the docs must not claim more. **N2:** #140's spec is Accepted and relied upon, despite this table's "No Accepted specification" wording. **N3:** M4 names the exact negative-control edit and the expected diagnostic (file:line). **N4:** E3 records that `Type-check apps/web` passed on the control commit. **N5:** pnpm bails on the first failure, so E2's "exactly four" comes from the passing run. **N6:** E1 is re-run on the actual base `3614674` or later. **N7:** the §7.2 fallback covers only `packages/client/src/session-signal.test.ts`. Any other failure stops M6 and returns to the owner. **N8:** optionally clarify that root `pnpm build` is not the CI type-check (`testing-and-ci.md` line 15). **N9:** the plan includes the closeout inventory. **N10:** an update merge from `main` that touches `.github/**` forces a fresh M7. **N11:** the negative-control push and the revert push are separate owner-approval points. This decision authorizes M4 planning only. It does not authorize implementation, commits or pushes. |
+| Amendment A1 M3 decision | **Accepted**, 2026-12-22, by a fresh independent reviewer on the most capable model who had not been involved in the slice before. No design blockers. Reviewed file SHA-256 `e668e7b5bf9d3d406c1da74a98c3e2bf454e8feca9ea42f5accafd298d73cedc`, taken before this row and the Status row were updated. The reviewer verified the corrected facts against `turbo.json` history, the package dependencies and the Test logs of runs 51005374242 and 51006717206. Record: `/home/rex/Project/ContextForge/repositories/clensy-platform/evidence/169/20261222-m3-a1-round1/`. Carried as hints:<br>- **A1-N1**, the implemented artifacts that conflict with A1 and must change: the `ci.yml` step comment (`380ab48`); the plan's Task 1 comment text and its Task 4 "Test is expected to pass" line, which need a plan amendment at M4 and M5; the PR #276 description; and the M6 record's E3 wording. The docs do not conflict.<br>- **A1-N2**, `test.dependsOn: ["^build"]` originates in `fd30953` (2026-08-13), not `bfbb67e`.<br>- **A1-N3**, read §1.1's "before any workspace's tests run" as "before a workspace's tests run".<br>- **A1-N4**, the archive path in the row below is under `/home/rex/Project/ContextForge/repositories/clensy-platform/`.<br>- **A1-N5**, §7.3's last sentence also constrains docs and records.<br>- **A1-N6**, the remainder stays Accepted whatever A1's outcome.<br><br>This decision authorizes no push, PR edit, issue comment or merge. |
+| Amendment A1 | Opened 2026-12-22 by the owner's decision (Option A) after M6 evidence E3: CI run [51006717206](https://github.com/rexescario-dev/clensy-platform/actions/runs/51006717206) on the negative-control commit `99574c9`. On that run the **Test** job failed with the same TS2344 as the new Lint step. Root cause: `turbo.json` `"test": { "dependsOn": ["^build"] }`. **What A1 changes:** the factual background (§1, §1.1), the reason for the step (new §7.3), the §4.2 comment contract, two added goals (§6), the E3 expectation (§8) and acceptance criterion 7 (§9). It also adds a §2 informative bullet. **What A1 does not change:** the step itself (§4.1), the docs contract (§4.3), the invariants (§5), the approach decision (§7.1), the fallback (§7.2), the evidence items E1, E2, E4 and E5, and acceptance criteria 1–6. Revision 1's text and its M3 record are kept in the evidence archive (`evidence/169/20261222-m3-round1/spec-as-recorded.md`) and in git history (`0a401bc`). |
 | Date | 2026-12-22 |
 | Document kind | Process specification (small). It defines which type-checks CI runs on a pull request. It changes no product behavior. |
 | Tracking issue | [#169](https://github.com/rexescario-dev/clensy-platform/issues/169) "Type-check the workspace packages in CI". Recorded as non-blocking observation 1 in the #157 M10 record (`docs/superpowers/plans/2026-10-10-laundry-ui-foundation-plan.md`). |
@@ -16,13 +18,21 @@
 
 **Question:** How does CI catch type errors in `packages/*`, including type-level assertions in package test files?
 
-**Thesis:** Add one step to the CI `Lint` job, right after `Type-check apps/web`. It runs the `build` script, which is `tsc --noEmit`, in every workspace package under `packages/` that has one. Each such package's `tsconfig.json` includes all of `src`, test files too, so the step type-checks every file in those packages. The packages are found by a path filter, not a list, so a future package with a `build` script is checked without editing CI. In exchange, a package's `build` script must stay a type-check that is safe and fast to run in CI. The repository's developer docs state that convention.
+**Thesis:** Add one step to the CI `Lint` job, right after `Type-check apps/web`. It runs the `build` script, which is `tsc --noEmit`, in every workspace package under `packages/` that has one. Each such package's `tsconfig.json` includes all of `src`, test files too, so the step type-checks the files those configurations include. *(A1)* CI's `Test` job already runs these same four `build` scripts indirectly, through Turborepo's `test.dependsOn: ["^build"]` (§1.1). This step makes the package type-check explicit: it covers every package with a `build` script whatever the Turborepo dependency graph says, and it reports a package type error in a named `Lint` step (§7.3). The packages are found by a path filter, not a list, so a future package with a `build` script is checked without editing CI. In exchange, a package's `build` script must stay a type-check that is safe and fast to run in CI. The repository's developer docs state that convention.
 
 ### 1.1 Background (state on `main` at `990da7e`, verified 2026-12-22)
 
-- **CI type-checks only the apps.** The `Lint` job in `.github/workflows/ci.yml` runs `pnpm install --frozen-lockfile`, `pnpm run lint`, then `Type-check apps/api` (`pnpm --filter api exec tsc --noEmit`) and `Type-check apps/web` (`pnpm --filter web exec tsc --noEmit`). The `Test` job runs `pnpm run test`. Vitest does not type-check.
+- **CI type-checks the apps in `Lint`, and the four packages only indirectly, in `Test`.** *(A1: corrected. Revision 1 said "CI type-checks only the apps".)*
+  - The `Lint` job in `.github/workflows/ci.yml` runs `pnpm install --frozen-lockfile`, `pnpm run lint`, then `Type-check apps/api` (`pnpm --filter api exec tsc --noEmit`) and `Type-check apps/web` (`pnpm --filter web exec tsc --noEmit`).
+  - The `Test` job runs `pnpm run test`, which is `turbo run test`. `turbo.json` has `"test": { "dependsOn": ["^build"] }`, so before any workspace's tests run, Turborepo runs `build` in each workspace that one depends on. `apps/web` depends on `@clensy/client`, `@clensy/ui`, `@clensy/validation` and `@clensy/web`. So their `build` (`tsc --noEmit`) runs in the `Test` job, over each package's `tsconfig` `include`, test files too.
+  - This has been the configuration since at least `bfbb67e` (2026-08-14), so it was in place at `8cdd6b1`, the state #169 describes. It is visible in the `Test` logs of the slice's CI runs, as `@clensy/{validation,client,ui,web}:build` groups.
+  - Vitest itself does not type-check.
 - **`apps/web`'s `tsc` does not cover package tests.** It reaches the package **source** that `apps/web` imports. It never reaches a package's test files, or package source that `apps/web` doesn't import.
-- **A real gap exists.** `packages/web/src/laundry/laundry-order-progress.test.tsx:160` asserts `expectTypeOf<keyof typeof laundry.progress.terminal>().toEqualTypeOf<LaundryTerminalStatus>()`. CI catches a missing catalog key through runtime markup tests. It does not catch an extra key. Only a local `pnpm --filter @clensy/web build` catches that.
+- **The #169 example is already caught.** *(A1: corrected. Revision 1 said "A real gap exists" and that only a local build catches an extra key.)* `packages/web/src/laundry/laundry-order-progress.test.tsx:160` asserts `expectTypeOf<keyof typeof laundry.progress.terminal>().toEqualTypeOf<LaundryTerminalStatus>()`. An extra catalog key fails that assertion. Before this slice, CI caught it in the `Test` job, through `@clensy/web#build`. M6 evidence E3 shows it: on the negative-control commit, `Test` failed with `laundry-order-progress.test.tsx(160,74): error TS2344`. #169's premise, that CI never type-checks `packages/*` and that only a local build catches an extra key, is therefore wrong for the four packages with a `build` script.
+- **What remains uncovered today.** The indirect coverage holds only while two things stay true:
+  - a package is a dependency of some workspace that has a `test` script;
+  - `turbo.json` keeps `test.dependsOn: ["^build"]`.
+  A package with a `build` script that no tested workspace depends on would not be type-checked by CI. Today there is none.
 - **Packages.** `pnpm-workspace.yaml` lists `apps/*` and `packages/*`. `packages/` holds nine workspace packages:
 
   | Package | `build` script | `tsconfig.json` `include` |
@@ -54,6 +64,7 @@
 
 - The step also type-checks package source that `apps/web` does not import. That is intended.
 - If a package's `tsconfig.json` is later narrowed to exclude test files, this step stops covering them. §4.3 covers this.
+- *(A1)* While `turbo.json` keeps `test.dependsOn: ["^build"]`, the `Test` job also runs the same four `build` scripts. A package type error then fails both `Lint` and `Test`. The duplicated time is a few seconds. Changing `turbo.json` to remove the duplication is out of scope.
 
 ### Out of scope (normative)
 
@@ -92,7 +103,13 @@ The command's parts carry these meanings:
 
 ### 4.2 The step comment
 
-The comment says why the step exists, in the style of the two type-check comments next to it: Vitest does not type-check, and `apps/web`'s `tsc` never reaches package test files. So this is the only CI check of type errors in package tests and package-only source, including type assertions such as `expectTypeOf` (#169). It also says that the step runs each package's `build` script, so that script must stay a type-check.
+The comment says why the step exists, in the style of the two type-check comments next to it. *(A1: revision 1 required the comment to call this "the only CI check" of package type errors. That is false, and the comment MUST NOT say it.)* The comment states:
+
+- the step type-checks the files each package's `tsconfig` includes, test files too, including type assertions such as `expectTypeOf` (#169);
+- the `Test` job reaches package builds only through Turborepo's `test.dependsOn: ["^build"]` graph, while this step covers every package with a `build` script, independent of that graph, and names the failure in `Lint`;
+- the step runs each package's `build` script, so that script must stay a type-check.
+
+The comment MUST NOT claim that the step is the only CI check of package type errors, or that it catches anything the `Test` job does not catch today.
 
 ### 4.3 Documentation
 
@@ -119,6 +136,8 @@ These docs describe the step. They do not need to quote the workflow file.
 1. CI fails on a type error in any `packages/*` file that a package's `tsconfig` includes, test files included.
 2. A future package with a `build` script is covered without a CI edit.
 3. The `Lint` job's runtime grows by seconds, not minutes.
+4. *(A1)* CI's package type-check does not depend on `turbo.json`'s `test` dependency graph, or on which workspaces depend on a package.
+5. *(A1)* A package type error fails a dedicated, clearly named `Lint` step, `Type-check packages`.
 
 **Non-goals**
 
@@ -148,13 +167,23 @@ The step goes in `Lint` beside the two other type-checks. A new job would add a 
 
 #169 requires `@clensy/client` to pass on a clean install, and forbids excluding it. The local baseline passes. If CI still reports type errors in `packages/client/src/session-signal.test.ts` on a clean `pnpm install --frozen-lockfile`, the slice fixes that file's typing in the same PR, without changing what the test checks. That change touches test code under `packages/**`. It then counts as application code under `CLAUDE.md`, and M7 needs a fresh independent reviewer.
 
+### 7.3 Why the step is still wanted *(A1)*
+
+Revision 1 justified the step by a gap that does not exist today (§1.1). The step is kept for three reasons. The owner chose to continue on that basis, as Option A, on 2026-12-22.
+
+1. **Explicit package-wide coverage.** It type-checks every package under `packages/` that has a `build` script, including a future package that no tested workspace depends on. Through Turborepo's graph, such a package would not be checked.
+2. **Protection against `turbo.json` changes.** If `test.dependsOn` stops including `^build`, for example to speed up tests, the indirect coverage disappears without anyone noticing. This step does not depend on it.
+3. **Clear failure attribution.** A package type error fails `Lint` at `Type-check packages`, instead of only surfacing in `Test` among the test output.
+
+The step does not add detection for any defect the `Test` job catches at the slice's base, including the #169 extra-key example. No record, comment or doc may claim that it does.
+
 ## 8. Required evidence
 
 The plan (M4) states how each item is produced. The M6 record keeps each one separately:
 
 - **E1. Base baseline.** On the slice's base commit: each package's `tsc --noEmit` result, and the local result of the step's command. Baseline only.
 - **E2. Selection.** The step's CI log on the PR shows `build` running in exactly `client`, `ui`, `validation` and `web`, and no other package failing.
-- **E3. Negative control.** A throwaway commit adds one extra key to `laundry.progress.terminal`, or makes another deliberate type error in a package test file. The CI run on that commit shows `Lint` failing at `Type-check packages` with the expected diagnostic, while `apps/web`'s type-check step passes. Record the run URL and commit.
+- **E3. Negative control.** A throwaway commit adds one extra key to `laundry.progress.terminal`, or makes another deliberate type error in a package test file. The CI run on that commit shows `Lint` failing at `Type-check packages` with the expected diagnostic, while `apps/web`'s type-check step passes. Record the run URL and commit. *(A1)* The `Test` job is expected to fail too, with the same diagnostic, through `@clensy/web#build` (§1.1). E3 is judged on the `Lint` job. The record states the `Test` outcome separately, and does not describe the `Test` failure as caused by the new step.
 - **E4. Revert.** A separate commit reverts the negative control. The CI run on the PR head after it shows all four required checks passing, `Type-check packages` included. Record the run URL and commit. The final diff of the PR contains no part of the negative control.
 - **E5. Diff shape.** The PR's `ci.yml` diff only adds lines (invariant 1).
 
@@ -170,3 +199,4 @@ This specification may move from Draft to Accepted when M3 finds that:
 4. The evidence separates the baseline, the negative control and the revert (§8).
 5. The `@clensy/client` fallback and its effect on M7 reviewer independence are stated (§7.2).
 6. Nothing in it contradicts the [required-checks spec](2026-10-06-required-ci-checks-design.md) or #169's acceptance criteria.
+7. *(A1)* The factual background matches the repository, including the `Test` job's indirect package type-check. The rationale for the step (§7.3) does not rest on the corrected claim. The §4.2 comment contract forbids "only check" claims.
