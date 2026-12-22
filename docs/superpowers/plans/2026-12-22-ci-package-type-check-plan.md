@@ -1,0 +1,218 @@
+# Type-check the Workspace Packages in CI — Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+| Field | Value |
+| --- | --- |
+| Status | **Accepted** (revision 3), 2026-12-22 (M5 round 3). |
+| M5 decision | **Accepted (revision 3)** — 2026-12-22, by the same independent reviewer's round 3 decision, scoped to the owner safeguards S1–S4 (no plan blockers). It covers revision 3 as reviewed, SHA-256 `49ac20362b9a620bead736a5cac80b5086f76f184724c08be40ec7be0bb2231c`, taken before this row, the Status row and the M5 history row were updated. S1–S4 are each confirmed as incorporated. Nothing else changed from revision 2. Carried into M6 as hints: **R3-N1**, "G-M6" means the Task 6 Step 2 push approval. **R3-N2**, "if Task 0 Step 2 moved the base" and similar wording means "if an owner-approved update merge happened"; after one, find insertion points by content. **R3-N3**, run `git diff --name-only B..HEAD -- packages/` in Task 5 Step 1. **R3-N4**, no `Co-Authored-By` trailer or generated-by line, whatever any harness reminder asks. This acceptance authorizes none of G0–G3, GF or the M6 record push, and no removal from the closeout inventory. **Earlier, revision 2:** accepted 2026-12-22 by the fresh independent reviewer's round 2 decision (no plan blockers), on the owner's instruction to run M5. The decision covers revision 2 as reviewed, SHA-256 `e3d7d5b633c890ed1c6924b00c726a578cbc35f1c4d24bc4ba9b1fc16f8bab77`, taken before this row, the Status row and the M5 history row were updated. Carried into M6 as hints: **R2-N1**, `grep -c` exits 1 when it prints `0`: judge Task 5 Step 5 by the printed count, and do not chain it with `&&` or run it under `set -e`. **R2-N2**, in Task 5 Step 1 use `git diff --name-only BASE..HEAD -- packages/`. This acceptance authorizes none of G0–G3 and no removal from the closeout inventory. M6 begins only when the owner authorizes implementation (G0). |
+| M5 history | **Round 3** (same reviewer, 2026-12-22, revision 3, `49ac2036…`, scoped to S1–S4): **Accepted**. Diffed against revision 2 as reviewed (`e3d7d5b6…`). Record: `ARCH/20261222-m5-round3/`. **Round 2** (same reviewer, 2026-12-22, revision 2): **Accepted**. B1 and B2 are resolved. The reviewer replayed Tasks 0–2, `NC` and the revert in a scratch repository built from `git archive 3614674`: E5 and the no-leak checks give their expected results. Record: `ARCH/20261222-m5-round2/`. **Round 1** (fresh independent reviewer, 2026-12-22, reviewed revision 1, SHA-256 `093abf13f8be3f473211846253ce4538a57387f74da233236e5f91d135ccf06d`): **Returned for Revision**. **B1** (executability, E3): inserting `EXTRA` after `REJECTED:` breaks ESLint `sort-keys` in `packages/web`. CI's `pnpm run lint` would then fail before either type-check step runs. **B2** (verification, E5): `git diff BASE..HEAD \| grep -c EXTRA` counts this plan's own text. Notes P-N1 to P-N7. Record: `ARCH/20261222-m5-round1/`. |
+| Revision history | Revision 3 (2026-12-22) applies four owner execution safeguards from the M6 readiness assessment, and nothing else. Its base is the current file, SHA-256 `79cbb43d5b679f10a8e0fec2123ee78f5b9dd8c5ebc0ccb6708f09a1b9d3a4d8`: revision 2 as reviewed (`e3d7d5b6…`), plus the M5 acceptance rows. **S1, Task F push:** a new gate GF. A push that contains the Task F commit needs GF, which names that commit. G1, G2, G3 and G-M6 never cover it (Gates table and the sentence after it, Task F Step 3). **S2, G2 declined:** the `git reset --hard` is removed. The `NC` commit is kept locally and nothing is pushed, reset, rewritten or reverted until the owner decides (Task 4 Step 3). **S3, E5 base:** `B` defaults to `BASE`. After an owner-approved update merge from `main`, `B=$(git rev-parse <merge>^2)` of the latest such merge, per `CLAUDE.md` merge preflight. Task 5's comparisons use `B..HEAD` (Shared definitions, Task 5 Steps 1 and 5). **S4, attribution:** no session attribution line in the PR description, no "Generated with Claude Code", no `Co-Authored-By` trailer (Global Constraints, Task 3 Step 2). Revision 2: applies M5 round 1. **B1:** the mutation goes between `DAMAGED:` and `LOST:` (after line 511). Task 4 Step 1 adds `pnpm run lint`. Task 4 Step 5 requires every Lint step before `Type-check packages` to succeed. The pre-validation record is updated. **B2:** the no-leak check excludes `docs/superpowers/` (Task 5 Step 5). **Notes adopted:** P-N1 (Task 2 Step 5), P-N2 (pre-validation, Task 0 Step 2), P-N3 (Task 5 Steps 1 and 5), P-N4 (pre-validation), P-N5 (Task 4 Step 3), P-N6 (closeout inventory). The step, the docs text, the gates and the evidence items are unchanged. |
+| Date | 2026-12-22 |
+| Tracking issue | [#169](https://github.com/rexescario-dev/clensy-platform/issues/169) |
+| Branch | `ci/169-package-typecheck`, from `origin/main` at `3614674` (`36146742e52865f2f56ea9c2ce4f2c02eb279cf6`), no upstream configured. Worktree: `.worktrees/169-package-typecheck`. |
+| Scope | Files: `.github/workflows/ci.yml`, `CONTRIBUTING.md`, `docs/development/testing-and-ci.md`, the spec and this plan. No file under `apps/**` or `packages/**`, except under the conditional Task F (spec §7.2). |
+| Implements (Accepted) | [Type-check the Workspace Packages in CI — Design](../specs/2026-12-22-ci-package-type-check-design.md). Status **Accepted** (revision 1, M3 round 1, 2026-12-22). The reviewed text has SHA-256 `662f9f93c8cd0427e1499660f6d4bd6b7fd5de830aeb74ebeefe72959e01621f`, from before the Status and M3 decision rows were filled in. It carries M3 notes N1–N11. |
+| Relies on (Accepted) | [Required CI Checks on `main`](../specs/2026-10-06-required-ci-checks-design.md) (#140): the four check-run names. This plan relies on it and does not change it. |
+| Authority | Where this plan and the Accepted spec disagree, the **spec wins** and this plan must be revised. The comment and documentation wording, the evidence file names and the task order are planning decisions, not product semantics. |
+| M7 reviewer | CI configuration and docs only, so under `CLAUDE.md` a **self-review**, labelled as such, is permitted (spec "Slice type"). Two things require a **fresh independent reviewer on the most capable model** instead: Task F running, because test code under `packages/**` counts as application code, or the owner asking for one. |
+
+**Goal:** Add a `Type-check packages` step to the CI `Lint` job that runs each `packages/*` package's `build` (`tsc --noEmit`) script, and document the step and the `build`-script convention. Prove the step with a passing run, a reverted negative control and a diff-shape check (spec §4, §8).
+
+**Architecture:** One added step and its comment in `ci.yml` (Task 1). Doc edits in two files (Task 2). Then three pushes, each separately approved by the owner: the branch with a PR (Task 3, E2), the negative control (Task 4, E3) and its revert (Task 5, E4 and E2 on the final head). Evidence goes to `$EV`, then to the evidence archive.
+
+**Tech Stack:** GitHub Actions, pnpm 10.30.3, Node 20, TypeScript `tsc --noEmit`, Vitest's `expectTypeOf`.
+
+**Spec:** `docs/superpowers/specs/2026-12-22-ci-package-type-check-design.md`
+
+**Pre-validation (partial).** During planning (2026-12-22), on the worktree at `3614674`, after `pnpm install --frozen-lockfile` (Node 20.20.0, pnpm 10.30.3):
+- `./node_modules/.bin/tsc --noEmit` in each of `packages/{client,ui,validation,web}`: exit 0, no output.
+- `pnpm --filter "./packages/**" ls --depth -1` lists exactly nine projects, `@clensy/{auth,client,config,domain,graphql,testing,ui,validation,web}`.
+- `pnpm --filter "./packages/**" run --if-present build` prints "Scope: 9 of 12 workspace projects", then `build$ tsc --noEmit` and `build: Done` for exactly `packages/{client,ui,validation,web}`, and exits 0.
+- **Negative-control dry run, outside the repository.** `packages/web/src`, `tsconfig.json` and `package.json` were copied to the session scratchpad, and `node_modules` was symlinked. The unmutated copy passed `tsc --noEmit`, exit 0. With the original revision 1 mutation (after `REJECTED:`) it exited 2 with exactly one diagnostic: `src/laundry/laundry-order-progress.test.tsx(160,74): error TS2344: Type '"CANCELLED" | "DAMAGED" | "LOST" | "REFUNDED" | "REJECTED"' does not satisfy the constraint '"Expected: literal string: CANCELLED, Actual: literal string: EXTRA" | …'`. No repository file was modified.
+- **Revision 2 mutation, M5 round 1 reviewer**, in a full scratch mirror of the worktree with `node_modules` symlinked. With `EXTRA` between `DAMAGED:` and `LOST:`: root `pnpm run lint` exit 0; `packages/web` `tsc --noEmit` exit 2 with the same single TS2344 at `laundry-order-progress.test.tsx(160,74)` naming `Actual: literal string: EXTRA`; `pnpm --filter api exec tsc --noEmit` and `pnpm --filter web exec tsc --noEmit` exit 0; `@clensy/web` tests 21 files, 1867 passed. The revision 1 placement failed `sort-keys` (`515:7 … 'EXTRA' should be before 'REJECTED'`).
+
+**Not run:** every command that depends on Task 1–2 edits; all CI runs. The CI run on `NC` remains the evidence for E3. The local runs above are pre-validation only.
+
+## Global Constraints
+
+- The step is exactly: job `lint`; position immediately after `Type-check apps/web`, as the job's last step; `name: Type-check packages`; `run: pnpm --filter "./packages/**" run --if-present build` (spec §4.1).
+- Every existing step, job, job id, job `name:`, trigger and service in `ci.yml` stays byte-for-byte. The `ci.yml` diff adds lines only. No new job (spec §5 inv. 1, §7.1).
+- Never run the root `pnpm run build`, `pnpm build`, `turbo run build`, `next build` or `nest build`, in CI or as verification (spec §5 inv. 2).
+- No package with a `build` script is excluded. `@clensy/client` is included (spec §5 inv. 6).
+- Coverage is the files in each checked package's `tsconfig.json` `include` (`src` today), not every file under `packages/`. No comment or doc says more (M3 N1).
+- No file under `apps/**` or `packages/**` changes, except under Task F (spec §5 inv. 8, §7.2).
+- The head M7 reviews contains no part of the negative control (spec §5 inv. 7).
+- The `build`-script convention text in §4.3 is preserved as stated there.
+- No commit message has a `Co-Authored-By` trailer, and the PR description has no "Generated with Claude Code" line or other generated-by attribution (owner's global instructions; S4).
+- Every external write (push, PR create or edit) is ONE command line: the Context Forge configuration guard, then `&&`, then the write. It runs only after the owner's explicit approval of that specific write (gates G1–G3 below).
+
+## Review Focus
+
+1. **A green step that checked nothing.** The filter could match no package, or `--if-present` could skip all of them. Task 3 Step 4 and Task 5 Step 4 check the log for all four `build$ tsc --noEmit` lines.
+2. **A failure hidden by an earlier step.** Lint steps run in order. If `Type-check apps/web` fails on the control commit, the new step never runs and E3 proves nothing. Task 4 Step 5 requires that step's conclusion to be `success`.
+3. **A control that fails for the wrong reason.** Task 4 Step 5 requires the TS2344 diagnostic at `laundry-order-progress.test.tsx(160,74)`, not just any Lint failure.
+4. **Bail hides other packages.** pnpm's recursive run stops at the first failure, so E3's log may not list all four packages (M3 N5). E2 comes from passing runs only.
+5. **The control leaks into the final head.** Task 5 Step 5 checks the final diff for `EXTRA` and for any change to `laundry.ts`.
+
+## Shared definitions
+
+- `WT=/home/rex/Project/clensy-platform/.worktrees/169-package-typecheck`
+- `EV=$WT/.superpowers/sdd/2026-12-22-ci-package-type-check-plan/evidence` (ignored by `.gitignore` `.superpowers/`)
+- `ARCH=/home/rex/Project/ContextForge/repositories/clensy-platform/evidence/169/`
+- `BASE=36146742e52865f2f56ea9c2ce4f2c02eb279cf6`, the pinned base. It never changes.
+- `B`, the E5 comparison base: `B=$BASE` by default. If an owner-approved update merge from `main` has been made on the branch, `B=$(git rev-parse <merge>^2)` for the **latest** such merge, its `main` parent, as `CLAUDE.md` "Merge preflight" step 3.2 defines `B`. Record the merge SHA and `B` in `$EV/e5-diff.txt`. `B` is never inferred from anything else, and never changed without such a merge (S3).
+- `GUARD` is the configuration-guard command from the Context Forge task contract for #169, used verbatim.
+- PATH starts with `/home/rex/.nvm/versions/node/v20.20.0/bin` (Node 20, as CI uses).
+- **Run log for a job:** `gh run view <run-id> --log --job <job-id>`, from `gh run list --branch ci/169-package-typecheck --json databaseId,headSha,conclusion` and `gh run view <run-id> --json jobs`. Each step's conclusion is read from `jobs[].steps[]` (`name`, `conclusion`).
+
+## Gates (owner approvals at M6)
+
+| Gate | Action | Approval |
+| --- | --- | --- |
+| G0 | Commit the spec and this plan (Task 0) and the Task 1–2 commits | The owner's authorization of M6 |
+| G1 | First push of `ci/169-package-typecheck` (`git push -u origin ci/169-package-typecheck`) and creating the PR with `gh pr create` | Explicit, for this push and PR |
+| G2 | Push the negative-control commit (Task 4) | Explicit, separate |
+| G3 | Push the revert commit (Task 5) | Explicit, separate |
+| GF | Push the Task F commit `TF`, only if Task F ran. The approval names `TF` and authorizes only that commit's push. | Explicit, separate. Any push whose range contains `TF` needs GF, in addition to that push's own gate (for example G1 when Task F ran from E1). G1, G2, G3 and the M6 record push never cover `TF` on their own (S1). |
+
+Accepting this plan is none of G0–G3 or GF. If any gate is declined, M6 stops before that action and records it.
+
+### Task 0: Prepare the worktree and commit the records (type: docs/process)
+
+**Files:** `docs/superpowers/specs/2026-12-22-ci-package-type-check-design.md`, this plan.
+
+- [ ] **Step 1:** In `WT`, `git rev-parse HEAD` equals `BASE` (or this plan's M5 commit, if M5 already committed). `git status --porcelain` lists only the spec and the plan. `mkdir -p $EV`.
+- [ ] **Step 2 (E1):** `git fetch origin`. If `origin/main` is not `BASE`, record it in `$EV/e1-baseline.txt`. Do not merge it without the owner's approval. If it is merged, E1 runs on the merged head. In `WT`, `pnpm install --frozen-lockfile`. Then record into `$EV/e1-baseline.txt`: `git rev-parse HEAD`, `node --version`, `pnpm --version`, and for `p` in `client ui validation web`, `(cd packages/$p && ./node_modules/.bin/tsc --noEmit; echo "exit $?")`. Also record `pnpm --filter "./packages/**" ls --depth -1` and `pnpm --filter "./packages/**" run --if-present build; echo "exit $?"`.
+  Expected: four `exit 0` with no diagnostics; `ls` lists the nine `@clensy/*` packages; the `run` prints "Scope: 9 of 12 workspace projects" and `build: Done` for exactly the four; `exit 0`. **Any failure stops M6.** A failure confined to `packages/client/src/session-signal.test.ts` goes to Task F. Any other failure is reported to the owner and not fixed (M3 N7).
+- [ ] **Step 3:** Commit the spec and plan: `git add <spec> <plan> && git commit -m "docs(169): accepted spec and plan"`. M5 may already have done this, in which case skip it.
+
+### Task 1: Add the step (type: code; verification replaces TDD, CI-file change)
+
+TDD does not apply: the change is a CI step, and its "failing test" is the negative control in Task 4. Local verification checks the YAML and the command.
+
+**Files:** Modify `.github/workflows/ci.yml`: insert after line 36 (`        run: pnpm --filter web exec tsc --noEmit`), before the blank line that ends the `lint` job (line 37) and `  test:` (line 38). Base file SHA-256 `dd1c4c41a3a1863f89eb5b4d7a606690c42b4e4a546e8c93468bdaccae575f02`.
+
+- [ ] **Step 1:** Insert a blank line, then this comment and step, indented to match the neighbouring steps (6 spaces for `#` and `-`, 8 for `run:`):
+
+  ```yaml
+
+      # Vitest does not type-check, and `apps/web`'s tsc never reaches package
+      # test files or package source `apps/web` does not import, so this is the
+      # only check of type errors in the files each package's tsconfig includes,
+      # including type assertions such as `expectTypeOf` (#169). It runs each
+      # package's `build` script, so that script must stay a type-check.
+      - name: Type-check packages
+        run: pnpm --filter "./packages/**" run --if-present build
+  ```
+- [ ] **Step 2 (YAML):** `python3 -c "import yaml,sys; d=yaml.safe_load(open('.github/workflows/ci.yml')); s=d['jobs']['lint']['steps']; print(s[-2]['name']); print(s[-1])"`. Expected: `Type-check apps/web`, then `{'name': 'Type-check packages', 'run': 'pnpm --filter "./packages/**" run --if-present build'}`. Also `python3 -c "import yaml; print(list(yaml.safe_load(open('.github/workflows/ci.yml'))['jobs']))"` prints `['lint', 'test', 'release-gate', 'api-e2e']`.
+- [ ] **Step 3 (E5, partial):** `git diff --numstat -- .github/workflows/ci.yml` shows `8	0`, and `git diff -U0 -- .github/workflows/ci.yml | grep -c '^-[^-]'` prints `0`.
+- [ ] **Step 4:** Run the step's command locally from `WT`: `pnpm --filter "./packages/**" run --if-present build; echo "exit $?"`. Expected: as in E1.
+- [ ] **Step 5:** `git commit -am "ci: type-check the workspace packages in the Lint job (#169)"`. Only `ci.yml` is staged.
+
+### Task 2: Document the step and the convention (type: docs/process; verification by review and grep)
+
+**Files:** Modify `CONTRIBUTING.md` (lines 22–27, the "Before you open a pull request" block) and `docs/development/testing-and-ci.md` (lines 13–15 of the command table, line 41 of the CI-jobs table). Base SHA-256s: `e94bdaf8458db0bcf384d2fe5f142bdfa8f6a66ece7f853243f2c49dc5a324d6` and `67fc4fb9a487baacb3cd27d25462eafa80864eae4485a49a127dd60671706211`.
+
+- [ ] **Step 1 (`CONTRIBUTING.md`):** In the code block, after `pnpm --filter web exec tsc --noEmit`, add the line `pnpm --filter "./packages/**" run --if-present build`.
+- [ ] **Step 2 (`testing-and-ci.md`, command table):** After the `apps/web` type-check row, add the row `` | `pnpm --filter "./packages/**" run --if-present build` | Type-check every package under `packages/` that has a `build` script (CI runs this in the Lint job). See [the `build`-script convention](#the-build-script-convention-in-packages). | ``. Change the `pnpm build` row's text to `` Every workspace `build` script through Turborepo, including `next build` for `apps/web` and `nest build` for `apps/api`. This is not the CI type-check. `` (M3 N8).
+- [ ] **Step 3 (`testing-and-ci.md`, CI-jobs table):** The Lint row's Steps cell becomes `` `pnpm run lint`, then `tsc --noEmit` for `apps/api` and `apps/web`, then each package's `build` script (`tsc --noEmit`) ``.
+- [ ] **Step 4 (`testing-and-ci.md`, new subsection):** Directly after the CI-jobs table, before `### Required checks on main`, add:
+
+  ```markdown
+  ### The `build`-script convention in packages
+
+  CI's **Lint** job runs the `build` script of every package under `packages/` that has one ([#169](https://github.com/rexescario-dev/clensy-platform/issues/169)). So in a package, `build` must stay a side-effect-free type-check (`tsc --noEmit` today), and the package's `tsconfig.json` must include its test files, so that type assertions such as `expectTypeOf` and `@ts-expect-error` in tests are checked. The check covers the files that `tsconfig.json` includes (`src` today), not files outside it such as `vitest.config.ts`. A package that needs a real build gives it a different script name, or changes the CI step and this section in the same pull request.
+  ```
+- [ ] **Step 5 (verify):** `grep -n 'packages/\*\*' CONTRIBUTING.md docs/development/testing-and-ci.md` prints exactly two lines: the new `CONTRIBUTING.md` command and the new command-table row. The link target `#the-build-script-convention-in-packages` in that row equals the GitHub anchor of the new heading (lower-case, backticks dropped, spaces to hyphens). `git diff --stat` lists only the two doc files. No sentence claims coverage of "every file" in a package (N1).
+- [ ] **Step 6:** `git commit -am "docs(169): document the package type-check and the build-script convention"`.
+
+### Task 3: First push and PR; E2 from a passing run (type: code; GATED by G1)
+
+- [ ] **Step 1:** Ask the owner for G1, naming the branch, its head SHA and the PR to be created. Without it, stop.
+- [ ] **Step 2:** `GUARD && git push -u origin ci/169-package-typecheck`. Then `GUARD && gh pr create --base main --head ci/169-package-typecheck --title "ci: type-check the workspace packages in CI (#169)" --body-file <file>`. The body links #169, the spec and plan, and lists G2–G3 as pending. It has no attribution line and no "Generated with Claude Code" (S4). Take the URL from `gh pr view --json url`.
+- [ ] **Step 3:** Wait for the `CI` run on head `H1` to finish. Record `$EV/e2-h1.txt`: the run id, `headSha`, every job's conclusion, and the Lint job's step list with conclusions.
+- [ ] **Step 4 (E2):** Expected: all four jobs `success`. The `Lint` steps include `Type-check packages` with conclusion `success`, after `Type-check apps/web`. The step's log shows `build$ tsc --noEmit` for exactly `packages/client`, `packages/ui`, `packages/validation` and `packages/web`, and no `build$` line for any other package. Save that log excerpt to `$EV/e2-h1-log.txt`.
+  - If `Type-check packages` fails only in `packages/client/src/session-signal.test.ts`, go to Task F.
+  - Any other failure: stop, record, report to the owner. Do not fix it (M3 N7).
+
+### Task 4: Negative control; E3 (type: code; GATED by G2)
+
+**Mutation (exact):** In `packages/web/src/i18n/messages/en/laundry.ts`, in `progress.terminal`, insert after line 511 (`      DAMAGED: 'This order was marked damaged.',`), so between `DAMAGED:` and `LOST:`, the line `      EXTRA: 'Negative control (#169).',`. Keys stay in ascending order, as ESLint `sort-keys` requires, so `pnpm run lint` still passes. Line numbers are at `BASE`. If Task 0 Step 2 moved the base, insert between `DAMAGED:` and `LOST:` inside `terminal: {`.
+
+**Expected diagnostic:** `src/laundry/laundry-order-progress.test.tsx(160,74): error TS2344`, with `Actual: literal string: EXTRA` in the message. This is the `expectTypeOf<keyof typeof laundry.progress.terminal>().toEqualTypeOf<LaundryTerminalStatus>()` assertion. The runtime tests do not enumerate the terminal keys, so the `Test` job is expected to pass. That is not required for E3.
+
+- [ ] **Step 1:** Make the mutation. `git diff --stat` shows only `laundry.ts`, 1 insertion. Locally, `(cd packages/web && ./node_modules/.bin/tsc --noEmit)` prints the expected diagnostic and exits 2. `pnpm --filter web exec tsc --noEmit` (apps/web) exits 0. `pnpm run lint` exits 0. Record all three in `$EV/e3-local.txt`. If lint fails, stop: do not push.
+- [ ] **Step 2:** `git commit -am "test(169): NEGATIVE CONTROL, revert before review: extra terminal catalog key"`. Record its SHA as `NC`.
+- [ ] **Step 3:** Ask the owner for G2, naming the commit `NC` and the branch. If G2 is declined: keep the local `NC` commit, record in `$EV/e3-nc.txt` that G2 was declined, with `NC` and `git rev-parse HEAD`, and stop. E3 is missing. Do not push, reset, rewrite or revert `NC`, or clean it up in any other way, without a separate owner decision and authorization. While `NC` is unresolved at the branch tip, **the branch must not be pushed**, under any gate (S2).
+- [ ] **Step 4:** `GUARD && git push`.
+- [ ] **Step 5 (E3):** Wait for the `CI` run on `NC`. Expected: the `Lint` job concludes `failure`. Every Lint step before `Type-check packages` concludes `success`, including `pnpm run lint` and `Type-check apps/web` (M3 N4). `Type-check packages` concludes `failure`. Its log contains `laundry-order-progress.test.tsx(160,74): error TS2344` and `Actual: literal string: EXTRA`. Record into `$EV/e3-nc.txt` the run URL, the `NC` SHA, every job's conclusion, the Lint step conclusions, and the log excerpt.
+  - If Lint fails at any earlier step, or with a different diagnostic, E3 is not shown. Stop and report. Do not change the mutation without the owner.
+
+### Task 5: Revert; E4, E2 on the final head, E5 (type: code; GATED by G3)
+
+- [ ] **Step 1:** `git revert --no-edit NC`. Record its SHA as `RV`. `git diff B..HEAD -- packages/` is empty, or lists only `packages/client/src/session-signal.test.ts` if Task F ran. `B` is as defined in Shared definitions (S3).
+- [ ] **Step 2:** Ask the owner for G3, naming the commit `RV`. Then `GUARD && git push`.
+- [ ] **Step 3 (E4):** Wait for the `CI` run on `RV`. Expected: all four required checks `success`, and `Type-check packages` `success`. Record `$EV/e4-rv.txt`: run URL, `RV` SHA, job and step conclusions.
+- [ ] **Step 4 (E2, final head):** Repeat Task 3 Step 4's log check on the `RV` run. Save the log excerpt to `$EV/e2-rv-log.txt`.
+- [ ] **Step 5 (E5 and no-leak):** Record into `$EV/e5-diff.txt`:
+  - `git diff --name-only B..HEAD`. Expected: exactly `.github/workflows/ci.yml`, `CONTRIBUTING.md`, `docs/development/testing-and-ci.md`, the spec and the plan (plus `packages/client/src/session-signal.test.ts` only if Task F ran).
+  - `git diff --numstat B..HEAD -- .github/workflows/ci.yml` shows `8	0`.
+  - `git diff B..HEAD -- . ':(exclude)docs/superpowers/' | grep -c EXTRA` prints `0`. The spec and plan mention `EXTRA` as records. That is expected and excluded.
+  - `git diff --name-only B..HEAD -- packages/web/src/i18n/messages/en/laundry.ts` prints nothing.
+
+### Task F (conditional): `@clensy/client` test typing (type: code; spec §7.2)
+
+Runs only if E1 or the CI run on `H1` shows type errors confined to `packages/client/src/session-signal.test.ts`.
+
+- [ ] **Step 1:** Record the diagnostics in `$EV/f-client.txt` and tell the owner the slice is no longer CI-and-docs only. M7 then needs a fresh independent reviewer on the most capable model. Record this in this plan's M6 record.
+- [ ] **Step 2:** Fix the typing in that file only: imports and annotations. No assertion, test case or test name changes. Then `(cd packages/client && ./node_modules/.bin/tsc --noEmit)` exits 0, and `pnpm --filter @clensy/client test` passes with the same test count as before the fix (record both counts).
+- [ ] **Step 3:** `git commit -m "test(client): fix session-signal test typing for the package type-check (#169)"`. Record its SHA as `TF`. Do not push it until the owner approves GF, naming `TF`. G1, G2, G3 and the M6 record push do not cover it. Then `GUARD && git push`, together with the gate for that push if one also applies. Continue at the task that sent here (S1).
+
+### Task 6: Record M6 (type: docs/process)
+
+- [ ] **Step 1:** Append the M6 record under **Gate outcomes**: G0–G3 confirmation events (what the owner approved, when, for which action), E1–E5 with run URLs and SHAs, and whether Task F ran. Then the Slice Completion Report (M6) per `docs/workflows/conventions/reporting-conventions.md`, with a Validation row per evidence item.
+- [ ] **Step 2:** Commit `docs(169): record M6`. Pushing it is a new external write: it needs the owner's approval and the `GUARD`. The CI run on the pushed head must again pass all four checks before M7.
+
+## Traceability
+
+| Spec | Task |
+| --- | --- |
+| §4.1 step, §4.2 comment | Task 1 |
+| §4.3 documentation and convention | Task 2 |
+| §5 inv. 1 (no change to existing CI) | Task 1 Steps 2–3, Task 5 Step 5 |
+| §5 inv. 2 (no root build) | Global Constraints; no task runs it |
+| §5 inv. 3–4 (exact selection; script-less skipped) | Task 0 Step 2, Task 3 Step 4, Task 5 Step 4 |
+| §5 inv. 5 (failure propagates) | Task 4 |
+| §5 inv. 6 (no exclusions), §7.2 | Global Constraints, Task F |
+| §5 inv. 7 (no deliberate error at head) | Task 5 Steps 1, 5 |
+| §5 inv. 8 (no app change) | Task 5 Step 5 |
+| §8 E1 / E2 / E3 / E4 / E5 | Task 0 Step 2 / Task 3 Step 4 and Task 5 Step 4 / Task 4 / Task 5 Step 3 / Task 1 Step 3 and Task 5 Step 5 |
+| M3 N1–N11 | N1: Global Constraints, Task 1 Step 1, Task 2 Steps 4–5. N2: noted, no change needed. N3: Task 4 mutation and diagnostic. N4: Task 4 Step 5. N5: Review Focus 4. N6: Task 0 Step 2. N7: Tasks 0, 3, F. N8: Task 2 Step 2. N9: Closeout inventory. N10: Risks. N11: Gates G2, G3 |
+
+Deferred, out of scope per spec §2: renaming `build` to `typecheck`, scripts for the script-less packages, Turbo caching, ruleset changes.
+
+## Risks (execution only)
+
+- **`main` moves.** If the PR goes `BEHIND`, CLAUDE.md "Merge preflight" applies. This slice changes `.github/**`. An update from `main` that also touches `.github/**`, or any file in the shared-configuration list, forces a fresh M7 on the new head (M3 N10).
+- **Flaky jobs unrelated to the step.** `API e2e` or `Release gate` may fail for their own reasons on H1, NC or RV. E2, E3 and E4 judge the `Lint` job and its steps. E4 also needs all four checks green, so a flaky job is re-run (`gh run rerun --failed`, an external write: owner approval and `GUARD`), not ignored.
+- **pnpm output wording.** If pnpm's `build$`/`build: Done` lines differ in CI, the E2 check uses the per-package lines pnpm prints for each run script. The selection judgment is unchanged.
+
+## Closeout inventory
+
+| Resource | Created by this slice | Fate after merge | Authorization | Evidence archive |
+| --- | --- | --- | --- | --- |
+| Branch `ci/169-package-typecheck` (local) | Yes | Remove | Automatic, after its worktree is removed (`git branch -d`) | — |
+| Branch `ci/169-package-typecheck` (remote, once pushed) | Yes | Remove | Explicit owner approval at closeout, naming the branch and its tip | — |
+| Worktree `.worktrees/169-package-typecheck` (with its `node_modules/`) | Yes | Remove | Automatic, once clean and the evidence is archived | `ARCH` |
+| `$EV` (`.superpowers/sdd/2026-12-22-ci-package-type-check-plan/evidence/`) | Yes | Archive | Automatic (local copy, `sha256sum` manifest) | `ARCH` |
+| M3 and M5 review records (`ARCH/20261222-m3-round1/`, `ARCH/20261222-m5-round1/`, and any later rounds) | Yes | Keep (`sha256sum` manifests) | — | `ARCH` |
+| Scratch negative-control copy (`/tmp/claude-1000/s/995471025656/scratchpad/nc169/`) | Yes (M4 planning) | Remove at M6 start; it holds only a copy of `packages/web/src` | Automatic | — |
+| M5 scratch mirror (`/tmp/claude-1000/s/995471025656/scratchpad/m5-169/`) | Yes (M5 round 1) | Remove at M6 start; it holds only a copy of the worktree | Automatic | — |
+| Negative-control commit `NC` and revert `RV` | Yes | Keep in the branch history (they are merged with the PR) | — | — |
+
+This slice creates no database, container, image or volume.
+
+## Gate outcomes
+
+*(M5 to M10 records are appended here.)*
