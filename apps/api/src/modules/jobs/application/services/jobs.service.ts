@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, In, QueryFailedError, Repository } from 'typeorm';
+import { DataSource, In, Repository } from 'typeorm';
 import { AUDIT_LOGGER } from '../../../../platform/audit/application/audit-logger.port';
 import type { AuditLogger } from '../../../../platform/audit/application/audit-logger.port';
 import { runAuditInTransaction } from '../../../../platform/audit/infrastructure/audit-logger.service';
@@ -26,27 +26,9 @@ import { AssignTeamToJobCommand } from '../commands/assign-team-to-job.command';
 import { CompleteChecklistItemCommand } from '../commands/complete-checklist-item.command';
 import { CompleteJobCommand } from '../commands/complete-job.command';
 import { tenantAuditTags } from '../../../../platform/audit/application/audit-tags';
+import { isPostgresUniqueViolation } from '../../../../platform/database/unique-violation';
 
-const POSTGRES_UNIQUE_VIOLATION = '23505';
 const JOB_BOOKING_UNIQUE_CONSTRAINT = 'UQ_cleaning_job_booking_id';
-
-// Constraint-scoped unique-violation check (spec §4.2 / §4.7). Accepts a
-// `{ code, constraint }` driver shape so unit tests do not reconstruct
-// TypeORM `QueryFailedError`; also unwraps `QueryFailedError.driverError`
-// for the real Postgres path (Task 2 e2e).
-export function isPostgresUniqueViolation(
-  error: unknown,
-  constraint: string,
-): boolean {
-  const driver =
-    error instanceof QueryFailedError
-      ? (error.driverError as { code?: string; constraint?: string })
-      : (error as { code?: string; constraint?: string });
-  return (
-    driver?.code === POSTGRES_UNIQUE_VIOLATION &&
-    driver?.constraint === constraint
-  );
-}
 
 @Injectable()
 export class JobsService {
