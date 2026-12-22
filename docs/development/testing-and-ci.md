@@ -12,7 +12,8 @@ Run from the repository root after `pnpm install`.
 | `pnpm lint` | Every workspace `lint` script (ESLint). In `apps/web`, `packages/ui` and `packages/web` this includes `react-hooks/rules-of-hooks` and `react-hooks/exhaustive-deps` at `error`, so a violation fails the **Lint** check ([spec](../superpowers/specs/2026-10-18-react-hooks-lint-rules-design.md)). |
 | `pnpm --filter api exec tsc --noEmit` | Type-check `apps/api` (CI runs this in the Lint job). |
 | `pnpm --filter web exec tsc --noEmit` | Type-check `apps/web` (CI runs this in the Lint job). |
-| `pnpm build` | Every workspace `build` script. |
+| `pnpm --filter "./packages/**" run --if-present build` | Type-check every package under `packages/` that has a `build` script (CI runs this in the Lint job). See [the `build`-script convention](#the-build-script-convention-in-packages). |
+| `pnpm build` | Every workspace `build` script through Turborepo, including `next build` for `apps/web` and `nest build` for `apps/api`. This is not the CI type-check. |
 | `pnpm --filter <name> test` | One package, e.g. `web`, `api`, `@clensy/ui`, `@clensy/web`, `@clensy/validation`, `@clensy/client`. |
 
 ### API end-to-end suites
@@ -38,10 +39,14 @@ pnpm --filter api test:e2e:release-gate
 
 | Job | Steps |
 | --- | --- |
-| **Lint** | `pnpm run lint`, then `tsc --noEmit` for `apps/api` and `apps/web` |
+| **Lint** | `pnpm run lint`, then `tsc --noEmit` for `apps/api` and `apps/web`, then each package's `build` script (`tsc --noEmit`) |
 | **Test** | `pnpm run test` |
 | **Release gate** | Fresh Postgres (`clensy_test`) → `migration:run` → `test:e2e:release-gate`, whose `globalSetup` then confirms none pending |
 | **API e2e** | Fresh Postgres (`clensy_test`) → `build:graphiql` → `migration:run` → every e2e suite except the release gate, whose `globalSetup` then confirms none pending |
+
+### The `build`-script convention in packages
+
+CI's **Lint** job runs the `build` script of every package under `packages/` that has one ([#169](https://github.com/rexescario-dev/clensy-platform/issues/169)). So in a package, `build` must stay a side-effect-free type-check (`tsc --noEmit` today), and the package's `tsconfig.json` must include its test files, so that type assertions such as `expectTypeOf` and `@ts-expect-error` in tests are checked. The check covers the files that `tsconfig.json` includes (`src` today), not files outside it such as `vitest.config.ts`. A package that needs a real build gives it a different script name, or changes the CI step and this section in the same pull request.
 
 ### Required checks on `main`
 

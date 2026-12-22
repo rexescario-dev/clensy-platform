@@ -23,6 +23,7 @@ Work follows the installed engineering workflow's gates: M1 conventions, M2 spec
 pnpm lint
 pnpm --filter api exec tsc --noEmit
 pnpm --filter web exec tsc --noEmit
+pnpm --filter "./packages/**" run --if-present build
 pnpm test
 ```
 
