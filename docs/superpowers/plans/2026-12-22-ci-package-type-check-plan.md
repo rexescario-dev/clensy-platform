@@ -487,3 +487,87 @@ The commit that records this review changes only this plan file. The reviewed co
 ##### Next Gate
 
 **M8 — Refactoring**
+
+### M7 observations — dispositions (2026-12-22)
+
+The owner asked for an explicit, evidence-backed disposition of each non-blocking M7 observation before M8. The checks ran at `06769aba095d9bb5097e31c666742c5033738108`, against `B` = `36146742…`. None of the three needs a source change.
+
+| # | Observation | Evidence (observed) | Disposition |
+| --- | --- | --- | --- |
+| 1 | Prettier `--check` reports `ci.yml`, `CONTRIBUTING.md` and `testing-and-ci.md` | `prettier-baseline.txt` (SHA-256 `678cfd4247d469b4…`), Prettier 3.10.3. **All three files fail at `B` as well.** Each has the same number of Prettier hunks at `B` and at the head: `ci.yml` 4, `CONTRIBUTING.md` 1, `testing-and-ci.md` 2. In `ci.yml` and `CONTRIBUTING.md`, no slice-added line is changed; the hunks are the base ones shifted by the inserted lines. In `ci.yml` they are four existing `node-version: '20'` quote lines; in `CONTRIBUTING.md` it is an existing table. In `testing-and-ci.md`, the slice-touched lines 15, 16 and 42 are rows of the two tables that Prettier already re-pads wholesale at `B`. Prettier's change to them, and to the whole file, is only whitespace and dash padding (normalized comparison: equal). There is no Prettier configuration file, no format script, and no Prettier step in CI. Prettier is enforced only through `apps/api`'s ESLint config, which does not cover these files. | **Pre-existing, unchanged, non-blocking.** This slice adds no formatting defect. The new rows follow the repository's unpadded-table style. Making the check pass would reformat lines outside this slice, so nothing changes. |
+| 2 | The step and the `Test` job both run the four package builds | `duplication.txt` (SHA-256 `ddd47bc5ccd3013e…`). `turbo.json` has `"test": { "dependsOn": ["^build"] }`, since `fd30953` (2026-08-13). The root `test` is `turbo run test`, and the CI Test job runs `pnpm run test`. `apps/web` depends on `@clensy/client`, `ui`, `validation` and `web`; `packages/web` depends on `ui` and `validation`. `turbo run test --dry=json` lists the `build` tasks `@clensy/client#build`, `@clensy/ui#build`, `@clensy/validation#build` and `@clensy/web#build`. The CI Test job on `342300a` (run 51021349337, job 157521869207) ran all four `:build` groups. The Lint step `Type-check packages` took about 6 s (09:24:24Z–09:24:30Z). | **Accepted trade-off, retained as designed** (spec §2, informative; §7.3). The few seconds of duplicate work buy coverage that does not depend on Turborepo's graph and a clear Lint attribution. The step stays where it is, and `turbo.json` is not changed (spec §2, out of scope). The step adds no detection the Test job lacks at this base (A1, §7.3). |
+| 3 | The ContextForge evidence archive is not committed | `archive-verify-pre-m8.txt` (SHA-256 `b549d00c00fddb49…`): `sha256sum -c SHA256SUMS` in `ARCH/m6-evidence/` gives 32 of 32 OK, exit 0, before this record. | **Separate gate, open.** Committing and pushing the archive is a ContextForge authorization of its own (Closeout inventory; the owner's gates). Nothing has been committed, pushed or moved. The local copy is refreshed with a verified manifest after each record. |
+
+### M8 — Refactoring (2026-12-22)
+
+**Where the rule comes from.** This plan has no M8 task. Its Gate outcomes section only says that M5 to M10 records are appended. M8 therefore follows `docs/workflows/prompts/refactoring.md` and process spec §2.7: M8 applies to every slice and is passed by a recorded Complete, N/A or Deferred decision. **Precondition:** M7 was Approved for merge at `342300a` (self-review, above).
+
+```text
+Decision: N/A
+Subject: PR #276, branch ci/169-package-typecheck at 06769aba095d9bb5097e31c666742c5033738108
+Scope:
+- .github/workflows/ci.yml (the added step and its comment), the slice's only non-Markdown change
+Accepted specification: docs/superpowers/specs/2026-12-22-ci-package-type-check-design.md (revision 1 + A1)
+Accepted implementation plan: docs/superpowers/plans/2026-12-22-ci-package-type-check-plan.md (revision 4)
+M7 / authorization: Approved for merge (self-review, at 342300a)
+
+Maintainability goals:
+- None identifiable. The executable change is two YAML lines, a step `name` and a `run`
+  command, both pinned verbatim by spec §4.1. Any restructuring changes the Accepted
+  contract: renaming, splitting, a new job or a different filter. Changing it is M2–M5 work,
+  and new configuration is not acceptable under M8. The comment already meets the A1 §4.2
+  contract.
+
+Changes (Complete only):
+- None
+
+Verification:
+Before (m8-scope.txt, SHA-256 89341f8b44f7f942…):
+- B..HEAD changes 5 files: ci.yml (+8/−0), CONTRIBUTING.md (+1), testing-and-ci.md (+7/−2),
+  the spec and the plan
+- 0 files with a source or config extension (.ts, .tsx, .js, .mjs, .cjs, .json, .sh)
+- 0 files under apps/ or packages/
+- ci.yml's non-comment added lines are exactly the §4.1 `name` and `run`
+After:
+- N/A: no structural change was made
+
+Externally observable behavior changes: None
+
+Gate: N/A — proceed to M9.
+```
+
+The Markdown changes are documentation and records, which belong to M9, not M8. No characterization test was needed, because nothing was refactored.
+
+#### Slice Completion Report (M8)
+
+| Field | Result |
+| --- | --- |
+| Slice | Type-check the workspace packages in CI |
+| Tracking | https://github.com/rexescario-dev/clensy-platform/issues/169 |
+| M4 | Plan **Accepted** (revision 4) |
+| M5 | Review **Accepted** (round 5) |
+| M6 | **Complete** |
+| M7 | **Approved** (**self-review**; re-review after M8 follows) |
+| M8 | **N/A** |
+| M9 | Pending |
+| Branch | `ci/169-package-typecheck` |
+| PR | https://github.com/rexescario-dev/clensy-platform/pull/276 |
+| Status | **Ready for M7** (re-review after M8, at the owner's request) |
+
+##### Shipped
+
+- No change. M8 found nothing to refactor, and the three M7 observations are dispositioned without a source change.
+
+##### Validation
+
+| Check | Result |
+| --- | --- |
+| Tests | **N/A**: no code changed; last CI Test **Passed** on `342300a` |
+| Typecheck | **N/A**: no code changed; the step's command is re-run in the M7 re-review |
+| Lint | **N/A**: no code changed |
+| Build | **N/A**: spec §5 inv. 2 forbids the root build |
+| Package validation | **N/A**: no code changed |
+
+##### Next Gate
+
+**M7 — Code Review** (re-review after M8)
