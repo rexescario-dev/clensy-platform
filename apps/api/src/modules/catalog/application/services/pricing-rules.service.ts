@@ -170,6 +170,11 @@ export class PricingRulesService {
         try {
           await manager.save(entity);
         } catch (error) {
+          // Code only, by design here: any 23505 from this save maps to the
+          // retry conflict, whatever the constraint (the open-interval indexes,
+          // the legacy `uq_pricing_rule_active_service`, or none). The shared
+          // `isPostgresUniqueViolation` matches one named constraint, so it
+          // would rethrow the rest.
           if ((error as { code?: string }).code === POSTGRES_UNIQUE_VIOLATION) {
             throw new ConflictException(
               'Pricing for this target was just updated — please retry',

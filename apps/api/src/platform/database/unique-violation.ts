@@ -2,8 +2,11 @@ import { QueryFailedError } from 'typeorm';
 
 const POSTGRES_UNIQUE_VIOLATION = '23505';
 
-// Constraint-scoped unique-violation check shared across modules (billing
-// and payments use it; `catalog` and `jobs` still carry their own copies).
+// Constraint-scoped unique-violation check shared across modules (billing,
+// payments, logistics and jobs use it). `catalog` keeps its own checks, which
+// behave differently; the comments at `ServicesService` and `AddOnsService`
+// `translateUniqueViolation` and in `PricingRulesService.createPricingRule`
+// say how.
 // Accepts a `{ code, constraint }` driver shape so unit tests do not
 // reconstruct a TypeORM `QueryFailedError`; also unwraps
 // `QueryFailedError.driverError` for the real Postgres path.
