@@ -222,6 +222,13 @@ export class ServicesService {
   // (mirroring `CustomersService.translateUniqueViolation`, #82 idiom): an
   // unrelated 23505 is never mislabelled as a name conflict; with no
   // constraint name available, fall back to the code alone.
+  // Not the shared `isPostgresUniqueViolation` (platform/database/
+  // unique-violation.ts), which would change two outcomes: this check reads
+  // `driverError.constraint`, then `constraint`, on any thrown value, not only
+  // on a `QueryFailedError`; and it treats a 23505 with no constraint name as a
+  // name conflict, where the shared helper returns false. It also reads `code`
+  // from the thrown value itself; TypeORM copies `code` onto a
+  // `QueryFailedError`, so that alone changes no outcome.
   private async translateUniqueViolation<T>(fn: () => Promise<T>): Promise<T> {
     try {
       return await fn();
