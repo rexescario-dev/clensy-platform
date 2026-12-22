@@ -370,3 +370,81 @@ Evidence is in `$EV`, archived to `ARCH/m6-evidence/` with a `SHA256SUMS` manife
 ##### Next Gate
 
 **M7 — Code Review**, by a fresh independent reviewer on the most capable model (`CLAUDE.md`).
+
+### M7 — Code Review (2026-12-22) — fresh independent reviewer
+
+The owner instructed "run m7". `CLAUDE.md` requires a fresh, independent reviewer for application code, so the review was done by a fresh agent on the most capable model. It had not written the spec, the plan or the implementation, and worked read-only. It was given the Accepted spec, the Accepted plan and the branch diff `1252824..6c9c1e8`. Record: `ARCH/20261222-m7-round1/`.
+
+```text
+Decision: Approved for merge
+Subject: local branch refactor/225-unique-violation-helper, head 6c9c1e89040cb7b665945cce67a1a71a40bb4d4d, base 1252824bdcdfafde7884bd4756228f58cad375ad (not pushed, no PR)
+Accepted specification: docs/superpowers/specs/2026-12-22-shared-unique-violation-helper-design.md (35faa13e…f894, unchanged at 3b18d40 and HEAD)
+Accepted implementation plan: docs/superpowers/plans/2026-12-22-shared-unique-violation-helper-plan.md (986c5e2f…df92 at 3b18d40; only the M6 record appended afterwards)
+Live configuration: n/a
+
+Plan tasks reviewed:
+- Task 0: ✓
+- Task 1 (jobs swap, BR1): ✓
+- Task 2 (catalog comments, 7/7/5 comment lines only): ✓
+- Task 3 (helper comment; code with comments stripped is identical to BASE): ✓
+- Task 4 (E1–E5): ✓, re-run independently
+- Task 5: ✓ Steps 1–2; Step 3 (G1) correctly not performed
+
+Verification evidence (re-run by the reviewer at 6c9c1e8, Node v20.20.0):
+- E-J1 identity: empty diff. No importer of the removed jobs export at BASE.
+- tsc --noEmit: exit 0.
+- ESLint on the 5 SRC files and on "{src,test}/**/*.ts", no --fix: exit 0, silent.
+- prettier --check on the 5 SRC files: pass.
+- Full unit run: 106/106 suites, 1732/1732 tests.
+- 7 E2E_SUITES on slice225_test: 109/109. L330 and the pricing races L890/L944/L1223 passed.
+- git diff --name-only BASE..HEAD: 5 SRC files plus the spec and plan.
+- before-tests.sha256 at HEAD: 239/239 OK.
+- ARCH/m6-evidence SHA256SUMS: 36 OK.
+- No Co-Authored-By or generated-by lines.
+
+Review summary: The jobs swap is behavior-preserving. Catalog and helper changes are comment-only and technically accurate: reason (a) is not claimed to change outcomes, which matches typeorm 1.1.0; the pricing index list and the helper's user list match the code. All five Review Focus items were checked.
+Blocking findings: None (no merge blockers)
+
+Non-blocking observations:
+- O1: the catalog translateUniqueViolation reads err.code without optional chaining. A null or undefined throw would raise a TypeError where the helper returns false, a third, pathological difference not named in the comment. manager.save never rejects with null. No action.
+- O2: "Code only, by design here" asserts intent mildly but is consistent with spec §4.2 and §6.
+- O3: spec §8 E1 still names `pnpm --filter api run lint` (--fix). The plan's read-only ESLint superseded it (M3 N4). Stale spec wording, no action in this slice.
+- O4: named.js, progress.md and SHA256SUMS exist only in the archive. Expected.
+- O5: scratch leftovers pre.sha, m5-225/ and m7-225/ remain for a later cleanup decision.
+
+Gate: Merge per human/project norms. G1 push/PR still needs explicit owner approval, then Merge preflight. M8/M9 may follow.
+```
+
+#### Slice Completion Report (M7)
+
+| Field | Result |
+| --- | --- |
+| Slice | #225 Shared unique-violation helper |
+| Tracking | https://github.com/rexescario-dev/clensy-platform/issues/225 |
+| M4 | Plan **Accepted** |
+| M5 | Review **Accepted** |
+| M6 | **Complete** |
+| M7 | **Approved** (fresh independent reviewer) |
+| M8 | Pending |
+| M9 | Pending |
+| Branch | `refactor/225-unique-violation-helper` (local only, not pushed) |
+| PR | None (G1 not granted) |
+| Status | **Ready for M8** |
+
+##### Shipped
+
+- Jobs uses the shared unique-violation helper. The catalog's three differing checks are kept and explained. The shared helper's comment is accurate. No behavior or test changed.
+
+##### Validation
+
+| Check | Result |
+| --- | --- |
+| Tests | **Passed**: reviewer re-run, unit 1732/1732; seven e2e suites 109/109 on `slice225_test` |
+| Typecheck | **Passed**: `tsc --noEmit` exit 0 |
+| Lint | **Passed**: ESLint, no `--fix`, exit 0 |
+| Build | N/A |
+| Package validation | N/A |
+
+##### Next Gate
+
+**M8 — Refactoring**
