@@ -35,6 +35,14 @@ jobs:
       - name: Type-check apps/web
         run: pnpm --filter web exec tsc --noEmit
 
+      # Type-checks the files each package's tsconfig includes, tests too, such
+      # as `expectTypeOf` assertions (#169). `Test` reaches package builds only
+      # through turbo's `test.dependsOn: ["^build"]`; this step covers every
+      # package with a `build` script regardless, and fails here, in Lint. It
+      # runs each package's `build` script, so that must stay a type-check.
+      - name: Type-check packages
+        run: pnpm --filter "./packages/**" run --if-present build
+
   test:
     name: Test
     runs-on: ubuntu-latest
