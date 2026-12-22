@@ -680,3 +680,93 @@ The commit that records this re-review changes only this plan file. The reviewed
 ##### Next Gate
 
 **M9 — Documentation**
+
+### M8 — owner request "run m8-m10" (2026-12-22)
+
+M8 was already recorded **N/A** above, at `aaa3d58`. Nothing has changed since that would reopen it: the commits after it are plan records, and the M9 index edit is Markdown. It was not re-run.
+
+### M9 — Documentation (2026-12-22) — **self-review**
+
+This is a **self-review** by the M6 implementer: a docs-only edit in a CI-configuration and docs-only slice (`CLAUDE.md` reviewer rule). **Prerequisite:** M7 is Approved for merge (re-review, at `aaa3d58`) and M8 is N/A. Following repository precedent (#247 `b0a650c`, #257 `5125b75`), M9 indexes the spec in `docs/superpowers/README.md` and counts the plan. Checks: `m9-m10-checks.txt`, SHA-256 `1fde269a6a713f7b…`.
+
+```text
+Decision: Complete
+Subject: PR #276, branch ci/169-package-typecheck
+Accepted specification: docs/superpowers/specs/2026-12-22-ci-package-type-check-design.md (revision 1 + A1)
+Accepted implementation plan: docs/superpowers/plans/2026-12-22-ci-package-type-check-plan.md (revision 4)
+M7: Approved for merge (self-review; re-reviewed after M8)
+M8: N/A
+
+Documentation scope:
+- docs/superpowers/README.md (the design-records index) only
+- Considered and left unchanged:
+  - CONTRIBUTING.md and docs/development/testing-and-ci.md were updated in M6 (Task 2)
+    and verified at M7.
+  - docs/history/shipped-slices.md keeps notes only for slices that changed the API's
+    behavior; this slice changes no file under apps/.
+  - Package READMEs and apps/web/README.md make no claim about package `build` scripts or
+    the CI type-check that conflicts with this slice. Spec §5 invariant 8 forbids editing
+    files under packages/** in any case.
+  - docs/README.md links to testing-and-ci.md, which is already current.
+
+Updated artifacts:
+- docs/superpowers/README.md ← caused by the spec's Accepted Status (revision 1 + A1) and
+  this plan's file: a "Platform and API" row for the spec, and the plan count 97 → 98
+
+Editorial changes:
+- None
+
+Content updates:
+- The index row, Status "Accepted, with Amendment A1", describing the step as A1 frames it:
+  independent of Turborepo's test graph, with no new-detection or "only" claim
+- The plan count, 98, matching the 98 files in plans/
+
+Verification:
+- Links checked: the new link resolves; all 51 relative links in the README resolve
+- Heading hierarchy checked: unchanged against B
+- Status consistency checked: the row matches the spec Status row (Accepted; A1 Accepted)
+- Cross-references checked: the spec is indexed exactly once; the plan count equals the file count
+- Terminology checked: "package", "build script" and "Lint" as in spec §3
+- Duplicates / outdated refs checked: no duplicate row; no other doc describes the Lint job's
+  type-check steps differently
+
+Gate: Documentation complete. Code/behavior/contracts unchanged by this stage.
+```
+
+### M10 — Workflow Validation (2026-12-22): **N/A**
+
+Process spec §2.12 says M10 applies only when the slice changes workflow assets. This slice changes nothing under `docs/workflows/`, nor `workflow.yaml`, `.claude/` or `CLAUDE.md`: 0 files against `B` (`m9-m10-checks.txt`). It is also not a configuration-change slice (spec "Slice type"), so the C8/C9 row of the M10 checklist does not arise.
+
+#### Slice Completion Report (M9)
+
+| Field | Result |
+| --- | --- |
+| Slice | Type-check the workspace packages in CI |
+| Tracking | https://github.com/rexescario-dev/clensy-platform/issues/169 |
+| M4 | Plan **Accepted** (revision 4) |
+| M5 | Review **Accepted** (round 5) |
+| M6 | **Complete** |
+| M7 | **Approved** (**self-review**; re-reviewed after M8) |
+| M8 | **N/A** |
+| M9 | **Complete** (**self-review**) |
+| Branch | `ci/169-package-typecheck` |
+| PR | https://github.com/rexescario-dev/clensy-platform/pull/276 |
+| Status | **Ready for closeout**, after the owner-approved push of the record commits, all four checks green on the pushed head, and the merge preflight readiness run. M10 is N/A. |
+
+##### Shipped
+
+- The spec is indexed under "Platform and API" in the design-records index, and the plan count is updated.
+
+##### Validation
+
+| Check | Result |
+| --- | --- |
+| Tests | **N/A**: Markdown only. Last CI Test **Passed** on `342300a`; CI on the new head runs after an approved push |
+| Typecheck | **N/A**: Markdown only |
+| Lint | **N/A**: Markdown only |
+| Build | **N/A**: spec §5 inv. 2 |
+| Package validation | **Passed**: links, Status, count and heading checks (`m9-m10-checks.txt`) |
+
+##### Next Gate
+
+**Closeout — merge preflight readiness run** (`CLAUDE.md`), after the push of the record commits and CI on the pushed head
