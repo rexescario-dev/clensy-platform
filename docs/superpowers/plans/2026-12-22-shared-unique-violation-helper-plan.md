@@ -1,0 +1,286 @@
+# Share the Postgres Unique-Violation Helper in Jobs and Catalog — Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+| Field | Value |
+| --- | --- |
+| Status | **Accepted**, 2026-12-22 (M5 round 1). |
+| M5 decision | **Accepted**, 2026-12-22, by a fresh independent reviewer on the most capable model (not the author), on the owner's instruction to run M5. No plan blockers. It covers the Draft as reviewed, SHA-256 `472bcf88a41f360a4829e9083660e6bec5fd9a74c73047e3abd83ff5c6c41555`, taken before this row and the Status row were filled in. The reviewer verified the plan's line numbers, test names, import paths, the lint script and the e2e target rules against the code. It replayed Tasks 1–3 in a scratch copy of `1252824`, where E-J1, E-J2, E5, E-C, E-H, ESLint (no `--fix`), `prettier --check`, `tsc`, the full unit run (106 suites, 1732 tests) and BR1 (exactly one expected failure) gave their Expected results. Record: `ARCH/20261222-m5-round1/`. Carried into M6 as hints:<br>- **R1-N1**, run E-C and E-H in `$API`, or with root-relative paths. Also require at least one added `//` line in each of the three catalog files and the helper, or run the check as `git diff -U0 T1 T2` / `T2 T3`. From the wrong directory the check prints `0` on an empty diff.<br>- **R1-N2**, Task 0 Step 4 writes the `SRC` hashes to `$EV/before-src.sha256`, not to `before-tests.sha256`, so Task 4 Step 4's `sha256sum -c` covers test files only. Run `-c` from the directory the paths are relative to.<br>- **R1-N3**, `build:graphiql` writes the ignored `apps/api/public/`. Task 4 Step 6 allows it, and at closeout worktree removal asks the owner, listing it, unless it is accepted as regenerable.<br>- **R1-N4**, a failure in the full e2e run, which has no before-run, is first re-run on `BASE`. If it is pre-existing, it is reported and not fixed.<br>- **R1-N5**, wording: `DB_NAME` is read only from the launch environment, never from a file.<br>- The reviewer's scratch mirror `/tmp/claude-1000/s/539657590796/scratchpad/m5-225/` is removed at M6 start (automatic; it holds only a copy of `1252824` and logs).<br><br>This acceptance authorizes none of G0, G1 or GM, no commit to the ContextForge archive, and no removal from the closeout inventory. M6 begins only when the owner authorizes it (G0). |
+| Date | 2026-12-22 |
+| Tracking issue | [#225](https://github.com/rexescario-dev/clensy-platform/issues/225) |
+| Branch | `refactor/225-unique-violation-helper`, a local branch from `main` at `1252824` (`1252824bdcdfafde7884bd4756228f58cad375ad`), with no upstream. It is currently checked out in the main checkout, holding the spec and this plan as untracked files. Task 0 moves it into a worktree. |
+| Scope | Five source files under `apps/api/src/` (spec §2), plus the spec and this plan. No test file. |
+| Implements (Accepted) | [Share the Postgres Unique-Violation Helper in Jobs and Catalog — Design](../specs/2026-12-22-shared-unique-violation-helper-design.md). Status **Accepted** (M3 round 1, 2026-12-22). The reviewed text has SHA-256 `e5b216c7cd3f2eca540c6d99bb625064f17708812c56c27ec73f84298db53758`. The file with its M3 rows has SHA-256 `35faa13ea7480e877117ff04e9cc55066539c326c9ee86ad4a5f260a3dd0f894`, verified at the start of M4. It carries M3 notes N1–N9. |
+| Relies on (Accepted) | Jobs & Checklists §4.2, §4.7 and §5; Catalog §4.2 and §4.7; Laundry Catalog Foundation §4.4 and §4.7. Each is relied on unchanged, as the spec's "Depends on" row says. |
+| Authority | Where this plan and the Accepted spec disagree, the **spec wins** and this plan must be revised. Comment wording, evidence file names, the worktree, the e2e database name and the task order are planning decisions, not product semantics. |
+| M7 reviewer | Application code, so under `CLAUDE.md` a **fresh independent reviewer on the most capable model** is required, given the spec, this plan and the branch diff. |
+
+**Goal:** Replace the jobs copy of `isPostgresUniqueViolation` with the shared helper. Add comments, and nothing else, to the three catalog checks and to the shared helper. Prove that behavior and tests are unchanged (spec §2, §4, §8).
+
+**Architecture:** Three source commits, one per concern: the jobs import swap (Task 1), the catalog comments (Task 2) and the shared-helper comment (Task 3). Each is checked mechanically. The suites run before (Task 0) and after (Task 4) on the same e2e database. One break run, outside the commit, shows that the jobs unit tests reach the new import path (Task 1).
+
+**Tech Stack:** NestJS 11, TypeORM 1.1.0, Jest (unit `jest`, e2e `jest --config ./test/jest-e2e.json`), ESLint, TypeScript `tsc --noEmit`, Node 20, pnpm.
+
+**Spec:** `docs/superpowers/specs/2026-12-22-shared-unique-violation-helper-design.md`
+
+**Pre-validation (partial).** Run during planning on 2026-12-22, in the main checkout at `1252824` (Node v20.20.0), on unchanged sources. A `sha256sum` of the five §2 files was identical before and after, and `git status --porcelain` listed only the untracked spec both times:
+- `pnpm exec tsc --noEmit` in `apps/api`: exit 0.
+- `pnpm exec eslint <the five §2 files>`, with no `--fix`: exit 0, no output.
+- `pnpm exec jest src/modules/jobs src/modules/catalog`: 16 suites passed, 190 tests passed.
+
+**Not run:** the full unit suite, the full-tree ESLint (`"{src,test}/**/*.ts"`), every e2e suite (no e2e database was created before acceptance), BR1, and every command that depends on Tasks 1–3.
+
+## Global Constraints
+
+- No file under `apps/api/test/` and no `*.spec.ts` or `*.e2e-spec.ts` file is created, edited or deleted (spec §5 inv. 2).
+- The shared helper's code, signature and exports do not change. Only its comment changes (spec §5 inv. 3).
+- The three catalog services change by **added comment lines only**. No logic line, constant, import or existing comment line changes (spec §5 inv. 4). The existing pricing-rules "spec §3" comment (lines 28–31) is left as it is (spec §2 informative).
+- No change to customers, admins, cleaners, teams or any other module (spec §5 inv. 5).
+- After Task 1, `jobs.service.ts` keeps `JOB_BOOKING_UNIQUE_CONSTRAINT` and its line-303 call unchanged. It has no `POSTGRES_UNIQUE_VIOLATION`, no local `isPostgresUniqueViolation`, and imports only `DataSource, In, Repository` from `typeorm` (spec §2 item 1, §5 inv. 6, M3 N7).
+- **ESLint is never run with `--fix` for verification.** `pnpm --filter api run lint` is never used, because it runs `eslint ... --fix` (M3 N4). The command is `pnpm exec eslint "{src,test}/**/*.ts"`, run in `apps/api`. Prettier `--write` (`pnpm format`) is never run either.
+- Catalog comments name exactly the spec §4.2 distinctions. Reason (a), top-level `code`, is described as a difference in the code path that does not change an outcome by itself. The outcome differences are attributed only to (b) and (c), and for pricing to "any constraint" (M3 N3). No comment calls a difference a bug or promises a future change (spec §4.2).
+- No commit message carries a `Co-Authored-By` trailer, and the PR description has no "Generated with Claude Code" line or other generated-by attribution (owner's global instructions).
+- Every external write (push, PR create or edit) is ONE command line: the Context Forge configuration guard from the #225 task contract, then `&&`, then the write. It runs only with the owner's explicit approval of that write (Gates).
+
+## Review Focus
+
+1. **A test silently edited or reformatted.** A `--fix` or `format` run, or an editor save, could touch a test file. E4 checks the name-only diff against `BASE`, and Task 0 records test-file hashes that Task 4 re-checks.
+2. **A "comment-only" catalog edit that moves code.** An added comment placed inside an expression, or a stray re-indent, would change logic lines. The E-C check in Task 2 fails on any changed line that is not an added `//` line.
+3. **The swapped jobs import not actually exercised.** Both unit-test inputs are plain objects, which go through the helper's non-`QueryFailedError` branch. BR1 shows that the unit tests fail when the jobs mapping is broken through the new import. The real-Postgres race (`jobs.service.e2e-spec.ts`, the "two concurrent createFromBooking calls" test) exercises the `QueryFailedError` branch whenever the race reaches the insert.
+4. **The pricing code-only path not reached by any run.** Only `catalog.service.e2e-spec.ts` exercises it against real Postgres: the concurrent `createPricingRule` tests at L890 (service), L944 (predecessor) and L1223 (add-on), with a save barrier. Task 4 requires those three test names to appear as passed in the output.
+5. **e2e results that depend on database state.** Both runs use the same freshly created slice database `slice225_test`, never `clensy`, `clensy_test` or `clensy_e2e*`, so they compare like with like.
+
+## Shared definitions
+
+- `MAIN=/home/rex/Project/clensy-platform` (the main checkout).
+- `WT=$MAIN/.worktrees/225-unique-violation-helper` (ignored by `.gitignore` `.worktrees/`).
+- `API=$WT/apps/api`.
+- `EV=$WT/.superpowers/sdd/2026-12-22-shared-unique-violation-helper-plan/evidence` (ignored by `.gitignore` `.superpowers/`).
+- `ARCH=/home/rex/Project/ContextForge/repositories/clensy-platform/evidence/225/`.
+- `BASE=1252824bdcdfafde7884bd4756228f58cad375ad`, the pinned base. It never changes.
+- `B`, the comparison base: `B=$BASE` by default. After an owner-approved update merge from `main`, `B=$(git rev-parse <merge>^2)` of the latest such merge, as `CLAUDE.md` "Merge preflight" step 3.2 defines it. Record the merge SHA and `B` in `$EV`.
+- `SRC` = the five §2 files, relative to `apps/api`:
+  - `src/modules/jobs/application/services/jobs.service.ts`
+  - `src/modules/catalog/application/services/services.service.ts`
+  - `src/modules/catalog/application/services/add-ons.service.ts`
+  - `src/modules/catalog/application/services/pricing-rules.service.ts`
+  - `src/platform/database/unique-violation.ts`
+- `CAT` = the three catalog files from `SRC`.
+- **e2e environment.** Run from `$API` with:
+  - PATH starting with `/home/rex/.nvm/versions/node/v20.20.0/bin`;
+  - `export $(grep -E '^DB_(HOST|PORT|USERNAME|PASSWORD)=' $MAIN/apps/api/.env | xargs)`, so no other `.env` value is taken;
+  - `export DB_NAME=slice225_test`.
+
+  `globalSetup` creates `slice225_test` if it is missing and runs the migrations. `DB_NAME` from the launch environment wins over the `.env` value (`docs/development/testing-and-ci.md`).
+- **E2E_SUITES** (spec E3, M3 N5):
+  - `test/jobs.e2e-spec.ts`
+  - `test/jobs.service.e2e-spec.ts`: the real-Postgres jobs race, L330.
+  - `test/jobs-checklists.tenant-isolation.e2e-spec.ts`
+  - `test/catalog.e2e-spec.ts`: name "already in use", L827 and L853.
+  - `test/catalog.service.e2e-spec.ts`: duplicate-name conflicts at L148 and L345. Also the **real-database pricing-rules conflict tests** at L890 ("two concurrent createPricingRule calls for the same service…"), L944 ("…extending an existing predecessor (serviceId)…") and L1223 ("…for the same addOnId…").
+  - `test/catalog.tenant-isolation.e2e-spec.ts`
+  - `test/add-catalog-tenant.migration.e2e-spec.ts`
+- **UNIT_RUN** = `pnpm exec jest` in `$API` (the full `api` unit suite; spec E2, M3 N6). Its jobs and catalog subset includes `jobs.service.spec.ts`, `jobs.module.di.spec.ts`, `services.service.spec.ts`, `add-ons.service.spec.ts` and `pricing-rules.service.spec.ts`.
+- **E2E_RUN** = `pnpm exec jest --config ./test/jest-e2e.json --runInBand --verbose <E2E_SUITES>` in `$API`, with the e2e environment.
+- **LINT_RUN** = `pnpm exec eslint "{src,test}/**/*.ts"` in `$API`. It is read-only: there is no `--fix`.
+- **TSC_RUN** = `pnpm exec tsc --noEmit` in `$API`.
+- `GUARD` is the configuration-guard command from the Context Forge task contract for #225, used verbatim.
+
+## Gates (owner approvals at M6)
+
+| Gate | Action | Approval |
+| --- | --- | --- |
+| G0 | Task 0: switch the main checkout back to `main`, add the worktree, create `slice225_test` through the e2e run, and commit the spec, this plan and the Task 1–3 commits locally | The owner's authorization of M6 |
+| G1 | First push of `refactor/225-unique-violation-helper` (`git push -u origin refactor/225-unique-violation-helper`) and `gh pr create` | Explicit, for this push and PR |
+| GM | Push of the M6 record commit (Task 5), if it is made after G1 | Explicit, separate |
+
+Accepting this plan is none of G0, G1 or GM. If a gate is declined, M6 stops before that action and records it. Committing the ContextForge evidence archive (`ARCH`) is a separate ContextForge authorization, outside this plan.
+
+### Task 0: Worktree, records and baseline (type: docs/process)
+
+**Files:** the spec and this plan (committed).
+
+- [ ] **Step 1: State check.** In `MAIN`:
+  - `git rev-parse HEAD` equals `BASE`, and the branch is `refactor/225-unique-violation-helper`.
+  - `git status --porcelain` lists only the spec and this plan.
+  - The spec's SHA-256 is `35faa13e…f894`, unless M5 has since changed only rows of this plan.
+- [ ] **Step 2: Commit the records** on the branch, in `MAIN`. Run `git add <spec> <plan> && git commit -m "docs(225): accepted spec and plan"`. Then `git switch main`, and `git status --porcelain` is empty.
+- [ ] **Step 3: Worktree.** Run `git worktree add .worktrees/225-unique-violation-helper refactor/225-unique-violation-helper`, then in `WT` run `pnpm install --frozen-lockfile` and `mkdir -p $EV`. `git fetch origin`. If `origin/main` is not `BASE`, record it in `$EV/e0-base.txt` and do not merge it without the owner's approval.
+- [ ] **Step 4: Before-baseline (E-before),** on the Step 2 commit, whose source equals `BASE`. Record each item in `$EV/before-*.txt`, with the command, its output and `echo "exit $?"`:
+  - `sha256sum` of `SRC` and of every file under `apps/api/test/` and every `*.spec.ts` under `apps/api/src/` (`$EV/before-tests.sha256`);
+  - TSC_RUN;
+  - LINT_RUN;
+  - UNIT_RUN;
+  - E2E_RUN.
+
+  Expected: every run exits 0, and the jest runs report `0 failed`. In the E2E_RUN `--verbose` output, the L330, L890, L944 and L1223 test names show as passed. **Any failure stops M6.** It is a pre-existing failure, which this slice must not fix, and it is reported to the owner.
+
+### Task 1: Jobs uses the shared helper (type: code; spec §2 item 1, §4.1, §7.2)
+
+**Files:** Modify `apps/api/src/modules/jobs/application/services/jobs.service.ts`, lines 9, 30 and 33–49 (M3 N1).
+
+**Interfaces:** Consumes `isPostgresUniqueViolation(error: unknown, constraint: string): boolean` from `../../../../platform/database/unique-violation`, the same path depth `payments.service.ts:13` and `laundry-logistics.service.ts:9` use. Produces nothing new. `jobs.service.ts` no longer exports `isPostgresUniqueViolation`, and nothing imports that export.
+
+TDD does not apply. The behavior already exists and is pinned by the unchanged tests `jobs.service.spec.ts` L188 ("maps 23505 on UQ_cleaning_job_booking_id to ConflictException") and L199 ("rethrows a 23505 for any other constraint unchanged"). No new test is written, so no test is labelled a characterization test. BR1 below is evidence that the existing tests reach the swapped path.
+
+- [ ] **Step 1: Code identity (E-J1).** Run `diff <(git show $BASE:apps/api/src/modules/jobs/application/services/jobs.service.ts | sed -n 37,49p) <(git show $BASE:apps/api/src/platform/database/unique-violation.ts | sed -n 16,28p)` and save it to `$EV/e-j1-identity.txt`. Expected: no output, exit 0.
+- [ ] **Step 2: Edit.** Delete line 30 (`POSTGRES_UNIQUE_VIOLATION`), the comment and function at lines 33–49, and the blank line that would otherwise be doubled. Change line 9 to `import { DataSource, In, Repository } from 'typeorm';`. Add `import { isPostgresUniqueViolation } from '../../../../platform/database/unique-violation';` with the other relative imports. Keep line 31 and the line-303 call unchanged.
+- [ ] **Step 3: Diff shape (E-J2).** `git diff -U0 -- apps/api/src/modules/jobs/application/services/jobs.service.ts > $EV/e-j2-diff.txt`. Expected:
+  - removed lines are exactly the old line 9, line 30, lines 33–49 and one blank line;
+  - added lines are exactly the new `typeorm` import and the new `unique-violation` import;
+  - `grep -nE "23505|QueryFailedError|POSTGRES_UNIQUE_VIOLATION|export function isPostgresUniqueViolation" <file>` prints nothing (spec E5);
+  - `grep -n "isPostgresUniqueViolation(error, JOB_BOOKING_UNIQUE_CONSTRAINT)" <file>` prints the single call.
+- [ ] **Step 4: Verify.** In `$API`:
+  - TSC_RUN exits 0;
+  - `pnpm exec eslint src/modules/jobs/application/services/jobs.service.ts` exits 0 with no output;
+  - `pnpm exec jest src/modules/jobs` reports 0 failed.
+- [ ] **Step 5: Commit.** `git add <file> && git commit -m "refactor(225): use the shared unique-violation helper in jobs"`. Record the SHA as `T1`.
+- [ ] **Step 6: Break run BR1, outside the commit, never committed.**
+  - **Behavior broken:** a `23505` on `UQ_cleaning_job_booking_id` from `createFromBooking` is no longer mapped to `ConflictException`. M6 chooses the edit, for example at the line-303 call, and the edit must go through the imported shared helper's call site.
+  - **Expected to fail:** `jobs.service.spec.ts` "maps 23505 on UQ_cleaning_job_booking_id to ConflictException".
+  - **Also run and record, not required to fail:** `jobs.service.e2e-spec.ts` "two concurrent createFromBooking calls…" (`-t`). It has no save barrier, so whether the race reaches the insert rather than the pre-check is not deterministic (see Uncertainties P-U1).
+  - Save the outputs and the break diff to `$EV/br1-*.txt`. Then run `git restore apps/api/src/modules/jobs/application/services/jobs.service.ts`; `git status --porcelain` is empty and `git rev-parse HEAD` is still `T1`.
+
+  If the unit test does not fail, stop and report to the owner.
+
+### Task 2: Catalog comments (type: code, comment-only; spec §2 items 2–3, §4.2)
+
+**Files:** Modify only by adding comment lines:
+- `services.service.ts`, directly above `private async translateUniqueViolation` (line 225), after the existing comment block at lines 220–224;
+- `add-ons.service.ts`, the same position: above line 222, after lines 217–221;
+- `pricing-rules.service.ts`, directly above `if ((error as { code?: string }).code === POSTGRES_UNIQUE_VIOLATION)` (line 173), inside the `catch`.
+
+**Required content** (wording is M6's, within these points; the text below is the recommended form):
+
+`services.service.ts` and `add-ons.service.ts`:
+```ts
+  // Not the shared `isPostgresUniqueViolation` (platform/database/
+  // unique-violation.ts), which would change two outcomes: this check reads
+  // `driverError.constraint`, then `constraint`, on any thrown value, not only
+  // on a `QueryFailedError`; and it treats a 23505 with no constraint name as a
+  // name conflict, where the shared helper returns false. It also reads `code`
+  // from the thrown value itself; TypeORM copies `code` onto a
+  // `QueryFailedError`, so that alone changes no outcome.
+```
+
+`pricing-rules.service.ts`:
+```ts
+          // Code only, by design here: any 23505 from this save maps to the
+          // retry conflict, whatever the constraint (the open-interval indexes,
+          // the legacy `uq_pricing_rule_active_service`, or none). The shared
+          // `isPostgresUniqueViolation` matches one named constraint, so it
+          // would rethrow the rest.
+```
+
+- [ ] **Step 1: Edit** the three files as above. Change nothing else.
+- [ ] **Step 2: Comment-only check (E-C).** Run `git diff -U0 -- $CAT | grep -E '^[+-]' | grep -vE '^(\+\+\+|---) ' | grep -vE '^\+[[:space:]]*//' > $EV/e-c-noncomment.txt; wc -l < $EV/e-c-noncomment.txt`. Expected: `0`. Judge by the printed count; `grep` exits 1 when nothing matches, so do not chain this with `&&` or run it under `set -e`. Also save `git diff -- $CAT` to `$EV/e-c-diff.txt`.
+- [ ] **Step 3: Verify.** In `$API`:
+  - `pnpm exec eslint <CAT>` exits 0 with no output;
+  - `pnpm exec prettier --check <CAT>` exits 0;
+  - `pnpm exec jest src/modules/catalog` reports 0 failed.
+- [ ] **Step 4: Commit.** `git commit -m "docs(225): explain why catalog keeps its own unique-violation checks" -- <CAT>`. Record the SHA as `T2`.
+
+### Task 3: Shared-helper comment (type: code, comment-only; spec §2 item 4, §4.3)
+
+**Files:** Modify `apps/api/src/platform/database/unique-violation.ts`, comment lines 5–6 only.
+
+Recommended replacement for the two lines "Constraint-scoped unique-violation check shared across modules (billing / and payments use it; `catalog` and `jobs` still carry their own copies).":
+```ts
+// Constraint-scoped unique-violation check shared across modules (billing,
+// payments, logistics and jobs use it). `catalog` keeps its own checks, which
+// behave differently; the comments at `ServicesService` and `AddOnsService`
+// `translateUniqueViolation` and in `PricingRulesService.createPricingRule`
+// say how.
+```
+
+- [ ] **Step 1: Edit** those lines only. Lines 7 onward, and lines 1–3, are unchanged.
+- [ ] **Step 2: Comment-only check (E-H).** Run `git diff -U0 -- src/platform/database/unique-violation.ts | grep -E '^[+-]' | grep -vE '^(\+\+\+|---) ' | grep -vE '^[+-][[:space:]]*//' | wc -l`. Expected: `0`. Save the diff to `$EV/e-h-diff.txt`.
+- [ ] **Step 3: Verify.** `pnpm exec eslint src/platform/database/unique-violation.ts` and `pnpm exec prettier --check` on the same file both exit 0.
+- [ ] **Step 4: Commit.** `git commit -m "docs(225): correct the shared unique-violation helper comment" -- <file>`. Record the SHA as `T3`.
+
+### Task 4: After-verification (type: code, verification only; spec §5, §8 E1–E5)
+
+- [ ] **Step 1: E1.** TSC_RUN and LINT_RUN on `T3`, saved to `$EV/after-tsc.txt` and `$EV/after-lint.txt`. Both exit 0. LINT_RUN prints nothing.
+- [ ] **Step 2: E2.** UNIT_RUN to `$EV/after-unit.txt`: 0 failed. The suite count equals E-before's, and the test count equals E-before's.
+- [ ] **Step 3: E3.** E2E_RUN to `$EV/after-e2e.txt`, on the same `slice225_test`: 0 failed, and the same suite and test counts as E-before. The `--verbose` output shows the L330, L890, L944 and L1223 tests as passed. Then the full e2e suite (`pnpm exec jest --config ./test/jest-e2e.json --runInBand`) to `$EV/after-e2e-full.txt`: 0 failed. The full run is also required by CI's API e2e and Release gate checks.
+- [ ] **Step 4: E4, the diff shape.**
+  - `git diff --name-only $B..HEAD` lists exactly the spec, this plan and the five `SRC` files, as paths from the repository root.
+  - `sha256sum -c $EV/before-tests.sha256` gives all OK.
+
+  Save both to `$EV/e4.txt`.
+- [ ] **Step 5: E5.** Rerun Task 1 Step 3's two `grep` checks on `HEAD` and save them to `$EV/e5.txt`.
+- [ ] **Step 6: Clean tree.** `git status --porcelain` in `WT` is empty. Ignored files may exist only under `node_modules/`, `dist/`, `coverage/`, `.turbo/`, `src/schema.gql` and `.superpowers/`.
+
+### Task 5: Record M6 (type: docs/process)
+
+- [ ] **Step 1:** Append the M6 record under "Gate outcomes" in this plan. It contains:
+  - the commits `T1`–`T3`;
+  - BR1 (the behavior broken, the outputs, and the restore);
+  - each evidence item E-before, E-J1, E-J2, E-C, E-H and E1–E5, with its first-16-hex SHA-256 in `$EV`;
+  - deviations;
+  - a Slice Completion Report per `docs/workflows/conventions/reporting-conventions.md`, with Next Gate **M7, fresh independent reviewer**.
+
+  Commit: `git commit -m "docs(225): record M6" -- <plan>`.
+- [ ] **Step 2:** Copy `$EV` to `$ARCH/m6-evidence/`, write `SHA256SUMS`, and run `sha256sum -c`.
+- [ ] **Step 3 (G1):** Only with the owner's explicit approval, run `GUARD && git push -u origin refactor/225-unique-violation-helper`, then `GUARD && gh pr create …`. The body has no attribution line. Take the PR URL from `gh pr view --json url`.
+
+## Traceability
+
+| Spec | Plan |
+| --- | --- |
+| §2 item 1, §4.1, §7.2 | Task 1 |
+| §2 items 2–3, §4.2 | Task 2 |
+| §2 item 4, §4.3 | Task 3 |
+| §5 inv. 1, 7 | Task 0 Step 4, Task 4 Steps 2–3 |
+| §5 inv. 2 | Global Constraints, Task 4 Step 4 |
+| §5 inv. 3, 4 | Tasks 2 and 3 Step 2 (E-C, E-H) |
+| §5 inv. 5 | Task 4 Step 4 |
+| §5 inv. 6 | Task 1 Step 3, Task 4 Step 5 |
+| §8 E1–E5 | Task 4 Steps 1–5 |
+| M3 N1 | The line numbers in Tasks 1–3 |
+| M3 N2 | No action: provenance only; the plan cites the code |
+| M3 N3 | Global Constraints, Task 2 content |
+| M3 N4 | Global Constraints (LINT_RUN) |
+| M3 N5 | E2E_SUITES, Review Focus 4 |
+| M3 N6 | UNIT_RUN |
+| M3 N7 | Task 1 Interfaces and Step 2 |
+| M3 N8 | Task 3 content |
+| M3 N9 | No action |
+
+## Facts, assumptions and open questions
+
+- **Confirmed (M4, at `1252824`):**
+  - the five `SRC` files and their line numbers, per M3 N1;
+  - the helper function is lines 16–28 and the jobs copy is lines 37–49;
+  - `QueryFailedError` is used only at `jobs.service.ts:42`;
+  - the e2e test names and lines listed under E2E_SUITES;
+  - `pnpm --filter api run lint` includes `--fix` (`apps/api/package.json` line 18);
+  - the pre-validation results above.
+- **Assumptions:** local Postgres at the `.env` host and port is reachable and its user may `CREATE DATABASE`. Pre-validation did not test this. If it does not hold, Task 0 Step 4 stops M6.
+- **Open, not resolved by this plan:**
+  - spec U1–U3, unchanged;
+  - **P-U1**, whether `jobs.service.e2e-spec.ts` L330's race reaches the unique index on a given run, or loses at the pre-check. It has no barrier, so the e2e result in BR1 is informative only.
+
+## Risks (execution only)
+
+- An owner-approved update merge from `main` that touches any of the five `SRC` files or the tests listed above means E-before no longer matches. Re-run Task 0 Step 4 on the merged base before Task 4. `CLAUDE.md` merge-preflight step 4 decides whether M7 approval carries over.
+- The worktree needs its own `pnpm install`. No `build:graphiql` is needed for E2E_SUITES, but the full e2e run includes `app.e2e-spec.ts`, which serves the GraphiQL bundle. If the bundle is missing, run `pnpm --filter api build:graphiql` once and record it.
+
+## Closeout inventory
+
+| Resource | Created by this slice | Fate after merge | Authorization | Evidence archive |
+| --- | --- | --- | --- | --- |
+| Branch `refactor/225-unique-violation-helper` (local) | Yes | Remove | Automatic, after its worktree is removed (`git branch -d`) | — |
+| Branch `refactor/225-unique-violation-helper` (remote, once pushed) | Yes | Remove | Explicit owner approval at closeout, naming the branch and its tip | — |
+| Worktree `.worktrees/225-unique-violation-helper` (with its `node_modules/`) | Yes | Remove | Automatic, once clean and `$EV` is archived | `ARCH` |
+| `$EV` (`.superpowers/sdd/2026-12-22-shared-unique-violation-helper-plan/evidence/`) | Yes | Archive | Automatic (local copy, `sha256sum` manifest) | `ARCH/m6-evidence/` |
+| Database `slice225_test` | Yes (Task 0 Step 4, through `globalSetup`) | Remove | Explicit owner approval at closeout that names `slice225_test`, separate from approving this inventory; it must have no active connections | — |
+| Scratch migration databases `clensy_migration_<32 hex>_test` | Created and dropped by the migration suites during the full e2e run | None expected to remain; any leftover is reported, not dropped | Not part of this closeout | — |
+| M3 and M5 review records (`ARCH/20261222-m3-round1/`, `ARCH/20261222-m5-round*/`) | Yes | Keep (`sha256sum` manifests) | — | `ARCH` |
+| Planning scratch hash file `/tmp/claude-1000/s/539657590796/scratchpad/pre.sha` | Yes (M4 pre-validation) | Remove at M6 start; it holds only hashes of `SRC` | Automatic | — |
+
+This slice creates no container, image or volume.
+
+## Gate outcomes
+
+*(M5 decision rows are added to the header table. The M6–M9 records are appended here.)*
