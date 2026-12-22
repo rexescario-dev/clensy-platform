@@ -378,3 +378,112 @@ No commit has a `Co-Authored-By` trailer or generated-by line (`t5a-verify.txt`)
 ##### Next Gate
 
 **M7 — Code Review**, after G-M6 pushes this record and CI passes all four checks on the pushed head (Task 6 Step 2).
+
+**G-M6 outcome.** The owner approved G-M6 on 2026-12-22. The guard reported `unchanged`, and the push at 09:23:09Z moved the branch `3962c3c → 342300a` as a fast-forward, with no force. `ls-remote` shows `342300af8616fa43930f5fadc8b0400dd33d4e15`. CI run [51021349337](https://github.com/rexescario-dev/clensy-platform/actions/runs/51021349337), 09:23:14Z–09:28:10Z: Lint, Test, Release gate and API e2e all **success**. `Type-check packages` printed "Scope: 9 of 12" and ran exactly client, ui, validation and web (`m6-head.txt`). PR #276 was `CLEAN`. Task 6 Step 2 is satisfied.
+
+### M7 — Code Review (2026-12-22) — **self-review**
+
+This is a **self-review**: the M6 implementer reviewed the change. `CLAUDE.md` permits that for a CI-configuration and docs-only slice, and this plan's "M7 reviewer" row applies it. Task F did not run, no file under `apps/**` or `packages/**` changed, and the owner did not ask for a fresh reviewer. The slice is not a configuration-change slice (spec "Slice type"), so there is no live-configuration finding. Reviewed head: `342300af8616fa43930f5fadc8b0400dd33d4e15`. Diff base: `B` = `BASE` = `36146742…`. There has been no update merge. The checks were re-run at review time, not copied from the M6 record (`m7-checks.txt`, SHA-256 `a5f7a0f7becaf415…`).
+
+```text
+Decision: Approved for merge
+Subject: PR #276, branch ci/169-package-typecheck at 342300af8616fa43930f5fadc8b0400dd33d4e15
+Accepted specification: docs/superpowers/specs/2026-12-22-ci-package-type-check-design.md (revision 1 + Amendment A1)
+Accepted implementation plan: docs/superpowers/plans/2026-12-22-ci-package-type-check-plan.md (revision 4)
+Reviewer: self-review (M6 implementer), permitted by CLAUDE.md for a CI-configuration and docs-only slice
+
+Plan tasks reviewed:
+- Task 0, records commit: ✓ (0a401bc)
+- Task 1, the step: ✓ (380ab48; comment superseded by Task 5a per P4-1)
+- Task 2, docs: ✓ (663e905)
+- Task 3, first push, PR, E2: ✓ (G1; run 51005374242)
+- Task 4, negative control, E3: ✓ (G2; run 51006717206; Lint as predicted, Test also failed, per A1)
+- Task 5, revert, E4, E5: ✓ (G3; run 51009008197)
+- Task 5a, A1 comment correction: ✓ (G4; 3962c3c; run 51010332876)
+- Task F: n/a (not triggered)
+- Task 6, M6 record: ✓ (342300a; G-M6; run 51021349337)
+
+Verification evidence:
+- CI run 51021349337 on 342300a: Lint, Test, Release gate, API e2e success;
+  Type-check packages ran exactly client, ui, validation, web
+- Earlier evidence E1–E5 and the final-head run, as recorded in M6
+- Re-run at review time (m7-checks.txt):
+  - files B..HEAD are exactly ci.yml, CONTRIBUTING.md, testing-and-ci.md,
+    the spec and the plan; 0 files under apps/ or packages/
+  - ci.yml numstat 8 0, 0 removed lines
+  - YAML parses
+  - the top level and the test, release-gate and api-e2e jobs equal B;
+    lint's B steps are an unchanged prefix
+  - Type-check packages is lint's last step, after Type-check apps/web,
+    with the exact §4.1 name and run
+  - the step's command exits 0 locally: Scope 9 of 12, builds the four packages
+  - the four packages' tsconfig include is ["src"], and no test file lies
+    outside src, so the docs' coverage statement holds
+  - root build is turbo run build, apps/web next build, apps/api nest build,
+    so the docs' `pnpm build` row holds
+  - the anchor #the-build-script-convention-in-packages resolves
+  - no "only check" or new-detection claim in the added ci.yml or docs lines;
+    the PR body mentions it only as a negation
+  - no EXTRA outside docs/superpowers; packages/ identical to B
+  - 0 attribution lines in branch commits
+
+Review summary: The change is the one step pinned by spec §4.1, in the pinned position,
+with a comment that meets the A1 §4.2 contract, plus the §4.3 docs, which are accurate
+against the repository. Invariants 1–8 hold at the reviewed head. Evidence E1–E5
+is complete. E3's unpredicted Test failure is recorded honestly and is explained by
+A1, and no record claims new detection. No scope expansion.
+Blocking findings: None (no merge blockers)
+
+Non-blocking observations (optional):
+- Prettier --check reports ci.yml, CONTRIBUTING.md and testing-and-ci.md, but they
+  fail identically at B: single-quoted '20' in ci.yml, unpadded Markdown tables.
+  CI does not run Prettier on these files. This is pre-existing, outside this
+  slice, and not a defect of the change.
+- The step and the Test job both run the four package builds, a few seconds of
+  duplicated CI time (spec §2, informative). Removing it would mean changing
+  turbo.json, which is out of scope.
+- The evidence archive under ContextForge is not yet committed. The citations here
+  use worktree paths until that separately gated commit.
+(These MUST NOT affect the merge decision.)
+
+Gate: Merge per human/project norms, after the merge preflight readiness run.
+M8/M9 may follow when appropriate.
+```
+
+The commit that records this review changes only this plan file. The reviewed content is otherwise `342300a`.
+
+#### Slice Completion Report (M7)
+
+| Field | Result |
+| --- | --- |
+| Slice | Type-check the workspace packages in CI |
+| Tracking | https://github.com/rexescario-dev/clensy-platform/issues/169 |
+| M4 | Plan **Accepted** (revision 4) |
+| M5 | Review **Accepted** (round 5) |
+| M6 | **Complete** |
+| M7 | **Approved** (**self-review**) |
+| M8 | Pending |
+| M9 | Pending |
+| Branch | `ci/169-package-typecheck` |
+| PR | https://github.com/rexescario-dev/clensy-platform/pull/276 |
+| Status | **Ready for M8** |
+
+##### Shipped
+
+- A `Type-check packages` step, last in the CI Lint job. It type-checks every `packages/*` package with a `build` script (client, ui, validation and web today), independent of Turborepo's test graph, and names the failure in Lint.
+- Docs for the command and the `build`-script convention.
+- Spec A1 and plan revision 4, which correct #169's premise, and a PR description that matches them.
+
+##### Validation
+
+| Check | Result |
+| --- | --- |
+| Tests | **Passed**: CI Test on `342300a` (run 51021349337) |
+| Typecheck | **Passed**: CI Type-check apps/api, apps/web and packages on `342300a`; the step's command locally at review |
+| Lint | **Passed**: CI `pnpm run lint` on `342300a` |
+| Build | **N/A**: the slice forbids the root build (spec §5 inv. 2); the package `build` scripts are the type-check above |
+| Package validation | **Passed**: Release gate and API e2e on `342300a` |
+
+##### Next Gate
+
+**M8 — Refactoring**
