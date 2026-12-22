@@ -284,3 +284,89 @@ This slice creates no container, image or volume.
 ## Gate outcomes
 
 *(M5 decision rows are added to the header table. The M6–M9 records are appended here.)*
+
+### M6 — Implementation (2026-12-22)
+
+Authorized by the owner on 2026-12-22 (G0). Executed inline under superpowers:executing-plans, in `WT`, on Node v20.20.0. M5 hints R1-N1 to R1-N5 were applied. No push, PR, GitHub or Jira write, or ContextForge commit was made.
+
+#### Commits on `refactor/225-unique-violation-helper`
+
+Base: `BASE` = `B` = `1252824bdcdfafde7884bd4756228f58cad375ad`. `origin/main` was still `BASE` at Task 0, and no update merge was made.
+
+| Commit | Task | Subject |
+| --- | --- | --- |
+| `3b18d40` | 0 | docs(225): accepted spec and plan |
+| `2bee7a0` (`T1`) | 1 | refactor(225): use the shared unique-violation helper in jobs |
+| `faaa561` (`T2`) | 2 | docs(225): explain why catalog keeps its own unique-violation checks |
+| `d24d8ae` (`T3`) | 3 | docs(225): correct the shared unique-violation helper comment |
+
+#### Evidence
+
+Evidence is in `$EV`, archived to `ARCH/m6-evidence/` with a `SHA256SUMS` manifest. The hash after each file name is the first 16 hex characters of its SHA-256.
+
+- **E-before** (on `3b18d40`, source equal to `BASE`):
+  - `tsc` exit 0 (`before-tsc.txt` `ba21ef21aa439007`).
+  - ESLint `"{src,test}/**/*.ts"`, no `--fix`: exit 0, no output (`before-lint.txt` `7610a5412fbbc4ec`).
+  - Full unit run: 106 of 106 suites, 1732 of 1732 tests (`before-unit.txt` `6d7cd8d167020416`).
+  - The seven E2E_SUITES on `slice225_test`: 7 of 7 suites, 109 of 109 tests (`before-e2e.txt` `8e233cb778dd7670`). The JSON re-run gave the same result (`before-e2e.json` `3db7466984a7ade2`, named tests in `before-e2e-named.txt` `50ff9689fa22926f`).
+  - Hashes: `before-src.sha256` `ae352e3a304da897` (5 files) and `before-tests.sha256` `e0201a0efedbbbf6` (239 files), kept separate per R1-N2.
+- **E-J1:** the jobs lines 37–49 and the helper lines 16–28 at `BASE` diff to nothing, exit 0 (`e-j1-identity.txt` `af549cf714ea1c5e`).
+- **E-J2:** 20 lines removed (old line 9, line 30, lines 33–49, one blank) and 2 added (the `typeorm` import, the helper import). The E5 grep prints nothing. The single call is at line 285 (`e-j2-diff.txt` `ac5d958bb5d747e9`).
+- **BR1**, outside the commit and not committed. Behavior broken: a 23505 on `UQ_cleaning_job_booking_id` was no longer mapped to `ConflictException`, by passing another constraint name to the imported shared helper at the call site.
+  - Unit: exactly 1 failure, "JobsService › createFromBooking › maps 23505 on UQ_cleaning_job_booking_id to ConflictException" (`br1-unit.txt` `64997bff40ce9017`).
+  - e2e, informative: "two concurrent createFromBooking calls…" also failed, receiving a `QueryFailedError`, so on this run the race reached the unique index (`br1-e2e.txt` `dacf27dd2fed01f4`).
+  - Restored with `git restore`. The tree was clean at `T1`.
+- **E-C**, run in `apps/api` per R1-N1: 0 non-comment changed lines. Added `//` lines: 7 in services, 7 in add-ons, 5 in pricing-rules (`e-c-check.txt` `9dd8d10d839242fa`, `e-c-diff.txt` `d63230e3f86ba2e8`). ESLint and `prettier --check` passed. Catalog units: 10 of 10 suites, 120 of 120 tests.
+- **E-H**, in `apps/api`: 0 non-comment changed lines, 5 `//` lines added and 2 removed (`e-h-check.txt` `d7b5bc2b53c918fc`, `e-h-diff.txt` `57c2552e8b6dba6d`). ESLint and `prettier --check` passed.
+- **E1:** `tsc` exit 0 (`after-tsc.txt` `824d2af4169d63b5`). ESLint, no `--fix`: exit 0, no output (`after-lint.txt` `7610a5412fbbc4ec`, byte-identical to before).
+- **E2:** full unit run, 106 of 106 suites, 1732 of 1732 tests, the same counts as before (`after-unit.txt` `37fc98abcac7a0bc`).
+- **E3:**
+  - The seven E2E_SUITES: 7 of 7 suites, 109 of 109 tests, the same counts as before (`after-e2e.txt` `b71ae6235676f5db`, `after-e2e.json` `0866b3aecccdd66d`).
+  - The named tests passed before and after, and their sorted sets are identical (`e3-named-compare.txt` `fd8b5278b418566c`). They are: L330 (jobs race), L148 and L345 (catalog duplicate name), and the real-database pricing-rule conflict tests at L890, L944 and L1223.
+  - Full e2e run, after `pnpm run build:graphiql` (R1-N3): 892 passed, 0 failed, `success: true`. The 78th suite, `customer-search.performance.e2e-spec.ts`, is skipped by design without `CUSTOMER_SEARCH_PERF=1`, and its one test is pending (`after-e2e-full.txt` `69c1b8cba4dd7f60`, `after-e2e-full.json` `404df26f57dba2dc`, `after-e2e-full-summary.txt` `7829260cfaf475ac`). No failure, so R1-N4's re-run on `BASE` was not needed.
+- **E4:** `git diff --name-only B..HEAD` lists exactly the five `SRC` files, the spec and this plan. `sha256sum -c before-tests.sha256` gives 239 OK, 0 not OK. `after-tests.sha256` is byte-identical to `before-tests.sha256` (`e0201a0efedbbbf6`). Only the five `SRC` hashes changed (`e4.txt` `d30eabc9b372a99c`, `after-src.sha256` `6bf9b7d567b20b4a`, `hash-compare.txt` `eed945ed66a3d56b`).
+- **E5:** no `23505`, `QueryFailedError`, `POSTGRES_UNIQUE_VIOLATION` or exported copy in `jobs.service.ts`. One call to the helper (`e5.txt` `0ea546e2ddb899e5`).
+- **Clean tree:** `git status --porcelain` is empty. Ignored paths: `.superpowers/`, `apps/api/dist/`, `apps/api/public/` (GraphiQL, R1-N3), `apps/api/src/schema.gql` and `node_modules/`.
+
+#### Deviations and rulings
+
+- `jest --verbose` printed no per-test lines in this non-TTY run with TypeORM query logging. The named-test check therefore uses `--json --outputFile` plus a title filter. The E-before e2e run was repeated once with JSON output, giving the same counts.
+- Task 3 named no unit run. The task check ran the helper's consumers (jobs, billing, payments, logistics). The full run follows in Task 4.
+- The planning scratch files `/tmp/claude-1000/s/539657590796/scratchpad/pre.sha` and `m5-225/` were **not** removed at M6 start. The owner's M6 authorization barred automatic cleanup. They are harmless copies and remain for a later cleanup decision.
+- The executing-plans whole-branch review is deferred to M7, which needs a fresh independent reviewer.
+
+#### Slice Completion Report (M6)
+
+| Field | Result |
+| --- | --- |
+| Slice | #225 Shared unique-violation helper |
+| Tracking | https://github.com/rexescario-dev/clensy-platform/issues/225 |
+| M4 | Plan **Accepted** |
+| M5 | Review **Accepted** |
+| M6 | **Complete** |
+| M7 | Pending |
+| M8 | Pending |
+| M9 | Pending |
+| Branch | `refactor/225-unique-violation-helper` (local only, not pushed) |
+| PR | None (G1 not granted) |
+| Status | **Ready for M7** |
+
+##### Shipped
+
+- Jobs uses the shared `isPostgresUniqueViolation`. Its identical local copy, the `23505` constant and the `QueryFailedError` import are gone. The booking-conflict mapping is unchanged.
+- The three catalog checks are kept, each with a comment that names its real difference from the shared helper.
+- The shared helper's comment lists its current users and points to the catalog explanations.
+
+##### Validation
+
+| Check | Result |
+| --- | --- |
+| Tests | **Passed**: unit 1732 of 1732 (same as before); seven e2e suites 109 of 109 (same as before); full e2e 892 passed, 0 failed, 1 env-gated skip |
+| Typecheck | **Passed**: `tsc --noEmit` exit 0 |
+| Lint | **Passed**: ESLint `"{src,test}/**/*.ts"`, no `--fix`, exit 0 |
+| Build | N/A: no build change |
+| Package validation | N/A |
+
+##### Next Gate
+
+**M7 — Code Review**, by a fresh independent reviewer on the most capable model (`CLAUDE.md`).
