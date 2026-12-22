@@ -571,3 +571,112 @@ The Markdown changes are documentation and records, which belong to M9, not M8. 
 ##### Next Gate
 
 **M7 — Code Review** (re-review after M8)
+
+### M7 — Code Review, re-review after M8 (2026-12-22) — **self-review**
+
+This is a **self-review**, by the M6 implementer. As for the first M7, `CLAUDE.md` permits a self-review for a CI-configuration and docs-only slice, and this plan's "M7 reviewer" row applies it. Task F did not run, no file under `apps/**` or `packages/**` changed, and the owner did not ask for a fresh reviewer. **No independent review took place.** The owner asked for this re-review after M8. Every check was re-run against the candidate head; none was copied from the first M7 (`m7-rereview-checks.txt`, SHA-256 `ad907c9507ca56d1…`). Three of my own check commands were faulty on the first pass, and the file records them and their corrected re-runs:
+- a wrong `tsc` path (exit 127), re-run through `pnpm exec`;
+- a regex rejected by the search tool, re-run as a plain grep;
+- a Prettier count that missed one file, re-run unfiltered.
+
+```text
+Decision: Approved for merge
+Subject: PR #276, branch ci/169-package-typecheck at aaa3d5819b1e2b5b0a05bb7e59f78db8aa719899 (local candidate)
+Accepted specification: docs/superpowers/specs/2026-12-22-ci-package-type-check-design.md (revision 1 + A1)
+Accepted implementation plan: docs/superpowers/plans/2026-12-22-ci-package-type-check-plan.md (revision 4)
+Reviewer: self-review (M6 implementer), permitted by CLAUDE.md for a CI-configuration and docs-only slice
+
+Plan tasks reviewed:
+- Tasks 0, 1, 2, 3, 4, 5, 5a, 6: ✓ (as in the first M7; the commits are unchanged)
+- Task F: n/a (not triggered)
+- Records after 342300a: 06769ab (M7) and aaa3d58 (dispositions, M8) change only this plan
+
+Verification evidence (observed at review time):
+- State: remote 342300a, unchanged; origin/main = B; no merge commits; clean tree
+- Scope:
+  - B..HEAD changes exactly ci.yml, CONTRIBUTING.md, testing-and-ci.md, the spec and the plan
+  - 0 files under apps/ or packages/
+  - 342300a..HEAD changes only the plan
+- ci.yml:
+  - 8 lines added, 0 removed
+  - job ids and names Lint, Test, Release gate and API e2e, as at B
+  - the top level and the test, release-gate and api-e2e jobs equal B
+  - lint's B steps are an unchanged prefix, and the one added step is the exact §4.1 name and run
+  - the step comes after Type-check apps/web and is last; no root build
+- Selection and type-check:
+  - the filter lists the nine @clensy packages
+  - the step's command prints Scope 9 of 12 and runs build in client, ui, validation and web, exit 0
+  - each package's tsc --noEmit exits 0
+- Docs:
+  - the in-page anchor and the #169 link resolve
+  - root build is turbo run build, apps/web next build, apps/api nest build
+  - each package's tsconfig include is ["src"]; 0 test files lie outside src
+- A1:
+  - turbo test.dependsOn is ["^build"], since fd30953 (2026-08-13)
+  - the added ci.yml and docs lines make no "only check", "catches" or new-detection claim
+  - all 18 such phrases in the spec and plan records are prohibitions, negations, or labelled
+    revision 3 history (Task 1's superseded comment)
+  - the PR body mentions them only as negations
+- Negative control: no EXTRA outside docs/superpowers; packages/ identical to B; RV reverts NC
+- Attribution: 0 lines in branch commits and in the PR body
+- CI: latest run 51021349337 on 342300a, all four checks success; PR CLEAN.
+  The plan requires CI on a pushed head (Task 6 Step 2). The two later commits are
+  record-only and unpushed, so CI on the candidate runs only after an approved push.
+- Observations: the three dispositions above are verified (Prettier: same 3 files flagged,
+  baseline-identical; duplication: the graph and the Test job confirm it; archive: 32/32 OK)
+- M8: N/A, verified (m8-scope.txt). The only executable change is the §4.1 name and run.
+
+Review summary: Unchanged from the first M7. The candidate adds only plan records. The step,
+its comment and the docs meet spec §4.1–§4.3 and invariants 1–8. A1's corrected facts hold
+against the repository and CI. E3's unpredicted Test failure stays recorded, and nothing
+claims the step adds detection at this base. The observations are dispositioned without
+a source change, and M8 is honestly N/A.
+Blocking findings: None (no merge blockers)
+
+Non-blocking observations (optional):
+- The three observations of the first M7 are closed by the dispositions above:
+  1 pre-existing, 2 accepted trade-off, 3 separate gate.
+- CI has not run on aaa3d58, or on the record commit for this review, until the owner
+  approves their push. The pushed head must pass all four checks before the merge
+  preflight readiness run.
+(These MUST NOT affect the merge decision.)
+
+Gate: Merge per human/project norms, after the push, CI on the pushed head, and the merge
+preflight readiness run. M9 is next.
+```
+
+The commit that records this re-review changes only this plan file. The reviewed content is otherwise `aaa3d58`.
+
+#### Slice Completion Report (M7, re-review)
+
+| Field | Result |
+| --- | --- |
+| Slice | Type-check the workspace packages in CI |
+| Tracking | https://github.com/rexescario-dev/clensy-platform/issues/169 |
+| M4 | Plan **Accepted** (revision 4) |
+| M5 | Review **Accepted** (round 5) |
+| M6 | **Complete** |
+| M7 | **Approved** (**self-review**; re-reviewed after M8) |
+| M8 | **N/A** |
+| M9 | Pending |
+| Branch | `ci/169-package-typecheck` |
+| PR | https://github.com/rexescario-dev/clensy-platform/pull/276 |
+| Status | **Ready for M9** |
+
+##### Shipped
+
+- No change since the first M7, apart from records: the observation dispositions, M8 N/A and this re-review.
+
+##### Validation
+
+| Check | Result |
+| --- | --- |
+| Tests | **Passed**: CI Test on `342300a`, the last pushed head; later commits change only the plan |
+| Typecheck | **Passed**: re-run locally at `aaa3d58`, the step's command and each package's `tsc --noEmit`, exit 0 |
+| Lint | **Passed**: CI on `342300a` |
+| Build | **N/A**: spec §5 inv. 2 forbids the root build |
+| Package validation | **Passed**: Release gate and API e2e on `342300a` |
+
+##### Next Gate
+
+**M9 — Documentation**
