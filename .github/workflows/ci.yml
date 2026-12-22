@@ -35,6 +35,14 @@ jobs:
       - name: Type-check apps/web
         run: pnpm --filter web exec tsc --noEmit
 
+      # Vitest does not type-check, and `apps/web`'s tsc never reaches package
+      # test files or package source `apps/web` does not import, so this is the
+      # only check of type errors in the files each package's tsconfig includes,
+      # including type assertions such as `expectTypeOf` (#169). It runs each
+      # package's `build` script, so that script must stay a type-check.
+      - name: Type-check packages
+        run: pnpm --filter "./packages/**" run --if-present build
+
   test:
     name: Test
     runs-on: ubuntu-latest
