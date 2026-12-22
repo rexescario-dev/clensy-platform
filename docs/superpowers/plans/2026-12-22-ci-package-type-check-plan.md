@@ -248,3 +248,133 @@ This slice creates no database, container, image or volume.
 ## Gate outcomes
 
 *(M5 to M10 records are appended here.)*
+
+### M6 — Implementation (2026-12-22)
+
+**Authority.** The spec is Accepted (revision 1, plus Amendment A1, Accepted at M3 on 2026-12-22). The plan is Accepted (revision 4, M5 round 5, reviewed SHA-256 `6ca3c300…`). Tasks 0–5 ran under revision 3, the version Accepted at the time. Task 5a and this record run under revision 4. Evidence directory: `$EV` = `.superpowers/sdd/2026-12-22-ci-package-type-check-plan/evidence/` in the worktree. A copy is at `/home/rex/Project/ContextForge/repositories/clensy-platform/evidence/169/m6-evidence/`, with a `SHA256SUMS` manifest; that copy is not yet committed to ContextForge (a separate gate).
+
+#### Commits on `ci/169-package-typecheck` (base `BASE` = `B` = `36146742e52865f2f56ea9c2ce4f2c02eb279cf6`; no update merge from `main`)
+
+| Commit | Task | Content |
+| --- | --- | --- |
+| `0a401bc3f2a79a209f7de159f4567f161a799019` | 0 | The Accepted spec and plan (revision 3) |
+| `380ab480b207784b62ba4c758aaedb6b481ce09d` | 1 | `ci.yml`: the `Type-check packages` step and its comment (+8 lines) |
+| `663e90560229e6cd0f4670fda0c5b442277eb7ef` | 2 | `CONTRIBUTING.md`, `docs/development/testing-and-ci.md` |
+| `99574c932986a9a5a0ffc8196793cf91fed0db61` | 4 | `NC`: the negative control, an extra `EXTRA` key in `laundry.progress.terminal` |
+| `47a6389a5e209ec5b6ccb8901115a4de2014eff4` | 5 | `RV`: `git revert` of `NC` |
+| `3962c3ce9b5d76781113cc92af88d9cb06536851` | 5a | `CF`: the corrected step comment (spec A1 §4.2), spec A1 and its records, plan revision 4 and its records |
+
+No commit has a `Co-Authored-By` trailer or generated-by line (`t5a-verify.txt`).
+
+#### Gate confirmation events (owner)
+
+| Gate | What the owner approved | Action, verified result |
+| --- | --- | --- |
+| G0 | M6 across Tasks 0–6, Task F only if its condition is met, then M7. The approval kept every push gate separate. | Local commits `0a401bc`, `380ab48`, `663e905` |
+| G1 | Push `ci/169-package-typecheck` at `663e905`, and create the PR with the approved title and body | Pushed: `ls-remote` showed `663e905…`. PR [#276](https://github.com/rexescario-dev/clensy-platform/pull/276) created, base `main`. The guard reported `unchanged` before each write. |
+| G2 | Push `NC` `99574c9…`; remote expected at `663e905…` | Pushed 08:05:21Z. `ls-remote` showed `99574c9…`. |
+| Option A (owner decision after E3) | Continue: amend the spec (A1), get an independent review, prepare `RV` locally | A1 Accepted at M3. `RV` prepared. |
+| G3 | Push `RV` `47a6389…` alone, moving `NC → RV` | Pushed 08:18:09Z. `ls-remote` showed `47a6389…`. |
+| Revision 4 (owner authorization) | Prepare plan revision 4 for A1 and send it to a scoped M5 review | M5 round 4 Returned; round 5 Accepted |
+| G4 | Push `CF` `3962c3c…` only, moving `RV → CF` | Pushed 08:25:26Z. `ls-remote` showed `3962c3c…`. |
+| GP | Replace the PR #276 description with the approved file, SHA-256 `e753a7fb…` | Edited. The readback is identical except for one trailing newline added by the `--jq` readback (`gp-applied.txt`). |
+| GF | — | Not needed: Task F was not triggered |
+| G-M6 | — | Pending, for the push of this record |
+
+#### Evidence
+
+- **E1, baseline at `BASE`** (`e1-baseline.txt`):
+  - `tsc --noEmit` exits 0 in client, ui, validation and web.
+  - `ls` lists the nine `@clensy/*` packages.
+  - The `run` prints "Scope: 9 of 12" and exits 0 over exactly the four.
+- **E2, selection.** Head `663e905`, run [51005374242](https://github.com/rexescario-dev/clensy-platform/actions/runs/51005374242): all four checks success. The `Type-check packages` log shows `build$ tsc --noEmit` and `build: Done` for exactly `packages/client`, `ui`, `validation` and `web` (`e2-h1.txt`, `e2-h1-log.txt`). It was confirmed again on the `RV` head (`e2-rv-log.txt`) and on the final head.
+- **E3, negative control.** Head `NC` `99574c9`, run [51006717206](https://github.com/rexescario-dev/clensy-platform/actions/runs/51006717206) (`e3-nc.txt`, `e3-nc-log.txt`; local pre-push checks in `e3-local.txt`).
+  - **Lint matched the prediction.** `pnpm run lint`, Type-check apps/api and Type-check apps/web succeeded. `Type-check packages` failed with `packages/web build: src/laundry/laundry-order-progress.test.tsx(160,74): error TS2344 … Actual: literal string: EXTRA`, then `ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL`.
+  - **Test also failed, through `@clensy/web#build`, which revision 3 did not predict.** It showed the same TS2344. Release gate and API e2e succeeded. E3 did not match every predicted job outcome.
+  - **Interpretation** (`e3-discrepancy.md`; spec A1 §1.1):
+    - `turbo.json` `"test": { "dependsOn": ["^build"] }` makes `pnpm run test` run `build` (`tsc --noEmit`) in every package a tested workspace depends on. `apps/web` depends on all four.
+    - So at this base CI already type-checked these packages, test files included, through the Test job. This has held since `fd30953` (2026-08-13).
+    - #169's premise, that CI never type-checks `packages/*`, was wrong. The owner chose to continue (Option A). Spec A1 corrects the background, and spec §7.3 re-founds the rationale: explicit coverage of every package with a `build` script, independence from `turbo.json`'s `test` graph, and a named Lint failure.
+    - **The new step adds no new detection at this base.** The Test job already catches everything it catches. E3 shows that the step works. It does not show that the step catches something CI otherwise missed.
+- **E4, revert.** Head `RV` `47a6389`, run [51009008197](https://github.com/rexescario-dev/clensy-platform/actions/runs/51009008197): all four checks success, `Type-check packages` success (`e4-rv.txt`). Local pre-push checks (`rv-local.txt`):
+  - `laundry.ts` is byte-identical to `663e905`;
+  - no `Negative control (#169)` string remains under `packages/`;
+  - `packages/web` `tsc`, the step's command, `apps/web` `tsc` and `@clensy/web` lint all exit 0.
+- **E5, diff shape at `RV`** (`e5-diff.txt`), with the re-run at `CF` (`t5a-verify.txt`), against `B..HEAD`:
+  - the changed files are exactly `ci.yml`, `CONTRIBUTING.md`, `docs/development/testing-and-ci.md`, the spec and the plan;
+  - `ci.yml` numstat is `8 0`;
+  - `EXTRA` count outside `docs/superpowers/` is `0`;
+  - `laundry.ts` and `packages/` are absent.
+- **Task 5a, comment correction** (`t5a-verify.txt`):
+  - the YAML step, position and jobs are unchanged;
+  - `ci.yml` against `B` is `8 0`, with 0 removed lines;
+  - `only check` in the new comment block counts `0`. The unchanged apps/api and apps/web comments keep their wording, per invariant 1.
+  - the step's command exits 0.
+- **Final head.** `CF` `3962c3c`, run [51010332876](https://github.com/rexescario-dev/clensy-platform/actions/runs/51010332876): all four checks success. `Type-check packages` ran exactly the four packages (`final-head.txt`). PR #276 showed `mergeStateStatus: CLEAN` at that time.
+- **Task F: not triggered.** `@clensy/client` passed in E1 and in every CI run. No package source or test file changed, so M7 may be a labelled self-review under `CLAUDE.md` (spec "Slice type").
+
+#### Evidence checksums (SHA-256, first 16 hex characters)
+
+| File | SHA-256 |
+| --- | --- |
+| `e1-baseline.txt` | `c01e05e4a4a0afe1` |
+| `e2-h1.txt` / `e2-h1-log.txt` | `ecbe9d8c9df8ef79` / `55da9fc38e984aa7` |
+| `e3-local.txt` / `e3-nc.txt` / `e3-nc-log.txt` | `a339adca5f0d605b` / `60bdff5b7ea79b52` / `c58b1c3403051f42` |
+| `e3-discrepancy.md` | `cc7c76e376dd4438` |
+| `rv-local.txt` / `e4-rv.txt` / `e2-rv-log.txt` | `67caef205ee83ed5` / `8a145bc5084e7cb1` / `8c26926d1dc4fbeb` |
+| `e5-diff.txt` / `t5a-verify.txt` | `635946dfeec0172c` / `067d483cca525a0e` |
+| `t1-verify.txt` / `t2-verify.txt` | `9898183c8a91fc19` / `6fbb6bf6eb72b395` |
+| `final-head.txt` | `db8bb4143833c83b` |
+| `gp-pr-body-proposed.md` / `gp-pr-body-readback.md` / `gp-applied.txt` | `e753a7fba26aa4ec` / `338796c5602c1395` / `14dd668d3d47f0d2` |
+
+#### Deviations and limitations
+
+1. **E3's Test outcome differed from revision 3.** That led to spec A1 and plan revision 4. It is recorded above, not hidden.
+2. **The `ci.yml` comment changed after the first CI runs.** `380ab48` carried revision 3's comment, which said "only check". `CF` corrected it. E2 and E4 ran with the old comment, which changes no behavior. The final-head run covers the corrected comment.
+3. **Revision 3 Task 0 Step 3 and the original spec text** are kept in git history and in the M3/M5 archive records.
+4. **The evidence archive copy is not committed to ContextForge yet.** Until it is, citations here name worktree paths. Committing and pushing the archive are separate owner gates.
+5. **The step's rationale is now coverage independent of the dependency graph, plus attribution, not new detection.** The step and the Test job both run the four package builds today, which duplicates a few seconds of CI time. Changing `turbo.json` is out of scope (spec A1 §2).
+
+#### Slice Completion Report (M6)
+
+| Field | Result |
+| --- | --- |
+| Slice | Type-check the workspace packages in CI |
+| Tracking | https://github.com/rexescario-dev/clensy-platform/issues/169 |
+| M4 | Plan **Accepted** (revision 4) |
+| M5 | Review **Accepted** (round 5) |
+| M6 | **Complete** |
+| M7 | Pending |
+| M8 | Pending |
+| M9 | Pending |
+| Branch | `ci/169-package-typecheck` |
+| PR | https://github.com/rexescario-dev/clensy-platform/pull/276 |
+| Status | **Ready for M7** |
+
+##### Shipped
+
+- A `Type-check packages` step in the CI Lint job. It runs every `packages/*` package's `build` (`tsc --noEmit`), today client, ui, validation and web, independent of Turborepo's test dependency graph.
+- Docs for the command and the `build`-script convention (`CONTRIBUTING.md`, `docs/development/testing-and-ci.md`).
+- Spec Amendment A1 and plan revision 4, which correct #169's premise: the Test job already type-checks these packages through `test.dependsOn: ["^build"]`.
+- The PR #276 description updated to match A1.
+
+##### Validation
+
+| Check | Result |
+| --- | --- |
+| E1, local baseline at `BASE` | **Passed** (`e1-baseline.txt`) |
+| E2, selection (`663e905`, run 51005374242; again on `47a6389` and `3962c3c`) | **Passed**: exactly client, ui, validation and web |
+| E3, negative control (`99574c9`, run 51006717206) | **Lint: as predicted** (`Type-check packages` failed with TS2344 at (160,74); earlier steps passed). **Test: failed too, not predicted by revision 3**; explained by spec A1. |
+| E4, revert (`47a6389`, run 51009008197) | **Passed**: all four checks |
+| E5, diff shape (`B..HEAD`, at `RV` and `CF`) | **Passed**: 5 files, `ci.yml` `8 0`, no negative-control residue |
+| Task 5a, comment correction | **Passed** (`t5a-verify.txt`) |
+| Final-head CI (`3962c3c`, run 51010332876) | **Passed**: all four checks |
+| Typecheck (local, the step's command) | **Passed** |
+| Lint (CI `pnpm run lint`) | **Passed** on `663e905`, `99574c9`, `47a6389` and `3962c3c` |
+| Tests (CI Test job) | **Passed** on `663e905`, `47a6389` and `3962c3c`; failed on `99574c9`, as explained in E3 |
+| GP, PR description readback | **Passed** (`gp-applied.txt`) |
+| Attribution (commits, PR body) | **None present** |
+
+##### Next Gate
+
+**M7 — Code Review**, after G-M6 pushes this record and CI passes all four checks on the pushed head (Task 6 Step 2).
