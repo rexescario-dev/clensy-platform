@@ -26,6 +26,7 @@ Specifications and implementation plans, produced by the project's [engineering 
 | [Postgres localhost binding](specs/2026-12-09-postgres-localhost-binding-design.md): the Compose Postgres port is published on `127.0.0.1` only; the Docker Engine 28.0 condition for other machines (#263) | Accepted |
 | [JWT secret without a test fallback](specs/2026-12-09-jwt-secret-no-test-fallback-design.md): `JWT_SECRET` required under every `NODE_ENV`; Jest generates one per run (#262) | Accepted |
 | [Type-check the workspace packages in CI](specs/2026-12-22-ci-package-type-check-design.md): CI's **Lint** job runs the `build` script (`tsc --noEmit`) of every package under `packages/` that has one, independent of Turborepo's `test` graph, so a package's `build` must stay a type-check (#169) | Accepted, with Amendment A1 |
+| [Shared Postgres unique-violation helper in jobs and catalog](specs/2026-12-22-shared-unique-violation-helper-design.md): jobs uses the shared `isPostgresUniqueViolation` in `platform/database`; catalog keeps its own checks, which behave differently, each with a comment saying why (#225) | Accepted |
 
 ### Business modules
 
@@ -73,4 +74,4 @@ Specifications and implementation plans, produced by the project's [engineering 
 
 ## Plans
 
-One plan per delivery slice, 98 so far, in [`plans/`](plans/). The file name gives the date and topic; the plan's header names its GitHub issue and spec. Slices that changed the API's behavior also have a short note in [shipped slices](../history/shipped-slices.md).
+One plan per delivery slice, 99 so far, in [`plans/`](plans/). The file name gives the date and topic; the plan's header names its GitHub issue and spec. Slices that changed the API's behavior also have a short note in [shipped slices](../history/shipped-slices.md).

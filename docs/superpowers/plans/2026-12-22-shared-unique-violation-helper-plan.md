@@ -448,3 +448,100 @@ Gate: Merge per human/project norms. G1 push/PR still needs explicit owner appro
 ##### Next Gate
 
 **M8 — Refactoring**
+
+### M8 — Refactoring (2026-12-22): **N/A**
+
+The owner asked to "run m8-m10" and authorized M8 and M9. **Prerequisite:** M7 Approved for merge at `6c9c1e8`, by a fresh independent reviewer (record at `15ec586`).
+
+```text
+Decision: N/A
+Scope considered: the five SRC files changed by this slice (spec §2); no other path.
+Rationale:
+- The slice is itself a behavior-preserving consolidation. The jobs copy was textually identical to the shared helper (E-J1) and is now gone, so no duplication remains to remove in jobs.
+- The three catalog checks stay on purpose. Spec §4.2 shows each one behaves differently from the shared helper, and spec §5 inv. 4 and §6 forbid changing their logic. Merging them is a behavior change, not M8 work.
+- The shared helper's code is unchanged by spec §5 inv. 3. Only its comment changed.
+- No new structure, naming or control-flow problem was introduced. M7 raised no maintainability finding. O1 (the catalog `err.code` read without optional chaining) is a pre-existing, unreachable difference whose change would alter behavior, so it is outside M8.
+Changes: none. No commit.
+Verification: n/a. The M7-approved code is unchanged by this stage. `git diff --name-only 6c9c1e8 HEAD -- apps/` is empty.
+```
+
+### M9 — Documentation (2026-12-22) — **self-review**
+
+This is a **self-review** by the M6 implementer of a docs-only edit, which `CLAUDE.md` permits for docs-only changes. **Prerequisite:** M7 Approved for merge, and M8 N/A.
+
+```text
+Decision: Complete
+Subject: branch refactor/225-unique-violation-helper (local, not pushed; no PR)
+Accepted specification: docs/superpowers/specs/2026-12-22-shared-unique-violation-helper-design.md
+Accepted implementation plan: docs/superpowers/plans/2026-12-22-shared-unique-violation-helper-plan.md
+M7: Approved for merge (fresh independent reviewer)
+M8: N/A
+
+Documentation scope:
+- docs/superpowers/README.md (the design-records index) only.
+- Considered and left unchanged:
+  - docs/history/shipped-slices.md keeps notes for slices that changed the API's behavior, and this slice changes none (spec §5 inv. 1).
+  - No current guide (docs/architecture, docs/development, docs/features, README.md, CONTRIBUTING.md, apps/api) mentions the unique-violation helper or the jobs and catalog copies (grep). Nothing is stale.
+  - The spec and this plan are preserved as Accepted. M7 O3's stale `run lint` wording in spec §8 E1 is not edited: the spec is Accepted and authoritative, and the plan already supersedes that command (M3 N4).
+
+Updated artifacts:
+- docs/superpowers/README.md ← caused by the spec's Accepted Status and this plan's file:
+  - a "Platform and API" row for the spec;
+  - the plan count, 98 → 99.
+
+Editorial changes:
+- None
+
+Content updates:
+- An index row, Status "Accepted", describing the slice as the spec does: jobs uses the shared helper; catalog keeps its differing checks, each with a comment.
+- The plan count, 99, which matches the 99 files in plans/.
+
+Verification (m9-m10-checks.txt):
+- Links: all 52 relative links in the README resolve, 0 broken.
+- Headings: identical to BASE.
+- Status consistency: the row's "Accepted" matches the spec's Status row.
+- Cross-references: the spec is indexed exactly once; the plan count equals the file count.
+- Terminology: "shared helper", "unique-violation" and `isPostgresUniqueViolation`, as in spec §3.
+- Duplicates and outdated references: no duplicate row; no other doc describes the helper.
+- Formatting: prettier --check on the README fails both at BASE and at HEAD (exit 1). The repository keeps its Markdown tables compact, and Prettier would pad every row of every table. This was already true before the slice, so the new row follows the file's existing compact style and Prettier is not run on it (m9-m10-checks.txt).
+
+Gate: Documentation complete. Code, behavior and contracts are unchanged by this stage.
+```
+
+### M10 — Workflow Validation (2026-12-22): **N/A**
+
+Process spec §2.12 applies M10 only when a slice changes workflow assets. This slice changes no file under `docs/workflows/`, and none of `workflow.yaml`, `.claude/` or `CLAUDE.md`: 0 files against `B` (`m9-m10-checks.txt`). It is not a configuration-change slice.
+
+#### Slice Completion Report (M9)
+
+| Field | Result |
+| --- | --- |
+| Slice | #225 Shared unique-violation helper |
+| Tracking | https://github.com/rexescario-dev/clensy-platform/issues/225 |
+| M4 | Plan **Accepted** |
+| M5 | Review **Accepted** |
+| M6 | **Complete** |
+| M7 | **Approved** (fresh independent reviewer) |
+| M8 | **N/A** |
+| M9 | **Complete** (**self-review**, docs-only) |
+| Branch | `refactor/225-unique-violation-helper` (local only, not pushed) |
+| PR | None (G1 not granted) |
+| Status | **Ready for closeout**, after these owner-approved steps: the push and PR (G1), all four required checks green on the pushed head, and the merge-preflight readiness run. M10 is N/A. |
+
+##### Shipped
+
+- The spec is indexed under "Platform and API" in the design-records index, and the plan count is 99.
+
+##### Validation
+
+| Check | Result |
+| --- | --- |
+| Tests | N/A for this stage. No code changed after M7, and the M7 reviewer's re-run passed. |
+| Typecheck | N/A (no code change) |
+| Lint | N/A (no code change). prettier --check on the README already failed at BASE (compact tables, see M9); unchanged by this slice. |
+| Build | N/A |
+| Package validation | N/A |
+
+##### Next Gate
+
+**Closeout**: G1 push and PR (owner approval), then the merge preflight.
