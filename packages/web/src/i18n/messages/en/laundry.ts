@@ -509,6 +509,7 @@ export const laundry = {
     terminal: {
       CANCELLED: 'This order was cancelled before payment.',
       DAMAGED: 'This order was marked damaged.',
+      EXTRA: 'Negative control (#169).',
       LOST: 'This order was marked lost.',
       REFUNDED: "This order's collected payment was returned.",
       REJECTED: 'The shop refused this order at intake.',
