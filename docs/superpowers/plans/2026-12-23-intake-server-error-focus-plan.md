@@ -311,4 +311,20 @@ The owner asked to resolve M7's test gaps, the uncleared `rejection` and the REA
 - **README** (`0293f6c`): names the form's real resolver.
 - **Checks:** 90 of 90 in the target file, `pnpm test` (web 3101), `pnpm lint`, the web type-check and the web build pass.
 - **Task 4 repeated, PASS:** the four M6 cases and "Access notes" by key and by click, 3 runs each, with the same visibility and scroll distances. Orca was off, and no request left the simulation.
-- **Open:** Tasks 3 and 5 on this version, which need Orca on the owner's desktop; then a fresh independent M7, and M8 to M10 confirmed for the new head.
+- **Task 3 repeated, PASS:** Orca 45.0, Chrome 154.0.8037.57, 1280×600, the same 12 trials fixed in advance. All 12 were valid (6 normal, 6 slowed 6×). In each, the error was spoken once, was wholly hidden before and wholly visible after, and the dialog ended at 74 px. Trial A5 started at 6 px, the others at 0.
+- **Task 5, first set: not a pass.** The desktop was in use, and Orca's log shows another window in front during every run marked invalid. The five failures are all missing speech; none is a repeat.
+
+| Check | Run 1 | Run 2 |
+| --- | --- | --- |
+| C1 | Invalid, silent | Pass |
+| C3 | Invalid, though the tree was right | Invalid, though the tree was right |
+| C4 | Invalid, silent | Invalid, silent |
+| C5 | Invalid, though spoken once | Invalid, silent |
+| C6 | Pass | Pass |
+| C7 | Invalid, silent | Pass |
+| C8 | Pass | Pass |
+
+- **Task 5, second set: PASS, and deciding.** The owner approved one repeat, deciding only if the test window stayed in front. It ran once with no retries, on an idle desktop. C1 and C3 to C8 passed, 2 runs each, with the test window in front from the first check to the last.
+- **Recorded only.** First set: customer error spoken once in 2 trials, and one invalid, silent trial with another window in front; fee error spoken once in 3 of 3. Second set: both spoken once in 3 of 3. In the second set another window was in front for about a second between the test browsers, outside the trials.
+- **Evidence:** batch `20261223-m7-remediation` in the same archive. The break runs for the `open` guard and `useEffect` are saved there. The other breaks in the table were run and read, but their output was not saved.
+- **Open:** a fresh independent M7, and M8 to M10 confirmed for the new head.
