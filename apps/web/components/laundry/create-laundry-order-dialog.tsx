@@ -17,7 +17,7 @@ import {
   useClensyTranslations,
 } from '@clensy/web';
 import Link from 'next/link';
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Controller, get, useForm, useWatch, type FieldError, type FieldErrors, type FieldPath, type Resolver } from 'react-hook-form';
 import {
   CREATE_LAUNDRY_ORDER_FORM_FIELDS,
@@ -46,6 +46,18 @@ const RULES = {
   fulfillmentType: 'required|in:DELIVERY,PICKUP',
   intakeMethod: 'required|in:DROP_OFF,COLLECTION',
 } satisfies Rules<CreateLaundryOrderFormValues>;
+
+// How long the errors of a server rejection are on the page before focus
+// moves to the first of them (#281 spec §6.1). Focus in the next task let
+// Orca read the error twice: once on focus, and again for the description
+// change of the control that by then had focus.
+const SERVER_ERROR_FOCUS_DELAY_MS = 100;
+
+// A server rejection whose errors are shown and whose focus move is waiting.
+interface ServerRejection {
+  field: string;
+  values: CreateLaundryOrderFormValues;
+}
 
 // Writes `error` at a dotted path, so react-hook-form finds a leg field's
 // error where it looks (`errors.collection.address.city`).
@@ -162,8 +174,16 @@ export function CreateLaundryOrderDialog({ onClose, onCreated, open, role, showA
   const [formError, setFormError] = useState<string | undefined>(undefined);
   const search = useLaundryCustomerSearch(customerQuery);
   const inFlight = useRef(false);
+  const [rejection, setRejection] = useState<ServerRejection | null>(null);
   const submitting = creating || form.formState.isSubmitting;
   const validateAndCreate = form.handleSubmit(handleValid, handleInvalid);
+
+  // The wait starts when the errors are committed to the page, not when they
+  // are set: `setRejection` is batched with every `setError` before it.
+  useLayoutEffect(() => {
+    if (!rejection) return;
+    setTimeout(() => focusField(rejection.field, rejection.values), SERVER_ERROR_FOCUS_DELAY_MS);
+  }, [rejection]);
 
   // Taken synchronously before validation and released when the attempt
   // settles. A second submit fired before React re-renders (and disables
@@ -213,10 +233,10 @@ export function CreateLaundryOrderDialog({ onClose, onCreated, open, role, showA
         // first field in form order, whatever order the server listed them
         // in. Landing there reads the field, its invalid state and its
         // error, once; field errors carry no live role.
-        // Deferred, as react-hook-form's `setFocus` does, so the field is
-        // marked invalid and described by its error when focus lands.
+        // The move waits until the errors have been on the page for a
+        // moment (#281), so the field is already invalid and described.
         const first = CREATE_LAUNDRY_ORDER_FORM_FIELDS.find((field) => fieldErrors.has(field));
-        if (first) setTimeout(() => focusField(first, values));
+        if (first) setRejection({ field: first, values });
       } else {
         const message = serviceErrorMessage(error);
         setFormError(message ? `${t('create.failure')} ${message}` : t('create.failure'));

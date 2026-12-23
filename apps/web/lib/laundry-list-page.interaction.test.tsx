@@ -371,9 +371,9 @@ async function submitCreate(times = 1) {
   });
 }
 
-// react-hook-form's `setFocus` focuses in a zero-delay timeout (7.88).
+// The dialog focuses the first rejected field 100 ms after its error shows (#281).
 function runFocusTimer() {
-  act(() => vi.advanceTimersByTime(0));
+  act(() => vi.advanceTimersByTime(100));
 }
 
 beforeEach(() => {
@@ -1410,5 +1410,97 @@ describe('/app/laundry intake modal', () => {
     await submitCreate();
     expect(nav.receiveCalls).toEqual([]);
     expect(fieldError('laundry-collection-property')).toBe('Choose a saved address.');
+  });
+});
+
+// #281: after a server rejection every field error is shown first, and focus
+// moves to the first rejected field 100 ms later (spec §6.1).
+describe('/app/laundry intake dialog after a server rejection (#281)', () => {
+  const CUSTOMER_MESSAGE = 'customerId must be a string';
+  const FULFILLMENT_MESSAGE = 'fulfillmentType must be one of the following values: PICKUP, DELIVERY';
+  const CITY_MESSAGE = 'collection.address.city must be shorter than or equal to 100 characters';
+  const FEE_MESSAGE = 'collection.feeMinorUnits must not be greater than 2147483647';
+  const byId = (id: string) => document.getElementById(id)!;
+  const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+
+  // Rejects the pending create; the errors are on the page when it resolves, and the wait has begun.
+  async function reject(...message: string[]) {
+    await act(async () => nav.rejectReceive({ graphQLErrors: [{ extensions: { originalError: { message } } }] }));
+  }
+
+  function openWithCustomer() {
+    start();
+    openCreate();
+    chooseCustomer();
+  }
+
+  // A staff collection with a typed address, valid on the client.
+  function openWithTypedCollection() {
+    openWithCustomer();
+    click('laundry-intake-COLLECTION');
+    click('laundry-collection-source-typed');
+    typeInto('laundry-collection-addressLabel', 'Home');
+    typeInto('laundry-collection-addressLine1', '12 Mabini St');
+    typeInto('laundry-collection-city', 'Makati');
+    typeInto('laundry-collection-region', 'Metro Manila');
+    typeInto('laundry-collection-postalCode', '1200');
+    typeInto('laundry-collection-fee', '50');
+  }
+
+  it.each([
+    ['the customer', openWithCustomer, CUSTOMER_MESSAGE, 'laundry-customer', 'laundry-customer-error'],
+    ['the fulfillment choice', openWithCustomer, FULFILLMENT_MESSAGE, 'laundry-fulfillment-PICKUP', 'laundry-fulfillment-error'],
+    ['a leg field', openWithTypedCollection, CITY_MESSAGE, 'laundry-collection-city', 'laundry-collection-city-error'],
+  ])('T1: shows the error on %s, then focuses it 100 ms later and not before', async (_case, open, message, targetId, errorId) => {
+    open();
+    await submitCreate();
+    expect(document.activeElement).not.toBe(byId(targetId));
+    await reject(message);
+    expect(byId(errorId).textContent).toBe(message);
+    expect(byId(targetId).getAttribute('aria-describedby')).toContain(errorId);
+    expect(byId(targetId).getAttribute('aria-invalid')).toBe('true');
+    wait(99);
+    expect(document.activeElement).not.toBe(byId(targetId));
+    wait(1);
+    expect(document.activeElement).toBe(byId(targetId));
+  });
+
+  it('T2: shows every error while focus has still not moved, then focuses the first in form order', async () => {
+    openWithTypedCollection();
+    await submitCreate();
+    await reject(FULFILLMENT_MESSAGE, FEE_MESSAGE, CITY_MESSAGE);
+    wait(99);
+    expect(byId('laundry-fulfillment-error').textContent).toBe(FULFILLMENT_MESSAGE);
+    expect(byId('laundry-collection-fee-error').textContent).toBe(FEE_MESSAGE);
+    expect(byId('laundry-collection-city-error').textContent).toBe(CITY_MESSAGE);
+    expect(document.activeElement).not.toBe(byId('laundry-collection-city'));
+    wait(1);
+    expect(document.activeElement).toBe(byId('laundry-collection-city'));
+  });
+
+  // Characterization tests: behavior the change must keep. T17 (both radios
+  // invalid and described while the error shows, neither after the choice
+  // changes) is the fulfillment test in the block above.
+  it('T15: a failure that names no field moves no focus, then or later', async () => {
+    openWithCustomer();
+    act(() => byId('laundry-fulfillment-PICKUP').focus());
+    await submitCreate();
+    await act(async () => nav.rejectReceive(new Error('Network down')));
+    expect(dialog()!.querySelector('[role="alert"]')!.textContent).toBe('Unable to create laundry order.');
+    wait(1000);
+    expect(document.activeElement).toBe(byId('laundry-fulfillment-PICKUP'));
+  });
+
+  it('T16: no field error is in a live region', async () => {
+    openWithTypedCollection();
+    await submitCreate();
+    await reject(CUSTOMER_MESSAGE, 'intakeMethod should not be empty', FULFILLMENT_MESSAGE, CITY_MESSAGE, FEE_MESSAGE);
+    wait(100);
+    for (const id of ['customer', 'intake', 'fulfillment', 'collection-city', 'collection-fee']) {
+      const error = byId(`laundry-${id}-error`);
+      expect(error.textContent).not.toBe('');
+      expect(error.closest('[role="alert"], [role="status"], [role="log"], [aria-live]')).toBeNull();
+    }
+    expect(dialog()!.querySelector('[role="alert"]')).toBeNull();
   });
 });
