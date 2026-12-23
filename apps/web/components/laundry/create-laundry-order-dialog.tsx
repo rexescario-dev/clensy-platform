@@ -17,7 +17,7 @@ import {
   useClensyTranslations,
 } from '@clensy/web';
 import Link from 'next/link';
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Controller, get, useForm, useWatch, type FieldError, type FieldErrors, type FieldPath, type Resolver } from 'react-hook-form';
 import {
   CREATE_LAUNDRY_ORDER_FORM_FIELDS,
@@ -47,6 +47,18 @@ const RULES = {
   intakeMethod: 'required|in:DROP_OFF,COLLECTION',
 } satisfies Rules<CreateLaundryOrderFormValues>;
 
+// How long the errors of a server rejection are on the page before focus
+// moves to the first of them (#281 spec §6.1). Focus in the next task let
+// Orca read the error twice: once on focus, and again for the description
+// change of the control that by then had focus.
+const SERVER_ERROR_FOCUS_DELAY_MS = 100;
+
+// A server rejection whose errors are shown and whose focus move is waiting.
+interface ServerRejection {
+  field: string;
+  values: CreateLaundryOrderFormValues;
+}
+
 // Writes `error` at a dotted path, so react-hook-form finds a leg field's
 // error where it looks (`errors.collection.address.city`).
 function setErrorAt(errors: Record<string, unknown>, path: string, error: FieldError) {
@@ -73,9 +85,9 @@ function serviceErrorMessage(error: unknown): string | undefined {
   return typeof message === 'string' && message !== '' ? message : undefined;
 }
 
-// Moves focus to a field's control: the customer search, the checked radio
-// of a choice, or a leg field.
-function focusField(path: string, values: CreateLaundryOrderFormValues) {
+// A field's control: the customer search, the checked radio of a choice, or
+// a leg field.
+function findFieldControl(path: string, values: CreateLaundryOrderFormValues): HTMLElement | null {
   const ids =
     path === 'customerId'
       ? ['laundry-customer']
@@ -87,11 +99,52 @@ function focusField(path: string, values: CreateLaundryOrderFormValues) {
   // The first control that is rendered (a leg's saved-address picker may not be).
   for (const id of ids) {
     const element = document.getElementById(id);
-    if (element) {
-      element.focus();
-      return;
-    }
+    if (element) return element;
   }
+  return null;
+}
+
+function focusField(path: string, values: CreateLaundryOrderFormValues) {
+  findFieldControl(path, values)?.focus();
+}
+
+// Focuses a field the server rejected and shows it together with its error,
+// which the browser's own focus scroll leaves out (#281 spec §6.2). Only the
+// dialog's scroll region moves, at once and by the least that is needed.
+// Chromium centers a control that is out of view, so the distance is counted
+// from the position before focus. `preventScroll` is not used: #272 spec
+// §6.3 invariant 2.5 rules it out for a textarea in a dialog.
+function focusRejectedField(path: string, values: CreateLaundryOrderFormValues) {
+  const control = findFieldControl(path, values);
+  if (!control) return;
+  const region = control.closest<HTMLElement>('[data-dialog-scroll]');
+  const before = region?.scrollTop ?? 0;
+  control.focus();
+  if (!region || region.scrollHeight <= region.clientHeight) return;
+
+  // Where the browser's own scroll moved things, taken back out below.
+  const moved = region.scrollTop - before;
+  const view = region.getBoundingClientRect();
+  const box = control.getBoundingClientRect();
+  const error = describingError(control)?.getBoundingClientRect();
+  const { scrollPaddingBottom, scrollPaddingTop } = getComputedStyle(region);
+  // The control keeps the region's scroll padding, which is room for its
+  // focus ring. The error only has to be inside the region.
+  const above = box.top + moved - (parseFloat(scrollPaddingTop) || 0) - view.top;
+  const controlBelow = box.bottom + moved + (parseFloat(scrollPaddingBottom) || 0) - view.bottom;
+  const below = error ? Math.max(controlBelow, error.bottom + moved - view.bottom) : controlBelow;
+  let distance = 0;
+  if (above < 0) distance = Math.floor(above);
+  // When both do not fit, the control stays in view, at the top edge.
+  else if (below > 0) distance = Math.min(Math.ceil(below), Math.floor(above));
+  if (before + distance !== region.scrollTop) region.scrollTo({ behavior: 'instant', top: before + distance });
+}
+
+// The error a control is described by, if it is on the page. Every field of
+// this dialog gives its error an id that ends in `-error`.
+function describingError(control: HTMLElement): HTMLElement | null {
+  const id = control.getAttribute('aria-describedby')?.split(' ').find((describedBy) => describedBy.endsWith('-error'));
+  return id === undefined ? null : document.getElementById(id);
 }
 
 // The laundry intake form (lifecycle spec §8.4.4, #160; #42 spec §4.13): a
@@ -162,8 +215,43 @@ export function CreateLaundryOrderDialog({ onClose, onCreated, open, role, showA
   const [formError, setFormError] = useState<string | undefined>(undefined);
   const search = useLaundryCustomerSearch(customerQuery);
   const inFlight = useRef(false);
+  const [rejection, setRejection] = useState<ServerRejection | null>(null);
   const submitting = creating || form.formState.isSubmitting;
   const validateAndCreate = form.handleSubmit(handleValid, handleInvalid);
+
+  const cancelFocusMove = useRef<(() => void) | null>(null);
+  const handledRejection = useRef<ServerRejection | null>(null);
+  // The wait starts when the errors are committed to the page, not when they
+  // are set: `setRejection` is batched with every `setError` before it. The
+  // move is dropped when the dialog closes or unmounts (the cleanup), when
+  // the user submits again (`handleSubmit`), and when the user moves focus to
+  // another control (#281 spec §6.1). The dialog panel is not a control, and
+  // neither focus on the target nor focus returning to the control that had
+  // it when the wait began, as after a window switch, is a move to another.
+  // Each rejection is handled once, so reopening the dialog without a new
+  // `key` does not start the wait again.
+  useLayoutEffect(() => {
+    if (!rejection || handledRejection.current === rejection) return;
+    handledRejection.current = rejection;
+    if (!open) return;
+    const { field, values } = rejection;
+    const focusedAtStart = document.activeElement;
+    const onFocusIn = ({ target }: FocusEvent) => {
+      if (!(target instanceof HTMLElement) || target.tabIndex < 0) return;
+      if (target !== focusedAtStart && target !== findFieldControl(field, values)) cancel();
+    };
+    const timer = setTimeout(() => {
+      cancel();
+      focusRejectedField(field, values);
+    }, SERVER_ERROR_FOCUS_DELAY_MS);
+    function cancel() {
+      clearTimeout(timer);
+      document.removeEventListener('focusin', onFocusIn);
+    }
+    document.addEventListener('focusin', onFocusIn);
+    cancelFocusMove.current = cancel;
+    return cancel;
+  }, [open, rejection]);
 
   // Taken synchronously before validation and released when the attempt
   // settles. A second submit fired before React re-renders (and disables
@@ -171,6 +259,7 @@ export function CreateLaundryOrderDialog({ onClose, onCreated, open, role, showA
   async function handleSubmit() {
     if (inFlight.current) return;
     inFlight.current = true;
+    cancelFocusMove.current?.();
     try {
       await validateAndCreate();
     } finally {
@@ -213,10 +302,10 @@ export function CreateLaundryOrderDialog({ onClose, onCreated, open, role, showA
         // first field in form order, whatever order the server listed them
         // in. Landing there reads the field, its invalid state and its
         // error, once; field errors carry no live role.
-        // Deferred, as react-hook-form's `setFocus` does, so the field is
-        // marked invalid and described by its error when focus lands.
+        // The move waits until the errors have been on the page for a
+        // moment (#281), so the field is already invalid and described.
         const first = CREATE_LAUNDRY_ORDER_FORM_FIELDS.find((field) => fieldErrors.has(field));
-        if (first) setTimeout(() => focusField(first, values));
+        if (first) setRejection({ field: first, values });
       } else {
         const message = serviceErrorMessage(error);
         setFormError(message ? `${t('create.failure')} ${message}` : t('create.failure'));
