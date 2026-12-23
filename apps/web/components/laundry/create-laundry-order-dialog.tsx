@@ -85,9 +85,9 @@ function serviceErrorMessage(error: unknown): string | undefined {
   return typeof message === 'string' && message !== '' ? message : undefined;
 }
 
-// Moves focus to a field's control: the customer search, the checked radio
-// of a choice, or a leg field.
-function focusField(path: string, values: CreateLaundryOrderFormValues) {
+// A field's control: the customer search, the checked radio of a choice, or
+// a leg field.
+function findFieldControl(path: string, values: CreateLaundryOrderFormValues): HTMLElement | null {
   const ids =
     path === 'customerId'
       ? ['laundry-customer']
@@ -99,11 +99,13 @@ function focusField(path: string, values: CreateLaundryOrderFormValues) {
   // The first control that is rendered (a leg's saved-address picker may not be).
   for (const id of ids) {
     const element = document.getElementById(id);
-    if (element) {
-      element.focus();
-      return;
-    }
+    if (element) return element;
   }
+  return null;
+}
+
+function focusField(path: string, values: CreateLaundryOrderFormValues) {
+  findFieldControl(path, values)?.focus();
 }
 
 // The laundry intake form (lifecycle spec §8.4.4, #160; #42 spec §4.13): a
@@ -178,12 +180,34 @@ export function CreateLaundryOrderDialog({ onClose, onCreated, open, role, showA
   const submitting = creating || form.formState.isSubmitting;
   const validateAndCreate = form.handleSubmit(handleValid, handleInvalid);
 
+  const cancelFocusMove = useRef<(() => void) | null>(null);
   // The wait starts when the errors are committed to the page, not when they
-  // are set: `setRejection` is batched with every `setError` before it.
+  // are set: `setRejection` is batched with every `setError` before it. The
+  // move is dropped when the dialog closes or unmounts (the cleanup), when
+  // the user submits again (`handleSubmit`), and when the user moves focus to
+  // another control (#281 spec §6.1). The dialog panel is not a control, and
+  // neither focus on the target nor focus returning to the control that had
+  // it when the wait began, as after a window switch, is a move to another.
   useLayoutEffect(() => {
-    if (!rejection) return;
-    setTimeout(() => focusField(rejection.field, rejection.values), SERVER_ERROR_FOCUS_DELAY_MS);
-  }, [rejection]);
+    if (!open || !rejection) return;
+    const { field, values } = rejection;
+    const focusedAtStart = document.activeElement;
+    const onFocusIn = ({ target }: FocusEvent) => {
+      if (!(target instanceof HTMLElement) || target.tabIndex < 0) return;
+      if (target !== focusedAtStart && target !== findFieldControl(field, values)) cancel();
+    };
+    const timer = setTimeout(() => {
+      cancel();
+      focusField(field, values);
+    }, SERVER_ERROR_FOCUS_DELAY_MS);
+    function cancel() {
+      clearTimeout(timer);
+      document.removeEventListener('focusin', onFocusIn);
+    }
+    document.addEventListener('focusin', onFocusIn);
+    cancelFocusMove.current = cancel;
+    return cancel;
+  }, [open, rejection]);
 
   // Taken synchronously before validation and released when the attempt
   // settles. A second submit fired before React re-renders (and disables
@@ -191,6 +215,7 @@ export function CreateLaundryOrderDialog({ onClose, onCreated, open, role, showA
   async function handleSubmit() {
     if (inFlight.current) return;
     inFlight.current = true;
+    cancelFocusMove.current?.();
     try {
       await validateAndCreate();
     } finally {

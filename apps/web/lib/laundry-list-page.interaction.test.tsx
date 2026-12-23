@@ -1447,6 +1447,28 @@ describe('/app/laundry intake dialog after a server rejection (#281)', () => {
     typeInto('laundry-collection-fee', '50');
   }
 
+  // jsdom has no layout. This gives the scroll region a 200 px viewport over
+  // 2000 px of content and each listed element a box, as [top, height] in
+  // the content, that moves with the region's scroll position.
+  function layOut(boxes: Record<string, [top: number, height: number]>, scrollTop = 0) {
+    const region = dialog()!.querySelector<HTMLElement>('[data-dialog-scroll]')!;
+    const rect = (top: number, height: number) => ({ bottom: top + height, height, top }) as DOMRect;
+    Object.defineProperty(region, 'clientHeight', { configurable: true, value: 200 });
+    Object.defineProperty(region, 'scrollHeight', { configurable: true, value: 2000 });
+    region.getBoundingClientRect = () => rect(50, 200);
+    region.style.setProperty('scroll-padding-top', '4px');
+    region.style.setProperty('scroll-padding-bottom', '4px');
+    region.scrollTop = scrollTop;
+    const scrollTo = vi.fn((options: ScrollToOptions) => {
+      region.scrollTop = options.top!;
+    });
+    region.scrollTo = scrollTo as unknown as typeof region.scrollTo;
+    for (const [id, [top, height]] of Object.entries(boxes)) {
+      byId(id).getBoundingClientRect = () => rect(50 + top - region.scrollTop, height);
+    }
+    return { region, scrollTo };
+  }
+
   it.each([
     ['the customer', openWithCustomer, CUSTOMER_MESSAGE, 'laundry-customer', 'laundry-customer-error'],
     ['the fulfillment choice', openWithCustomer, FULFILLMENT_MESSAGE, 'laundry-fulfillment-PICKUP', 'laundry-fulfillment-error'],
@@ -1478,9 +1500,159 @@ describe('/app/laundry intake dialog after a server rejection (#281)', () => {
     expect(document.activeElement).toBe(byId('laundry-collection-city'));
   });
 
+  it('T3: closing the dialog during the wait drops the move, so a reopened dialog keeps its own focus', async () => {
+    openWithCustomer();
+    await submitCreate();
+    await reject(FULFILLMENT_MESSAGE);
+    wait(50);
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Escape' }));
+    });
+    expect(dialog()).toBeNull();
+    openCreate();
+    const initial = document.activeElement;
+    expect(dialog()!.contains(initial)).toBe(true);
+    wait(1000);
+    expect(document.activeElement).toBe(initial);
+  });
+
+  it('T4: submitting again during the wait drops the move while the new request runs', async () => {
+    openWithCustomer();
+    act(() => byId('laundry-intake-DROP_OFF').focus());
+    await submitCreate();
+    await reject(FULFILLMENT_MESSAGE);
+    wait(50);
+    await submitCreate();
+    expect(nav.receiveCalls).toHaveLength(2);
+    wait(1000);
+    expect(document.activeElement).toBe(byId('laundry-intake-DROP_OFF'));
+  });
+
+  it('T4: submitting again during the wait drops the move when client validation stops the new submission', async () => {
+    openWithCustomer();
+    await submitCreate();
+    await reject(FULFILLMENT_MESSAGE);
+    wait(50);
+    typeCustomer('An'); // drops the chosen customer, without moving focus
+    await submitCreate();
+    expect(nav.receiveCalls).toHaveLength(1);
+    expect(document.activeElement).toBe(customerField());
+    wait(1000);
+    expect(document.activeElement).toBe(customerField());
+  });
+
+  it('T4: a second rejection gets its own full wait', async () => {
+    openWithCustomer();
+    await submitCreate();
+    await reject(FULFILLMENT_MESSAGE);
+    wait(60);
+    await submitCreate();
+    await reject(CUSTOMER_MESSAGE);
+    wait(99);
+    expect(document.activeElement).not.toBe(byId('laundry-fulfillment-PICKUP'));
+    expect(document.activeElement).not.toBe(customerField());
+    wait(1);
+    expect(document.activeElement).toBe(customerField());
+  });
+
+  it.each([
+    ['a field', () => customerField()],
+    ['the Cancel button', () => button('Cancel')],
+  ])('T5: moving focus to %s during the wait drops the move and keeps the error', async (_case, control) => {
+    openWithCustomer();
+    await submitCreate();
+    await reject(FULFILLMENT_MESSAGE);
+    const { scrollTo } = layOut({ 'laundry-fulfillment-PICKUP': [900, 13], 'laundry-fulfillment-error': [980, 20] });
+    wait(50);
+    act(() => control().focus());
+    wait(1000);
+    expect(document.activeElement).toBe(control());
+    expect(scrollTo).not.toHaveBeenCalled();
+    expect(byId('laundry-fulfillment-error').textContent).toBe(FULFILLMENT_MESSAGE);
+    expectFulfillmentDescribed(true);
+  });
+
+  it('T5: choosing the other radio during the wait keeps focus there and clears its error as before', async () => {
+    openWithCustomer();
+    await submitCreate();
+    await reject(FULFILLMENT_MESSAGE);
+    wait(50);
+    act(() => byId('laundry-fulfillment-DELIVERY').focus());
+    click('laundry-fulfillment-DELIVERY');
+    await act(async () => {}); // react-hook-form re-validates asynchronously
+    wait(1000);
+    expect(document.activeElement).toBe(byId('laundry-fulfillment-DELIVERY'));
+    expectFulfillmentDescribed(false);
+  });
+
+  it('T6: moving focus away and back during the wait still drops the move', async () => {
+    openWithCustomer();
+    act(() => byId('laundry-intake-DROP_OFF').focus());
+    await submitCreate();
+    await reject(FULFILLMENT_MESSAGE);
+    wait(30);
+    act(() => customerField().focus());
+    act(() => byId('laundry-intake-DROP_OFF').focus());
+    wait(1000);
+    expect(document.activeElement).toBe(byId('laundry-intake-DROP_OFF'));
+  });
+
   // Characterization tests: behavior the change must keep. T17 (both radios
   // invalid and described while the error shows, neither after the choice
   // changes) is the fulfillment test in the block above.
+  it('T11: focus the user moved while the request was running still ends on the rejected field', async () => {
+    openWithCustomer();
+    await submitCreate();
+    act(() => byId('laundry-intake-DROP_OFF').focus());
+    await reject(FULFILLMENT_MESSAGE);
+    expect(document.activeElement).toBe(byId('laundry-intake-DROP_OFF'));
+    wait(100);
+    expect(document.activeElement).toBe(byId('laundry-fulfillment-PICKUP'));
+  });
+
+  // Focus starts on a control: focusing the panel again would fire no event.
+  it.each([
+    ['on the dialog panel', () => dialog()!.focus(), () => dialog()],
+    ['nowhere', () => (document.activeElement as HTMLElement).blur(), () => document.body],
+  ])('T12: focus landing %s during the wait does not drop the move', async (_case, leave, expected) => {
+    openWithCustomer();
+    act(() => customerField().focus());
+    await submitCreate();
+    await reject(FULFILLMENT_MESSAGE);
+    expect(document.activeElement).toBe(customerField());
+    wait(50);
+    act(leave);
+    expect(document.activeElement).toBe(expected());
+    wait(50);
+    expect(document.activeElement).toBe(byId('laundry-fulfillment-PICKUP'));
+  });
+
+  it('T13: focus returning to the control that had it, as after a window switch, does not drop the move', async () => {
+    openWithCustomer();
+    act(() => customerField().focus());
+    await submitCreate();
+    await reject(FULFILLMENT_MESSAGE);
+    wait(50);
+    // The browser fires this on the focused element when its window is active again.
+    act(() => customerField().dispatchEvent(new FocusEvent('focusin', { bubbles: true })));
+    wait(50);
+    expect(document.activeElement).toBe(byId('laundry-fulfillment-PICKUP'));
+  });
+
+  // Focus leaves the target before the end, or a dropped move would look the same.
+  it('T13: focus on the rejected field itself does not drop the move', async () => {
+    openWithCustomer();
+    await submitCreate();
+    await reject(FULFILLMENT_MESSAGE);
+    wait(50);
+    act(() => byId('laundry-fulfillment-PICKUP').focus());
+    act(() => dialog()!.focus());
+    wait(49);
+    expect(document.activeElement).toBe(dialog());
+    wait(1);
+    expect(document.activeElement).toBe(byId('laundry-fulfillment-PICKUP'));
+  });
+
   it('T15: a failure that names no field moves no focus, then or later', async () => {
     openWithCustomer();
     act(() => byId('laundry-fulfillment-PICKUP').focus());
