@@ -108,6 +108,45 @@ function focusField(path: string, values: CreateLaundryOrderFormValues) {
   findFieldControl(path, values)?.focus();
 }
 
+// Focuses a field the server rejected and shows it together with its error,
+// which the browser's own focus scroll leaves out (#281 spec §6.2). Only the
+// dialog's scroll region moves, at once and by the least that is needed.
+// Chromium centers a control that is out of view, so the distance is counted
+// from the position before focus. `preventScroll` is not used: #272 spec
+// §6.3 invariant 2.5 rules it out for a textarea in a dialog.
+function focusRejectedField(path: string, values: CreateLaundryOrderFormValues) {
+  const control = findFieldControl(path, values);
+  if (!control) return;
+  const region = control.closest<HTMLElement>('[data-dialog-scroll]');
+  const before = region?.scrollTop ?? 0;
+  control.focus();
+  if (!region || region.scrollHeight <= region.clientHeight) return;
+
+  // Where the browser's own scroll moved things, taken back out below.
+  const moved = region.scrollTop - before;
+  const view = region.getBoundingClientRect();
+  const box = control.getBoundingClientRect();
+  const error = describingError(control)?.getBoundingClientRect();
+  const { scrollPaddingBottom, scrollPaddingTop } = getComputedStyle(region);
+  // The control keeps the region's scroll padding, which is room for its
+  // focus ring. The error only has to be inside the region.
+  const above = box.top + moved - (parseFloat(scrollPaddingTop) || 0) - view.top;
+  const controlBelow = box.bottom + moved + (parseFloat(scrollPaddingBottom) || 0) - view.bottom;
+  const below = error ? Math.max(controlBelow, error.bottom + moved - view.bottom) : controlBelow;
+  let distance = 0;
+  if (above < 0) distance = Math.floor(above);
+  // When both do not fit, the control stays in view, at the top edge.
+  else if (below > 0) distance = Math.min(Math.ceil(below), Math.floor(above));
+  if (before + distance !== region.scrollTop) region.scrollTo({ behavior: 'instant', top: before + distance });
+}
+
+// The error a control is described by, if it is on the page. Every field of
+// this dialog gives its error an id that ends in `-error`.
+function describingError(control: HTMLElement): HTMLElement | null {
+  const id = control.getAttribute('aria-describedby')?.split(' ').find((describedBy) => describedBy.endsWith('-error'));
+  return id === undefined ? null : document.getElementById(id);
+}
+
 // The laundry intake form (lifecycle spec §8.4.4, #160; #42 spec §4.13): a
 // customer found by server-side search, how the laundry reaches the shop and
 // how it comes back, each chosen once, and the logistics leg each choice
@@ -198,7 +237,7 @@ export function CreateLaundryOrderDialog({ onClose, onCreated, open, role, showA
     };
     const timer = setTimeout(() => {
       cancel();
-      focusField(field, values);
+      focusRejectedField(field, values);
     }, SERVER_ERROR_FOCUS_DELAY_MS);
     function cancel() {
       clearTimeout(timer);

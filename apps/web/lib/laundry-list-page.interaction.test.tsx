@@ -1597,6 +1597,76 @@ describe('/app/laundry intake dialog after a server rejection (#281)', () => {
     expect(document.activeElement).toBe(byId('laundry-intake-DROP_OFF'));
   });
 
+  // Rejects the fulfillment field and lays it out from `scrollTop`. Focus
+  // scrolls the region to `nativeScroll` first, as Chrome does: it centers a
+  // control that is out of view, which is further than needed.
+  async function rejectLaidOut(target: [number, number], error: [number, number], scrollTop: number, nativeScroll: number) {
+    openWithCustomer();
+    await submitCreate();
+    await reject(FULFILLMENT_MESSAGE);
+    const layout = layOut({ 'laundry-fulfillment-PICKUP': target, 'laundry-fulfillment-error': error }, scrollTop);
+    const radio = byId('laundry-fulfillment-PICKUP');
+    const focus = radio.focus.bind(radio);
+    radio.focus = () => {
+      focus();
+      layout.region.scrollTop = nativeScroll;
+    };
+    return layout;
+  }
+
+  it('T7: scrolls once, instantly, and only after focus has moved', async () => {
+    const { region, scrollTo } = await rejectLaidOut([900, 13], [980, 20], 0, 806);
+    const focusedAtScroll: (Element | null)[] = [];
+    const scroll = scrollTo.getMockImplementation()!;
+    scrollTo.mockImplementation((options) => {
+      focusedAtScroll.push(document.activeElement);
+      scroll(options);
+    });
+    wait(99);
+    expect(scrollTo).not.toHaveBeenCalled();
+    wait(1000);
+    expect(focusedAtScroll).toEqual([byId('laundry-fulfillment-PICKUP')]);
+    expect(scrollTo).toHaveBeenCalledWith({ behavior: 'instant', top: region.scrollTop });
+  });
+
+  // The error's own edge decides below (no margin); the target keeps the
+  // region's 4 px scroll padding.
+  it.each([
+    ['both are below the view', 0, 806, 800],
+    ['both are above the view', 1500, 806, 896],
+    ['only the error is out of view', 750, 750, 800],
+  ])('T8: scrolls the least that shows the field and its whole error when %s', async (_case, from, native, expected) => {
+    const { region } = await rejectLaidOut([900, 13], [980, 20], from, native);
+    wait(100);
+    expect(region.scrollTop).toBe(expected);
+  });
+
+  it.each([
+    ['from above', 0, 806],
+    ['with the field already in view', 880, 880],
+  ])('T9: puts the field at the top edge when it and its error do not both fit, %s', async (_case, from, native) => {
+    const { region } = await rejectLaidOut([900, 13], [1100, 40], from, native);
+    wait(100);
+    expect(region.scrollTop).toBe(896);
+  });
+
+  it('T10: shows the field alone when no visible error describes it, and scrolls nothing else', async () => {
+    openWithCustomer();
+    click('laundry-intake-COLLECTION');
+    chooseOption('laundry-collection-property', 'p1');
+    typeInto('laundry-collection-fee', '0');
+    await submitCreate();
+    click('laundry-collection-source-typed'); // while the request runs
+    await reject('collection.propertyId must be a UUID');
+    const { region, scrollTo } = layOut({ 'laundry-collection-source-typed': [900, 13] });
+    wait(100);
+    expect(document.activeElement).toBe(byId('laundry-collection-source-typed'));
+    expect(document.activeElement!.getAttribute('aria-describedby')).toBeNull();
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    expect(region.scrollTop).toBe(717);
+    for (let outer = region.parentElement; outer; outer = outer.parentElement) expect(outer.scrollTop).toBe(0);
+  });
+
   // Characterization tests: behavior the change must keep. T17 (both radios
   // invalid and described while the error shows, neither after the choice
   // changes) is the fulfillment test in the block above.
@@ -1651,6 +1721,30 @@ describe('/app/laundry intake dialog after a server rejection (#281)', () => {
     expect(document.activeElement).toBe(dialog());
     wait(1);
     expect(document.activeElement).toBe(byId('laundry-fulfillment-PICKUP'));
+  });
+
+  it('T14: client validation still focuses at once and asks for no scroll', async () => {
+    start();
+    openCreate();
+    act(() => byId('laundry-intake-DROP_OFF').focus());
+    const { region, scrollTo } = layOut({ 'laundry-customer': [900, 38] });
+    await submitCreate();
+    expect(byId('laundry-customer-error').textContent).toBe('Select a customer.');
+    expect(document.activeElement).toBe(customerField());
+    wait(1000);
+    expect(scrollTo).not.toHaveBeenCalled();
+    expect(region.scrollTop).toBe(0);
+  });
+
+  it.each([
+    ['well inside the view', 850],
+    ['1 px inside its bottom edge', 801],
+  ])('T18: does not scroll when the field and its whole error are already visible, the error %s', async (_case, from) => {
+    const { region, scrollTo } = await rejectLaidOut([900, 13], [980, 20], from, from);
+    wait(100);
+    expect(document.activeElement).toBe(byId('laundry-fulfillment-PICKUP'));
+    expect(scrollTo).not.toHaveBeenCalled();
+    expect(region.scrollTop).toBe(from);
   });
 
   it('T15: a failure that names no field moves no focus, then or later', async () => {
