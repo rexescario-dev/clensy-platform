@@ -10,7 +10,7 @@
 | M7 | **Approved** (round 2, 2026-10-26) by a fresh independent reviewer. Round 1 Returned one blocking finding, B1, fixed in `6836371`. See [M7 round 1](#m7-round-1--returned-2026-10-26) and [M7 round 2](#m7-round-2--approved-2026-10-26). |
 | M8 | **N/A**. See [M8](#m8--not-applicable). |
 | M9 | **Complete** (2026-10-26). See [M9](#m9--documentation-2026-10-26). |
-| Merge and closeout | Merged in PR [#210](https://github.com/rexescario-dev/clensy-platform/pull/210) (`edd6f9e`, 2026-10-26); #165 closed; follow-ups #211 and #212 filed. See [Closeout](#closeout-2026-10-26). |
+| Merge and closeout | Merged in PR [#210](https://github.com/rexescario-dev/clensy-platform/pull/210) (`edd6f9e`, 2026-10-26); #165 closed; follow-ups #211 and #212 filed. See [Closeout](#closeout-2026-10-26). #212 is resolved in [Post-closeout follow-ups](#post-closeout-follow-ups). |
 | Date | 2026-10-24 |
 | Tracking issue | [#165](https://github.com/rexescario-dev/clensy-platform/issues/165) "Laundry lifecycle actions". Epic [#154](https://github.com/rexescario-dev/clensy-platform/issues/154). Depends on [#156](https://github.com/rexescario-dev/clensy-platform/issues/156) (order page, merged in #183) and the laundry UI foundation (`laundryOrderActions`, merged). Follows [#166](https://github.com/rexescario-dev/clensy-platform/issues/166) (merged in #207), which owns the payment verbs and created the transition hook this slice extends. |
 | Branch | `feat/165-laundry-lifecycle-actions`, from `main` at `e2e73e9`, created at M6. One PR for this plan, its M5 record and the implementation. |
@@ -1131,6 +1131,50 @@ No workflow asset under `docs/workflows/` or installer-managed file changed.
 ### Next Gate
 
 **None — slice complete**
+
+## Post-closeout follow-ups
+
+### #212: race-matrix completeness (2026-12-23)
+
+Resolves the first two non-blocking observations of [M7 round 1](#m7-round-1--returned-2026-10-26), tracked as [#212](https://github.com/rexescario-dev/clensy-platform/issues/212). The owner approved the design and the test-only path on 2026-12-23.
+
+**Why M2–M5 were not re-run:** `CLAUDE.md`, "Follow-up work on a shipped slice". The changed files are one test and this record. No production code, configuration, migration or dependency changes. Steps 4 and 6 of the [race matrix](#race-matrix) already require both checks, so no requirement or task changes.
+
+| Observation | Resolution | Commit |
+| --- | --- | --- |
+| Step 4 does not check that the loser shows no failure alert | Each row compares the alerts in the loser's section with those before the race. It first lets the loser's async handler finish, so an alert raised after an `await` is caught. | `39b122a` |
+| Step 6 checks only the second control | After the winner settles, each row checks that the Weighing, Price, Invoice and Actions sections show the same buttons as before the race, and that no button or input there, or in an open dialog, is disabled. | `39b122a` |
+
+The Services editor is not covered: it sends no mutation and stays outside the lock (decision c). No fixture needed the exceptions #212 allows for at step 6. No production defect was found.
+
+**Break runs (author).** The new assertions pin existing behavior, so they are characterization tests. Each break was applied outside the commit and restored. The previous test file passed all twelve rows under every break.
+
+| Break | Rows that failed | Failing assertion |
+| --- | --- | --- |
+| Every refusal path raises a failure alert, synchronously | M1–M12 | loser's alerts |
+| The same, after an `await` | M1–M12 (none when the test's wait is removed, so the wait is needed) | loser's alerts |
+| Destructive Actions buttons stay disabled after the lock is released | M1–M12 | disabled controls |
+| Destructive Actions buttons disappear after the lock is released | M1–M12 | section buttons |
+| An open dialog's Cancel stays disabled | M2, M4, M6 (the rows with a dialog still open) | disabled controls |
+| The weight input stays disabled | M3–M6, M11, M12 (the rows that render it) | disabled controls |
+
+**Checks.** Interaction file 73/73, including M1–M12 and H1. `web` tests 3064/3064. `web` lint and `tsc --noEmit` exit 0. Build and e2e were not run locally (one web test file changes); CI runs the required checks.
+
+**M7: Approved for merge** (2026-12-23), by a fresh independent agent (Opus) that did not implement the change. It reviewed `39b122a` against `cbce273`, with no blocking findings. It re-ran the checks above with the same results, plus ten repeat runs of the interaction file, all passing. Its own break runs made the new assertions fail in every row that renders the broken control. Non-blocking observations, not changed:
+
+- The Services section is left out, which is correct under decision (c).
+- The matrix checks section alerts, not toasts; #212 and step 4 ask only for alerts.
+- The wait before the alert check covers promise work, not timers. No refusal path uses a timer.
+
+| Gate | Outcome |
+| --- | --- |
+| M1 | Installed prompt library present |
+| M2–M5 | Not re-run (test-only path); spec and plan stay Accepted |
+| M6 | Complete (`39b122a`) |
+| M7 | Approved for merge (independent) |
+| M8 | N/A |
+| M9 | Complete (this record) |
+| M10 | N/A (no workflow asset changed) |
 
 ## Verification gates
 

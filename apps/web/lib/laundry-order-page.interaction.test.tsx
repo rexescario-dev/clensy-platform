@@ -1460,6 +1460,40 @@ describe('order page lifecycle actions (#165)', () => {
       startProcessing: () => buttonIn('actions', 'Start processing')!,
     };
 
+    // The section where each control's owner shows its failure alert.
+    const OWNER_SECTION: Record<keyof typeof controls, string> = {
+      confirmCancel: 'actions',
+      confirmPrice: 'price',
+      confirmReject: 'actions',
+      generate: 'invoice',
+      markPaid: 'invoice',
+      recordWeight: 'weighing',
+      startProcessing: 'actions',
+    };
+
+    function alertsIn(name: string): string[] {
+      return [...section(name).querySelectorAll('[role="alert"]')].map((alert) => alert.textContent ?? '');
+    }
+
+    const MUTATION_SECTIONS = ['weighing', 'price', 'invoice', 'actions'];
+
+    // The buttons of the sections that send mutations, without an open
+    // dialog's: a winning dialog closes when it settles.
+    function sectionButtons(): string[] {
+      return MUTATION_SECTIONS.flatMap((name) =>
+        controlsIn(name)
+          .filter((button) => !button.closest('[role="dialog"]'))
+          .map((button) => `${name}: ${button.textContent}`),
+      );
+    }
+
+    // Every disabled button or input in those sections or an open dialog.
+    function disabledControls(): string[] {
+      const roots = [...MUTATION_SECTIONS.map(section), dialog()].filter((element) => element !== null);
+      const found = roots.flatMap((element) => [...element.querySelectorAll<HTMLButtonElement | HTMLInputElement>('button, input')]);
+      return [...new Set(found)].filter((control) => control.disabled).map((control) => control.textContent || control.id);
+    }
+
     // How each winner settles, by row outcome, then its refetch with the
     // order unchanged, so the loser's control is still offered after.
     async function settleWinner(spy: Spy, outcome: 'errors' | 'missing' | 'rejection' | 'success', status: string) {
@@ -1541,6 +1575,8 @@ describe('order page lifecycle actions (#165)', () => {
       const second = controls[r.second]();
       expect(first.disabled).toBe(false);
       expect(second.disabled).toBe(false);
+      const alertsBefore = alertsIn(OWNER_SECTION[r.second]);
+      const buttonsBefore = sectionButtons();
       // Step 3: the race, in one act.
       probe.log.length = 0;
       const shared = r.winner === r.loser;
@@ -1579,10 +1615,18 @@ describe('order page lifecycle actions (#165)', () => {
       } else {
         expect(second.disabled).toBe(true);
       }
+      // The loser shows no failure alert (#212). Its async handler may go on
+      // after the click, so let it finish; the winner stays pending.
+      await act(async () => {});
+      expect(alertsIn(OWNER_SECTION[r.second])).toEqual(alertsBefore);
       // Step 5: the winner settles.
       await settleWinner(r.winner, r.outcome, r.status);
-      // Step 6: released; a fresh click on the second control sends.
+      // Step 6: released. The refetch leaves the status unchanged, so every
+      // control is offered again and enabled (#212); a fresh click on the
+      // second control sends.
       if (r.estimate && r.second === 'confirmPrice') await settle(3);
+      expect(sectionButtons()).toEqual(buttonsBefore);
+      expect(disabledControls()).toEqual([]);
       const again = controls[r.second]();
       expect(again.disabled).toBe(false);
       const loserBefore = spyCalls(r.loser);
