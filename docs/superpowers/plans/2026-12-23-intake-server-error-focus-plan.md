@@ -225,7 +225,8 @@ Authorized by the owner on 2026-12-23: Tasks 0–6 and M7, with local commits, s
 - Normal speed: 5 valid trials, error spoken once in each. Slowed 6×: 6 valid trials, once in each.
 - In all 12 the error was wholly hidden before the move, the dialog scrolled, and the whole error was visible after.
 - Trial A4 (normal speed) is invalid: Orca did not speak "Create order" before the submission, for a reason not found. It spoke the error once. It is not counted.
-- Orca's raw log holds 12 announcements of the error for 12 submissions.
+- In the trials' own window (16:24:46–16:25:57), Orca's raw log holds 12 announcements of the error for 12 submissions. Later ones in the same log come from the visibility runs made while Orca was still on.
+- Three trials did not start at the top (A1 at 30 px, A6 and B4 at 6 px), because Orca had scrolled before the submission. All 12 ended at 74 px.
 
 **Task 4, visibility: PASS, on the second set of runs**
 - Three runs each, visible px of the error before and after: 375×812, 26 then 40 of 40; 375×667, 0 then 40 of 40; 1280×600, 0 then 20 of 20; return-delivery fee at 1280×600 from the top, 0 then 40 of 40. The control was whole, the scroll was exactly the minimum (14, 159, 54 and 700 px), and nothing else scrolled.
@@ -233,12 +234,26 @@ Authorized by the owner on 2026-12-23: Tasks 0–6 and M7, with local commits, s
 - **The first set was contaminated and is kept.** Orca was still running from Task 3. In one 1280×600 run the page behind the dialog scrolled 16 px, and in one "Access notes" run the region scrolled again and hid the error.
 - **Cause:** Orca reads a page aloud after it loads and scrolls Chrome as it reads, and the test reloads the page seconds before each submission. In traced repeats, 7 of 108 runs had such a scroll with Orca running and 0 of 108 without. The dialog's own code scrolled once in each traced case, before the extra scroll. Orca's log shows none of its own scrolls between a submission and its measurement in Task 3.
 
+- **Scrollbars:** these runs hide them. With scrollbars shown, as in Task 3 and for real users, the error at 1280×600 wraps to two lines (40 px) and the scroll is 74 px. It was wholly visible in Task 3's 12 trials.
+
 **Task 5, regression: PASS**
 - C1, C3, C4, C5, C6, C7 and C8 pass, 2 runs each. In C4 the error was not spoken during the change either.
 - Recorded only, 3 valid trials each, spoken once in every one: the customer error (nothing needed to scroll) and the return-delivery fee error (the dialog scrolled).
 
 **Limits**
 - A user who submits while Orca is still reading the page aloud can have Orca scroll the error away again. This is Orca's behavior and is not changed here.
+- The headed Orca runs reported no request outside the simulation, but that line was printed and not saved. The headless files do record it.
 - The spec's §10 limits stand: the fix relies on timing, the rejection was simulated, and NVDA, VoiceOver and JAWS were not tested.
 
-**Evidence:** `evidence/281/` in the clensy-platform folder of the owner's ContextForge checkout, batches `20261223-focus-experiment` and `20261223-m6-verification`. Not yet committed there, so no commit can be cited.
+**Evidence:** `evidence/281/` in the clensy-platform folder of the owner's ContextForge checkout, batches `20261223-focus-experiment`, `20261223-m6-verification` and `20261223-m7-review`. Not yet committed there, so no commit can be cited.
+
+## M7 code review, 2026-12-23
+
+- **Verdict: Approved for merge**, on `b743a17`, by a fresh independent reviewer who wrote none of the spec, plan, code or evidence. No blockers. The approval authorizes no push, PR or merge.
+- The reviewer reran the target tests, web type-check, lint and build, repeated Task 4 on a separate build, made 25 mutations, and checked the Orca results against the raw logs.
+- **Fixed after the review, records only:** the archive index now marks the redacted extracts and the withheld raw logs, and the wording above names the log window, the starting positions, the scrollbar difference and the unsaved line.
+- **Open, none a defect:**
+  - Four mutations survive the tests: removing the `open` guard, removing the "region does not overflow" return, `useEffect` instead of `useLayoutEffect`, and not cancelling inside the timer. No test uses fractional pixels.
+  - `rejection` is never cleared. This is safe because the page remounts the dialog on each opening; a caller that reopened it without remounting could get a stale focus move.
+  - The scroll step does not adjust for CSS `zoom`, which the app does not use.
+- **Self-review** of the docs-only commit that adds this section: it changes this file alone, and the code blobs are the ones reviewed.
