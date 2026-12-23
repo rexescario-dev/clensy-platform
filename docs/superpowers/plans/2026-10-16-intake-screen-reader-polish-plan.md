@@ -4,7 +4,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | **Accepted (revision 3)** at M5, 2026-10-16. M6 complete ([Execution record](#execution-record)); M7 **Approved for merge** (independent review); M8 N/A; M9 complete; merged in PR [#190](https://github.com/rexescario-dev/clensy-platform/pull/190) (`9fd0ef6`); M10 validated (after merge, in a follow-up docs PR). Browser check and screen-reader pass **NOT RUN** (owner action before #181 closes). |
+| Status | **Accepted (revision 3)** at M5, 2026-10-16. M6 complete ([Execution record](#execution-record)); M7 **Approved for merge** (independent review); M8 N/A; M9 complete; merged in PR [#190](https://github.com/rexescario-dev/clensy-platform/pull/190) (`9fd0ef6`); M10 validated (after merge, in a follow-up docs PR). Browser check and screen-reader pass were **NOT RUN** at closeout. Manual pass run with Orca on 2026-12-23: **two checks failed**, and the services editor visual check is still NOT RUN ([record](#manual-accessibility-pass--2026-12-23)). #181 stays open. |
 | M5 decision | **Accepted** — 2026-10-16, revision 3 (`9d43bea`), by the owner, after a third pass: "M5: Accept. The plan is ready to proceed to M6 native execution." M5-5, M5-6 and M5-7 are resolved. One execution-time check, not a blocker: verify that the query-recording mock exposes the asserted variables in the documented shape, and that the popup assertions target the actual visible result container. Conditions: record actual test results rather than treating predicted red-phase counts as pass criteria; investigate unexpected failures; do not broaden scope. M7 MUST be a fresh, independent review. The acceptance does not authorize a push or any other external action. |
 | M5 history | First pass (2026-10-16, owner): **Returned for Revision**, findings M5-1 to M5-4, resolved in [Revision 2 (M5 review 1)](#revision-2-m5-review-1). Second pass (2026-10-16, owner, reviewed `e37ca44`): **Returned for Revision**, findings M5-5 to M5-7. The reviewer recorded M5-1 to M5-4 as satisfactory. M5-5 to M5-7 are resolved in [Revision 3 (M5 review 2)](#revision-3-m5-review-2). The owner directs **native** execution once accepted, with the required fresh, independent M7 review. |
 | Date | 2026-10-16 |
@@ -1274,6 +1274,103 @@ Every asset `workflow.yaml` lists exists. `git diff 8c7a11b 9fd0ef6 -- docs/work
 5. **The plan's code passed the repo's custom lint rules on first run** (unlike #158 and #162). The M5 reviews' focus on test design (M5-2, M5-5, M5-6) produced tests that pinned the request, the response and the node identity, not only the announced text.
 
 Gate: **Workflow validated.**
+
+### Manual accessibility pass — 2026-12-23
+
+**Outcome: two checks failed, and the original manual scope is not complete.** Both failures concern how the server's fulfillment error is presented. The services editor's visual check from Task 4 Step 3 is still NOT RUN. This record does not claim full accessibility conformance.
+
+**Method.** Run under the [Orca pass specification](../specs/2026-12-23-intake-orca-accessibility-pass-design.md) (Accepted, revision 2). With the owner's authorization, Orca 45.0 was used **as a substitute** for the NVDA or VoiceOver named in Task 4 Step 3. **NVDA and VoiceOver: NOT TESTED.**
+
+| Item | Value |
+| --- | --- |
+| Application | local `web` and `api` images built from `main` at `b39545a` |
+| Browser | Google Chrome 154.0.8037.57 |
+| Input | automated key presses and text entry |
+| Role | `TENANT_OWNER` (the plan named `OPS_MANAGER`) |
+| Speech evidence | Orca's log of text sent to speech, one run |
+| Visual evidence | headless Chrome screenshots and measurements |
+
+#### Passed
+
+| Check | Result |
+| --- | --- |
+| C1 Option names and descriptions | **PASS.** Each fulfillment radio is spoken by its title, with its description once |
+| C3 Both options marked invalid while the error shows | **PASS**, as a state exposed in the accessibility tree. Not spoken: see Limitations |
+| C4 Error gone after changing the choice | **PASS.** On a fresh focus the error is not spoken, and neither radio is invalid or described by it |
+| C5 "Searching…" | **PASS.** Spoken once per search |
+| C6 "No customers match." | **PASS.** Spoken once |
+| C7 "More customers match…" | **PASS.** Spoken once (simulated response) |
+| C8 "Unable to search customers." | **PASS.** Spoken once (simulated failure) |
+
+#### Failed
+
+| Check | Result |
+| --- | --- |
+| C2 Fulfillment error announced once | **FAIL.** Spoken twice, about 6 ms apart: once with the focus change, and again after a description-changed event for the same radio |
+| V1 Intake dialog appearance | **FAIL.** After the rejection the fulfillment error can be partly or fully hidden until the dialog is scrolled |
+
+**V1 detail.** The specification defines V1 as one check, so it fails as a whole.
+
+| Viewport | Error visible after the rejection | Result |
+| --- | --- | --- |
+| 1280×800 | 20 of 20 px | PASS |
+| 375×812 | 6 of 40 px | **FAIL** |
+| 375×667 | 0 of 40 px | **FAIL** |
+| 1280×600 | 0 of 20 px | **FAIL** |
+| 375×900 | 40 of 40 px | PASS |
+
+The problem depends on available height, not only on width. No other layout problem was seen in the states captured at 1280×800 and 375×812.
+
+#### Not run
+
+| Check | Result |
+| --- | --- |
+| Services editor visual check (Task 4 Step 3) | **NOT RUN.** It is separate from V1, which covered only the intake dialog |
+| NVDA and VoiceOver | **NOT TESTED** |
+
+#### #181 acceptance criteria
+
+| Criterion | Status |
+| --- | --- |
+| 1. Fulfillment error announced once; group marked invalid while it shows | **Not met.** Marked invalid: yes. Announced once: no |
+| 2. Each radio's name is its title; description read once | **Met with Orca** when moving to and between the options |
+| 3. Search messages announced on change, without duplicates | **Met with Orca** |
+| 4a. Static and jsdom tests updated | **Met.** Updated in PR #190 |
+| 4b. No copy change | **Met.** PR #190 changes no message file |
+| 4c. No visual change beyond what the fix needs | **Not verified.** Inspecting the code found no unrelated visual change, but that does not satisfy this criterion. Owner decision: PENDING |
+
+**Criterion 4c in detail.**
+- **What the code shows.** PR #190 changes no stylesheet, `@clensy/ui` file or existing class string in the affected components. It adds one status element, with the visually hidden `sr-only` class. It also moves focus after a server rejection, which can show a focus ring and is part of the fix. Static tests pin the classes of the search lines and the fulfillment error, but not of every element.
+- **What M7 covered.** M7 found no copy or class change. It **declined to judge visual appearance**, because the browser check had not been run.
+- **What cannot be shown.** There are no screenshots from before PR #190, so equivalence at runtime is not proven. The 2026-12-23 screenshots show the dialog after later changes as well (#42, #182, #272), so they cannot isolate PR #190's effect.
+- V1's failure describes the current dialog. It does not establish that PR #190 caused it.
+
+#### Additional observations (not acceptance failures)
+
+- Orca did not speak "This choice is fixed at intake." when focus entered the fulfillment group.
+- When the choice changed after the error, Orca spoke the new option's description twice, without the error.
+
+#### Limitations
+
+- Orca 45.0 has no spoken "invalid" for radio buttons. The pass shows that state exposed, not spoken.
+- The fulfillment error was simulated, because the form cannot produce it. The response used the same shape as the captured `createCustomer` validation error.
+- The "More customers match…" count and the search failure were simulated. One search was delayed so that "Searching…" lasted long enough.
+- V1's failure was found before the speech checks. The owner then approved continuing. C3 and C4 ran in the same scripted run as C2, before C2's duplicate announcement was judged. They are results from that one run, not independent confirmation.
+- The raw Orca log was discarded because it contained text from an unrelated window. Only a redacted extract remains.
+
+**Side effects.** No code was changed, and no orders or customers were created. Before the pass, the local containers were rebuilt and `CreateLaundryLogistics1791216000000` was applied to the local `clensy` database.
+
+**Follow-up issue:** PENDING, not created.
+**Owner acceptance of the failed and not-run checks:** PENDING.
+**Evidence:** redacted copies archived at `rexescario-dev/context-forge@8d86ae50a3932f91799300d3a2dece486f1056a7:repositories/clensy-platform/evidence/181/20261223-orca-pass/` ([context-forge PR #285](https://github.com/rexescario-dev/context-forge/pull/285)). `INDEX.md` in the parent folder lists what is archived and what was withheld.
+
+#### Stage records for the pass
+
+No new implementation plan (M4, M5) was written: the pass runs this plan's Task 4 Step 3 under the Orca pass specification. No code was written (M6).
+
+- **M8: N/A.** The pass changed no code, so there is nothing to refactor. The two failures are behavior changes, which M8 may not make; they need new work.
+- **M9: Complete (2026-12-23).** Scope: this plan's Status row and this record, the [Orca pass specification](../specs/2026-12-23-intake-orca-accessibility-pass-design.md) (added as accepted at M3), and its row in the [design records index](../README.md). All are content updates caused by the pass. Relative links, headings, status wording and terminology were checked. No product semantics or code changed.
+- **M10: N/A.** The pass changed no workflow asset (`docs/workflows/`, `.claude/`, `workflow.yaml`). M10 applies only when a slice does (process specification §2.12).
 
 ## Slice Completion Report (final)
 
