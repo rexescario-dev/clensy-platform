@@ -180,6 +180,7 @@ vi.mock('@clensy/client', () => {
 });
 
 const { default: LaundryPage } = await import('../app/app/laundry/page');
+const { CreateLaundryOrderDialog } = await import('../components/laundry/create-laundry-order-dialog');
 
 const nativeReplaceState = window.history.replaceState.bind(window.history);
 
@@ -1768,5 +1769,115 @@ describe('/app/laundry intake dialog after a server rejection (#281)', () => {
       expect(error.closest('[role="alert"], [role="status"], [role="log"], [aria-live]')).toBeNull();
     }
     expect(dialog()!.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  // The page rebuilds the dialog each time it opens. These hold for a caller
+  // that keeps one instance and only toggles `open`.
+  function showDialog(open: boolean) {
+    act(() =>
+      root.render(
+        <ToastProvider>
+          <CreateLaundryOrderDialog
+            open={open}
+            onClose={() => {}}
+            onCreated={() => {}}
+            role="TENANT_OWNER"
+            showAddCustomerLink={false}
+          />
+        </ToastProvider>,
+      ),
+    );
+  }
+
+  it.each([
+    ['after the move was made', 100],
+    ['during the wait', 50],
+  ])('T19: a dialog closed %s and reopened without a rebuild does not repeat the move', async (_case, before) => {
+    showDialog(true);
+    chooseCustomer();
+    await submitCreate();
+    await reject(FULFILLMENT_MESSAGE);
+    wait(before);
+    showDialog(false);
+    wait(1000);
+    showDialog(true);
+    const initial = document.activeElement;
+    expect(initial).not.toBe(byId('laundry-fulfillment-PICKUP'));
+    wait(1000);
+    expect(document.activeElement).toBe(initial);
+  });
+
+  it('T20: a rejection that arrives while the dialog is closed moves no focus, then or after it reopens', async () => {
+    showDialog(true);
+    chooseCustomer();
+    await submitCreate();
+    showDialog(false);
+    const added = vi.spyOn(document, 'addEventListener');
+    await reject(FULFILLMENT_MESSAGE);
+    expect(added.mock.calls.filter(([type]) => type === 'focusin')).toEqual([]);
+    const focused = document.activeElement;
+    wait(1000);
+    expect(document.activeElement).toBe(focused);
+    showDialog(true);
+    const initial = document.activeElement;
+    expect(initial).not.toBe(byId('laundry-fulfillment-PICKUP'));
+    wait(1000);
+    expect(document.activeElement).toBe(initial);
+  });
+
+  it('T21: does not scroll a region whose content does not overflow', async () => {
+    const { region, scrollTo } = await rejectLaidOut([900, 13], [980, 20], 0, 0);
+    Object.defineProperty(region, 'scrollHeight', { configurable: true, value: 200 });
+    wait(100);
+    expect(document.activeElement).toBe(byId('laundry-fulfillment-PICKUP'));
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the error ends below the view', 0, 806, 801],
+    ['the field starts above the view', 1500, 806, 896],
+  ])('T22: rounds a fractional distance so that nothing stays cut off when %s', async (_case, from, native, expected) => {
+    const { region } = await rejectLaidOut([900.6, 13], [980.3, 20], from, native);
+    wait(100);
+    expect(region.scrollTop).toBe(expected);
+  });
+
+  it('T23: stops watching focus once the move is made', async () => {
+    openWithCustomer();
+    await submitCreate();
+    const added = vi.spyOn(document, 'addEventListener');
+    const removed = vi.spyOn(document, 'removeEventListener');
+    const watchers = (spy: { mock: { calls: unknown[][] } }) =>
+      spy.mock.calls.filter(([type]) => type === 'focusin').map(([, listener]) => listener);
+    await reject(FULFILLMENT_MESSAGE);
+    expect(watchers(added)).toHaveLength(1);
+    expect(watchers(removed)).toEqual([]);
+    wait(100);
+    expect(watchers(removed)).toEqual(watchers(added));
+  });
+
+  // A mutation observer runs right after the commit that shows the error, and
+  // before React's passive effects when `act` is not flushing them.
+  it('T24: is already watching focus when the errors appear on the page', async () => {
+    openWithCustomer();
+    await submitCreate();
+    const added = vi.spyOn(document, 'addEventListener');
+    const environment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    let watching: boolean | undefined;
+    const observer = new MutationObserver(() => {
+      if (watching !== undefined || !document.getElementById('laundry-fulfillment-error')) return;
+      watching = added.mock.calls.some(([type]) => type === 'focusin');
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    vi.useRealTimers();
+    environment.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      nav.rejectReceive({ graphQLErrors: [{ extensions: { originalError: { message: [FULFILLMENT_MESSAGE] } } }] });
+      await vi.waitFor(() => expect(watching).toBeDefined());
+    } finally {
+      observer.disconnect();
+      environment.IS_REACT_ACT_ENVIRONMENT = true;
+    }
+    expect(watching).toBe(true);
   });
 });

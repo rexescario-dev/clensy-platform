@@ -220,6 +220,7 @@ export function CreateLaundryOrderDialog({ onClose, onCreated, open, role, showA
   const validateAndCreate = form.handleSubmit(handleValid, handleInvalid);
 
   const cancelFocusMove = useRef<(() => void) | null>(null);
+  const handledRejection = useRef<ServerRejection | null>(null);
   // The wait starts when the errors are committed to the page, not when they
   // are set: `setRejection` is batched with every `setError` before it. The
   // move is dropped when the dialog closes or unmounts (the cleanup), when
@@ -227,8 +228,12 @@ export function CreateLaundryOrderDialog({ onClose, onCreated, open, role, showA
   // another control (#281 spec §6.1). The dialog panel is not a control, and
   // neither focus on the target nor focus returning to the control that had
   // it when the wait began, as after a window switch, is a move to another.
+  // Each rejection is handled once, so reopening the dialog without a new
+  // `key` does not start the wait again.
   useLayoutEffect(() => {
-    if (!open || !rejection) return;
+    if (!rejection || handledRejection.current === rejection) return;
+    handledRejection.current = rejection;
+    if (!open) return;
     const { field, values } = rejection;
     const focusedAtStart = document.activeElement;
     const onFocusIn = ({ target }: FocusEvent) => {
