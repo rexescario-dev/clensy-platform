@@ -4,7 +4,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | **Accepted (revision 3)** at M5, 2026-10-16. M6 complete ([Execution record](#execution-record)); M7 **Approved for merge** (independent review); M8 N/A; M9 complete; merged in PR [#190](https://github.com/rexescario-dev/clensy-platform/pull/190) (`9fd0ef6`); M10 validated (after merge, in a follow-up docs PR). Browser check and screen-reader pass were **NOT RUN** at closeout. Manual pass run with Orca on 2026-12-23: **two checks failed**, and the services editor visual check is still NOT RUN ([record](#manual-accessibility-pass--2026-12-23)). #181 stays open. |
+| Status | **Accepted (revision 3)** at M5, 2026-10-16. M6 complete ([Execution record](#execution-record)); M7 **Approved for merge** (independent review); M8 N/A; M9 complete; merged in PR [#190](https://github.com/rexescario-dev/clensy-platform/pull/190) (`9fd0ef6`); M10 validated (after merge, in a follow-up docs PR). Browser check and screen-reader pass were **NOT RUN** at closeout. Manual pass run with Orca on 2026-12-23: **two checks failed**, and the services editor visual check was NOT RUN and is waived ([record](#manual-accessibility-pass--2026-12-23)). #181 was closed by owner decision on 2026-12-23; the two failures are tracked in [#281](https://github.com/rexescario-dev/clensy-platform/issues/281). |
 | M5 decision | **Accepted** — 2026-10-16, revision 3 (`9d43bea`), by the owner, after a third pass: "M5: Accept. The plan is ready to proceed to M6 native execution." M5-5, M5-6 and M5-7 are resolved. One execution-time check, not a blocker: verify that the query-recording mock exposes the asserted variables in the documented shape, and that the popup assertions target the actual visible result container. Conditions: record actual test results rather than treating predicted red-phase counts as pass criteria; investigate unexpected failures; do not broaden scope. M7 MUST be a fresh, independent review. The acceptance does not authorize a push or any other external action. |
 | M5 history | First pass (2026-10-16, owner): **Returned for Revision**, findings M5-1 to M5-4, resolved in [Revision 2 (M5 review 1)](#revision-2-m5-review-1). Second pass (2026-10-16, owner, reviewed `e37ca44`): **Returned for Revision**, findings M5-5 to M5-7. The reviewer recorded M5-1 to M5-4 as satisfactory. M5-5 to M5-7 are resolved in [Revision 3 (M5 review 2)](#revision-3-m5-review-2). The owner directs **native** execution once accepted, with the required fresh, independent M7 review. |
 | Date | 2026-10-16 |
@@ -1277,7 +1277,7 @@ Gate: **Workflow validated.**
 
 ### Manual accessibility pass — 2026-12-23
 
-**Outcome: two checks failed, and the original manual scope is not complete.** Both failures concern how the server's fulfillment error is presented. The services editor's visual check from Task 4 Step 3 is still NOT RUN. This record does not claim full accessibility conformance.
+**Outcome: two checks failed, and the original manual scope is not complete.** Both failures concern how the server's fulfillment error is presented. The services editor's visual check from Task 4 Step 3 was NOT RUN; the owner waived it. This record does not claim full accessibility conformance.
 
 **Method.** Run under the [Orca pass specification](../specs/2026-12-23-intake-orca-accessibility-pass-design.md) (Accepted, revision 2). With the owner's authorization, Orca 45.0 was used **as a substitute** for the NVDA or VoiceOver named in Task 4 Step 3. **NVDA and VoiceOver: NOT TESTED.**
 
@@ -1325,7 +1325,7 @@ The problem depends on available height, not only on width. No other layout prob
 
 | Check | Result |
 | --- | --- |
-| Services editor visual check (Task 4 Step 3) | **NOT RUN.** It is separate from V1, which covered only the intake dialog |
+| Services editor visual check (Task 4 Step 3) | **NOT RUN.** It is separate from V1, which covered only the intake dialog. Waived by the owner on 2026-12-23 |
 | NVDA and VoiceOver | **NOT TESTED** |
 
 #### #181 acceptance criteria
@@ -1337,7 +1337,7 @@ The problem depends on available height, not only on width. No other layout prob
 | 3. Search messages announced on change, without duplicates | **Met with Orca** |
 | 4a. Static and jsdom tests updated | **Met.** Updated in PR #190 |
 | 4b. No copy change | **Met.** PR #190 changes no message file |
-| 4c. No visual change beyond what the fix needs | **Not verified.** Inspecting the code found no unrelated visual change, but that does not satisfy this criterion. Owner decision: PENDING |
+| 4c. No visual change beyond what the fix needs | **Not verified.** Inspecting the code found no unrelated visual change, but that does not satisfy this criterion. Accepted by the owner as unverified on 2026-12-23 |
 
 **Criterion 4c in detail.**
 - **What the code shows.** PR #190 changes no stylesheet, `@clensy/ui` file or existing class string in the affected components. It adds one status element, with the visually hidden `sr-only` class. It also moves focus after a server rejection, which can show a focus ring and is part of the fix. Static tests pin the classes of the search lines and the fulfillment error, but not of every element.
@@ -1360,8 +1360,8 @@ The problem depends on available height, not only on width. No other layout prob
 
 **Side effects.** No code was changed, and no orders or customers were created. Before the pass, the local containers were rebuilt and `CreateLaundryLogistics1791216000000` was applied to the local `clensy` database.
 
-**Follow-up issue:** PENDING, not created.
-**Owner acceptance of the failed and not-run checks:** PENDING.
+**Follow-up issue:** [#281](https://github.com/rexescario-dev/clensy-platform/issues/281), for C2 and V1.
+**Owner decision (2026-12-23):** #181 is closed with C2 and V1 failed and tracked in #281, the services editor visual check waived, and criterion 4c accepted as unverified. NVDA and VoiceOver were not tested. Recorded in the [closing comment](https://github.com/rexescario-dev/clensy-platform/issues/181#issuecomment-7974351324).
 **Evidence:** redacted copies archived at `rexescario-dev/context-forge@8d86ae50a3932f91799300d3a2dece486f1056a7:repositories/clensy-platform/evidence/181/20261223-orca-pass/` ([context-forge PR #285](https://github.com/rexescario-dev/context-forge/pull/285)). `INDEX.md` in the parent folder lists what is archived and what was withheld.
 
 #### Stage records for the pass
@@ -1405,7 +1405,7 @@ No new implementation plan (M4, M5) was written: the pass runs this plan's Task 
 | Build | **Passed** (`@clensy/web build`; CI Release gate) |
 | Package validation | **Passed** (no API, client, `@clensy/ui`, validation, i18n or `docs/workflows` change) |
 
-Manual: the browser check and the screen-reader pass are **NOT RUN**. The owner runs them before #181 closes.
+Manual: the browser check and the screen-reader pass were **NOT RUN** when this report was written (2026-10-16). For the later pass and the owner's closing decision, see [Manual accessibility pass](#manual-accessibility-pass--2026-12-23).
 
 ### Next Gate
 
