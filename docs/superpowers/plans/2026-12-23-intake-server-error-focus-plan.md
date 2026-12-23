@@ -204,3 +204,41 @@ None of these changes a task or a requirement.
 - **T12:** put focus on the control before the wait starts, because doing it during the wait cancels the move.
 - **T14:** stub an overflowing layout, and also try a break that calls the scroll step.
 - **Gate 3:** the request to the owner names the deletion of the raw Orca files. Keep them until M7 is finished, so the reviewer can check the extract.
+
+## Execution record (M6), 2026-12-23
+
+Authorized by the owner on 2026-12-23: Tasks 0–6 and M7, with local commits, simulated-API browser runs, Orca on the desktop, and a local evidence copy. Not authorized: push, PR, merge, deployment, ticket updates, or ContextForge commits.
+
+**Code**
+- Commits: `4394b8e` (Task 1), `9b7ad60` (Task 2, cancellation), `b7d03ca` (Task 2, visibility).
+- Every check below ran on `b7d03ca`: `create-laundry-order-dialog.tsx` is blob `d2e6062baa8d7a8cf37ca89e0d26a90730c53dd0`, and the interaction test file is blob `63d1539ea883bff8ea62f3470dcd4dba72131b4e`.
+- Versions: Orca 45.0, Google Chrome 154.0.8037.57, Node v20.20.0.
+
+**Automated tests**
+- Baseline on unchanged code: 53 of 53 in the target file; type-check and lint clean.
+- Failed first, as planned: T1 (3 cases) and T2 on the old code; T3–T6 (8 cases) on Task 1's code; T7–T10 (7 cases) before the scroll step.
+- Now: 82 of 82 in the target file. `pnpm test` (10 of 10 tasks; web 3093 tests), `pnpm lint` (6 of 6), the web type-check and the web build all pass.
+- Break runs, none committed. Each made its named test fail: T11 (1 break), T12 (2), T13 (2), T14 (2), T15 (1), T16 (2), T17 (1), T18 (2).
+
+**Task 3, the deciding Orca check: PASS**
+- 1280×600, production build. 12 trials were fixed in advance and all are reported.
+- Normal speed: 5 valid trials, error spoken once in each. Slowed 6×: 6 valid trials, once in each.
+- In all 12 the error was wholly hidden before the move, the dialog scrolled, and the whole error was visible after.
+- Trial A4 (normal speed) is invalid: Orca did not speak "Create order" before the submission, for a reason not found. It spoke the error once. It is not counted.
+- Orca's raw log holds 12 announcements of the error for 12 submissions.
+
+**Task 4, visibility: PASS, on the second set of runs**
+- Three runs each, visible px of the error before and after: 375×812, 26 then 40 of 40; 375×667, 0 then 40 of 40; 1280×600, 0 then 20 of 20; return-delivery fee at 1280×600 from the top, 0 then 40 of 40. The control was whole, the scroll was exactly the minimum (14, 159, 54 and 700 px), and nothing else scrolled.
+- "Access notes" (recorded only): 40 of 40 after a key press and after a mouse click, 3 runs each.
+- **The first set was contaminated and is kept.** Orca was still running from Task 3. In one 1280×600 run the page behind the dialog scrolled 16 px, and in one "Access notes" run the region scrolled again and hid the error.
+- **Cause:** Orca reads a page aloud after it loads and scrolls Chrome as it reads, and the test reloads the page seconds before each submission. In traced repeats, 7 of 108 runs had such a scroll with Orca running and 0 of 108 without. The dialog's own code scrolled once in each traced case, before the extra scroll. Orca's log shows none of its own scrolls between a submission and its measurement in Task 3.
+
+**Task 5, regression: PASS**
+- C1, C3, C4, C5, C6, C7 and C8 pass, 2 runs each. In C4 the error was not spoken during the change either.
+- Recorded only, 3 valid trials each, spoken once in every one: the customer error (nothing needed to scroll) and the return-delivery fee error (the dialog scrolled).
+
+**Limits**
+- A user who submits while Orca is still reading the page aloud can have Orca scroll the error away again. This is Orca's behavior and is not changed here.
+- The spec's §10 limits stand: the fix relies on timing, the rejection was simulated, and NVDA, VoiceOver and JAWS were not tested.
+
+**Evidence:** `evidence/281/` in the clensy-platform folder of the owner's ContextForge checkout, batches `20261223-focus-experiment` and `20261223-m6-verification`. Not yet committed there, so no commit can be cited.
