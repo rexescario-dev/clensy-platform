@@ -174,7 +174,7 @@ Archive location for all evidence: `/home/rex/Project/ContextForge/repositories/
 - **Remote branch** `fix/281-intake-server-error`. Created: not yet. Fate: remove. Authorization: explicit approval naming the branch and its tip.
 - **Experiment evidence** `/tmp/claude-1000/s/251500024553/scratchpad/keep/` (`res.txt`, `speech.txt`, five `vis-*.txt`). Created: yes. Fate: archive, as early as gate 4 allows, then remove. Authorization: gate 4 for the copy; the removal is its own named item in the closeout approval request.
 - **Task 3–5 evidence** `/tmp/claude-1000/s/251500024553/scratchpad/281-final/keep/` (redacted speech lines, measurements, screenshots). Created: not yet. Fate: archive, then remove. Authorization: gate 4 for the copy; the removal is its own named item at closeout.
-- **Task 3–5 working files** `/tmp/claude-1000/s/251500024553/scratchpad/281-final/raw/` (raw Orca logs, browser profile, harness scripts). Created: not yet. Fate: remove once the redacted extract is checked. Authorization: part of gate 3, which must name this deletion. If a later session has another scratchpad, the plan record names the new path.
+- **Task 3–5 working files** `/tmp/claude-1000/s/251500024553/scratchpad/281-final/raw/` (raw Orca logs, browser profile, harness scripts). Created: not yet. Fate: **removed on 2026-12-23**, after M7 and an archive check. Authorization: the owner's named, one-time exception to the rule that evidence is committed and pushed before its source is removed, because the raw logs held text from other windows. If a later session has another scratchpad, the plan record names the new path.
 - **This draft** `/home/rex/.claude/plans/723230db-d19a-4328-a621-05ee4a772f85-drafts/plan-for-review.md`. Created: yes. Fate: keep.
 - **Databases, containers, images, volumes:** none created or used.
 
@@ -257,3 +257,35 @@ Authorized by the owner on 2026-12-23: Tasks 0–6 and M7, with local commits, s
   - `rejection` is never cleared. This is safe because the page remounts the dialog on each opening; a caller that reopened it without remounting could get a stale focus move.
   - The scroll step does not adjust for CSS `zoom`, which the app does not use.
 - **Self-review** of the docs-only commit that adds this section: it changes this file alone, and the code blobs are the ones reviewed.
+
+## Gate outcomes: M8 to M10, 2026-12-23
+
+### M8: N/A
+
+- **Scope considered:** the code this slice added to `create-laundry-order-dialog.tsx`. M7 is Approved for merge.
+- **Reason:** no refactor is worth its risk. The helpers are short, private and used once or twice, and `findFieldControl` already removes the only duplication. Moving them to their own module would change the reviewed file, and so need a new M7 and new Orca and browser runs.
+- M7's open test gaps are not refactoring. They would be a test-only follow-up.
+- Behavior changes: none. Verification: not run, because nothing changed.
+
+### M9: Complete
+
+- **Scope:** `apps/web/README.md`, `docs/superpowers/README.md` and this plan.
+- **Content:** the web README's intake "Form" note now gives the 100 ms wait, the scroll and the cases that drop the move. It also drops the list "customer, then fulfillment", which had been incomplete since #42. Cause: spec §6.1 and §6.2. The index line was added in M6. The closeout inventory records the raw files' removal.
+- **Editorial changes:** none.
+- **Not updated:** `docs/history/shipped-slices.md`, because web slices are recorded in the web README and the plans. The project has no changelog or roadmap.
+- **Checks:** relative links, headings, status fields, terms and duplicates in the edited files.
+- **Observation, not fixed:** the same README note says the form uses `clensyResolver`. The dialog has had its own resolver since before this slice.
+- **Self-review**, as the repository allows for docs-only changes. No code changed after `b743a17`, the commit M7 approved.
+
+### M10: Accepted
+
+This slice changes no workflow asset, so M10 is not required (process spec §2.12). The owner asked for it.
+
+- **Subject:** the installed workflow library, generic 1.6.0 and claude 0.3.0, against `docs/workflows/specs/agent-workflow-design.md` §2.10.
+- **Inventory:** all 27 assets listed in `workflow.yaml` match their recorded digests, and no unlisted file is under `docs/workflows/`. Nine prompts map to M2–M10 and each names its stage and the governing contract; `prompt-library.md` is M1. No relative link is broken.
+- **Checklist:** every stage has an output, an owner and an asset. Responsibilities do not overlap, every gate can be reached, and M6's dependence on M5 is stated in the process spec and followed here (`5933340` precedes `4394b8e`). M3 and M5 each returned the work once before accepting it. There is no configuration task.
+- **Blocking findings:** none.
+- **Observations:**
+  1. Recording an acceptance inside a document changes its hash, so the accepted hash never matches the committed file. The workflow does not say how to cite this; here both hashes were given.
+  2. The evidence-archive convention that governed this task is not in the installed library. It forbids removing evidence before a push, which conflicted with this plan's cleanup of private logs and needed an owner exception.
+  3. The M6 and M7 handoffs used the owner's report format, not the Slice Completion Report table. The table given at M8–M10 covers all gates.
