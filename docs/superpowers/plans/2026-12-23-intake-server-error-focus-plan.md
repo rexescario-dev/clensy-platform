@@ -175,6 +175,8 @@ Archive location for all evidence: `/home/rex/Project/ContextForge/repositories/
 - **Experiment evidence** `/tmp/claude-1000/s/251500024553/scratchpad/keep/` (`res.txt`, `speech.txt`, five `vis-*.txt`). Created: yes. Fate: archive, as early as gate 4 allows, then remove. Authorization: gate 4 for the copy; the removal is its own named item in the closeout approval request.
 - **Task 3–5 evidence** `/tmp/claude-1000/s/251500024553/scratchpad/281-final/keep/` (redacted speech lines, measurements, screenshots). Created: not yet. Fate: archive, then remove. Authorization: gate 4 for the copy; the removal is its own named item at closeout.
 - **Task 3–5 working files** `/tmp/claude-1000/s/251500024553/scratchpad/281-final/raw/` (raw Orca logs, browser profile, harness scripts). Created: not yet. Fate: **removed on 2026-12-23**, after M7 and an archive check. Authorization: the owner's named, one-time exception to the rule that evidence is committed and pushed before its source is removed, because the raw logs held text from other windows. If a later session has another scratchpad, the plan record names the new path.
+- **Remediation evidence** `/tmp/claude-1000/s/251500024553/scratchpad/281-m7fix/` (`keep/`, `run/`, the build and server logs and the M7 report). Created: yes. Fate: `keep/` and the report are archived; remove at closeout. Authorization: its own named item at closeout.
+- **Remediation raw files** `/tmp/claude-1000/s/251500024553/scratchpad/281-m7fix/raw/`. Created: yes. Fate: **removed on 2026-12-23**, after the second M7 and an archive check. Authorization: the owner's second named, one-time exception, for the same reason.
 - **This draft** `/home/rex/.claude/plans/723230db-d19a-4328-a621-05ee4a772f85-drafts/plan-for-review.md`. Created: yes. Fate: keep.
 - **Databases, containers, images, volumes:** none created or used.
 
@@ -247,7 +249,9 @@ Authorized by the owner on 2026-12-23: Tasks 0–6 and M7, with local commits, s
 
 **Evidence:** `evidence/281/` in the clensy-platform folder of the owner's ContextForge checkout, batches `20261223-focus-experiment`, `20261223-m6-verification` and `20261223-m7-review`. Not yet committed there, so no commit can be cited.
 
-## M7 code review, 2026-12-23
+## M7 code review, 2026-12-23 (superseded)
+
+Covers `b743a17` only. The current outcome is "Second M7 review" below.
 
 - **Verdict: Approved for merge**, on `b743a17`, by a fresh independent reviewer who wrote none of the spec, plan, code or evidence. No blockers. The approval authorizes no push, PR or merge.
 - The reviewer reran the target tests, web type-check, lint and build, repeated Task 4 on a separate build, made 25 mutations, and checked the Orca results against the raw logs.
@@ -258,7 +262,9 @@ Authorized by the owner on 2026-12-23: Tasks 0–6 and M7, with local commits, s
   - The scroll step does not adjust for CSS `zoom`, which the app does not use.
 - **Self-review** of the docs-only commit that adds this section: it changes this file alone, and the code blobs are the ones reviewed.
 
-## Gate outcomes: M8 to M10, 2026-12-23
+## Gate outcomes: M8 to M10, 2026-12-23 (superseded)
+
+Covers `db94870` only. The current outcomes are at the end.
 
 ### M8: N/A
 
@@ -290,11 +296,11 @@ This slice changes no workflow asset, so M10 is not required (process spec §2.1
   2. The evidence-archive convention that governed this task is not in the installed library. It forbids removing evidence before a push, which conflicted with this plan's cleanup of private logs and needed an owner exception.
   3. The M6 and M7 handoffs used the owner's report format, not the Slice Completion Report table. The table given at M8–M10 covers all gates.
 
-## M7 remediation, 2026-12-23: in progress
+## M7 remediation, 2026-12-23
 
 The owner asked to resolve M7's test gaps, the uncleared `rejection` and the README's `clensyResolver` observation. #281 has not shipped, so this is remediation within the accepted scope and not a shipped-slice follow-up. No requirement changes: spec §6.1 item 3 already drops the move when the dialog closes.
 
-**The M7 approval and the M8 to M10 outcomes above cover `b743a17` only.** They do not cover the code below until the open items are done.
+**The M7 approval and the M8 to M10 outcomes above cover `b743a17` only.** They do not cover the code below; the last two sections do.
 
 - **Fix** (`daa8636`, dialog blob `6b0e1f0`): each rejection is handled once. Before, a dialog reopened without a new `key` repeated the last focus move. The page rebuilds the dialog on every opening, so users did not see it.
 - **Tests:** T19 (reopened after the move, and after closing during the wait) and T20 (rejected while closed) failed first, 3 failures. T21 to T24 lock existing behavior.
@@ -320,11 +326,28 @@ The owner asked to resolve M7's test gaps, the uncleared `rejection` and the REA
 | C3 | Invalid, though the tree was right | Invalid, though the tree was right |
 | C4 | Invalid, silent | Invalid, silent |
 | C5 | Invalid, though spoken once | Invalid, silent |
-| C6 | Pass | Pass |
+| C6 | Pass | Invalid, though spoken once |
 | C7 | Invalid, silent | Pass |
 | C8 | Pass | Pass |
 
 - **Task 5, second set: PASS, and deciding.** The owner approved one repeat, deciding only if the test window stayed in front. It ran once with no retries, on an idle desktop. C1 and C3 to C8 passed, 2 runs each, with the test window in front from the first check to the last.
-- **Recorded only.** First set: customer error spoken once in 2 trials, and one invalid, silent trial with another window in front; fee error spoken once in 3 of 3. Second set: both spoken once in 3 of 3. In the second set another window was in front for about a second between the test browsers, outside the trials.
-- **Evidence:** batch `20261223-m7-remediation` in the same archive. The break runs for the `open` guard and `useEffect` are saved there. The other breaks in the table were run and read, but their output was not saved.
-- **Open:** a fresh independent M7, and M8 to M10 confirmed for the new head.
+- **Recorded only.** First set: customer error spoken once in 2 trials, and one invalid, silent trial with another window in front; fee error spoken once in 3 of 3, though another window came to the front about a second before the third trial ended. Second set: both spoken once in 3 of 3. In the second set another window was in front for about a second between the test browsers, outside the trials.
+- **Evidence:** batch `20261223-m7-remediation-2` in the same archive. It replaces `20261223-m7-remediation`, whose bundle lacked its inner manifest. The break runs for the `open` guard and `useEffect` are saved there. The other breaks in the table were run and read, but their output was not saved.
+
+## Second M7 review, 2026-12-23
+
+- **Verdict: Approved for merge**, on `0272cfe`, by a fresh independent reviewer who wrote none of the spec, plan, code or evidence. No blockers. The approval authorizes no push, PR or merge.
+- The reviewer ran the tests, lint, type-check and build without caches, repeated Task 4 on a separate build, made 26 mutations, ran T24 28 times without a failure, and checked all three raw Orca logs. They judged it sound to let the second regression set decide.
+- **Fixed after the review, records only:** two first-set results that were stated too well, the missing inner manifest, the closeout inventory and the headings of the superseded sections.
+- **Open, none a defect:**
+  - One mutation survives: `Math.ceil` instead of `Math.floor` where the field and its error do not both fit. At worst the field would be cut by less than 1 px.
+  - The Orca harness keeps any line with a common word such as "Customer" or "fee". The reviewer read every kept file and found no other window's text.
+  - The harness does not record which window is in front; that comes from Orca's log.
+  - The scroll step still does not adjust for CSS `zoom`, which the app does not use.
+
+## Gate outcomes for the current code: M8 to M10, 2026-12-23
+
+- **M8: N/A.** The remediation adds one ref and two lines, with nothing to simplify. A refactor would change the reviewed code and need new Orca runs and a new M7. Nothing changed, so nothing was rerun.
+- **M9: Complete.** Scope: `apps/web/README.md`, `docs/superpowers/README.md` and this plan. The web README names the form's real resolver (`0293f6c`), and its account of the focus move still holds. The reviewer checked it against the code. The once-per-rejection rule is internal, so it is not described there.
+- **M10: Accepted**, at the owner's request; this slice changes no workflow asset. All 27 installed assets still match their digests, with none unlisted. M6 followed the accepted plan's rule to repeat Tasks 3 to 5 after a code change, and M7 was repeated by a new reviewer. No blocking findings. The three observations recorded earlier still stand.
+- **Self-review** of the docs-only commit that adds these sections: it changes this file alone. No code changed after `0272cfe`.
