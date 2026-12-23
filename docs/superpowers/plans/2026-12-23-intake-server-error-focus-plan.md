@@ -289,3 +289,26 @@ This slice changes no workflow asset, so M10 is not required (process spec §2.1
   1. Recording an acceptance inside a document changes its hash, so the accepted hash never matches the committed file. The workflow does not say how to cite this; here both hashes were given.
   2. The evidence-archive convention that governed this task is not in the installed library. It forbids removing evidence before a push, which conflicted with this plan's cleanup of private logs and needed an owner exception.
   3. The M6 and M7 handoffs used the owner's report format, not the Slice Completion Report table. The table given at M8–M10 covers all gates.
+
+## M7 remediation, 2026-12-23: in progress
+
+The owner asked to resolve M7's test gaps, the uncleared `rejection` and the README's `clensyResolver` observation. #281 has not shipped, so this is remediation within the accepted scope and not a shipped-slice follow-up. No requirement changes: spec §6.1 item 3 already drops the move when the dialog closes.
+
+**The M7 approval and the M8 to M10 outcomes above cover `b743a17` only.** They do not cover the code below until the open items are done.
+
+- **Fix** (`daa8636`, dialog blob `6b0e1f0`): each rejection is handled once. Before, a dialog reopened without a new `key` repeated the last focus move. The page rebuilds the dialog on every opening, so users did not see it.
+- **Tests:** T19 (reopened after the move, and after closing during the wait) and T20 (rejected while closed) failed first, 3 failures. T21 to T24 lock existing behavior.
+
+| Break | Caught by |
+| --- | --- |
+| Rejection not marked as handled | T19 (2 cases), T20 |
+| `open` guard removed | T20 |
+| "Region does not overflow" return removed | T21 |
+| Rounding changed, below and above | T22, one case each |
+| Not cancelling inside the timer | T23 |
+| `useEffect` instead of `useLayoutEffect` | T24 |
+
+- **README** (`0293f6c`): names the form's real resolver.
+- **Checks:** 90 of 90 in the target file, `pnpm test` (web 3101), `pnpm lint`, the web type-check and the web build pass.
+- **Task 4 repeated, PASS:** the four M6 cases and "Access notes" by key and by click, 3 runs each, with the same visibility and scroll distances. Orca was off, and no request left the simulation.
+- **Open:** Tasks 3 and 5 on this version, which need Orca on the owner's desktop; then a fresh independent M7, and M8 to M10 confirmed for the new head.
