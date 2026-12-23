@@ -1368,6 +1368,7 @@ The problem depends on available height, not only on width. No other layout prob
 
 No new implementation plan (M4, M5) was written: the pass runs this plan's Task 4 Step 3 under the Orca pass specification. No code was written (M6).
 
+- **M7: Approved for merge, self-review** of `1ec93df` (docs-only, permitted by `CLAUDE.md`). Checked: the three files are the only changes; the results match the archived evidence and the owner-approved wording; the evidence citation resolves; links and anchors resolve; no customer details appear. No blocking findings. One non-blocking note: specification §4 says static tests "pin the class strings", but they pin only some; the criterion 4c text above is the accurate statement.
 - **M8: N/A.** The pass changed no code, so there is nothing to refactor. The two failures are behavior changes, which M8 may not make; they need new work.
 - **M9: Complete (2026-12-23).** Scope: this plan's Status row and this record, the [Orca pass specification](../specs/2026-12-23-intake-orca-accessibility-pass-design.md) (added as accepted at M3), and its row in the [design records index](../README.md). All are content updates caused by the pass. Relative links, headings, status wording and terminology were checked. No product semantics or code changed.
 - **M10: N/A.** The pass changed no workflow asset (`docs/workflows/`, `.claude/`, `workflow.yaml`). M10 applies only when a slice does (process specification §2.12).
