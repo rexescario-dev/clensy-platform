@@ -49,7 +49,10 @@ src/
 │   ├── bookings/          Booking (GraphQL + REST)
 │   ├── jobs/              CleaningJob, Checklist, ChecklistItem
 │   ├── laundry/           LaundryOrder, LaundryOrderLine, pricing and preview
-│   └── billing/           Invoice, InvoiceLine
+│   ├── billing/           Invoice, InvoiceLine, a customer's balance
+│   ├── payments/          Payment (payments and refunds on an invoice)
+│   ├── logistics/         LaundryLogistics, LaundryLogisticsEvent (pickup and delivery)
+│   └── loyalty/           a customer's loyalty figures, calculated on read (no entity)
 │
 │   bookings/ in detail:
 │   ├── domain/                  plain TypeScript, no framework decorators
