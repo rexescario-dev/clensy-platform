@@ -85,7 +85,8 @@ The API is split into **platform** infrastructure (`auth`, `audit`, `config`, `d
 | `bookings` | Bookings (GraphQL and REST) |
 | `jobs` | Cleaning jobs and checklists |
 | `laundry` | Laundry orders, their lifecycle, weighing, price preview and pricing |
-| `billing` | Invoices generated from laundry orders |
+| `billing` | Invoices generated from laundry orders, and what a customer owes |
+| `loyalty` | A customer's informational loyalty figures, calculated on read from `billing`. Stores nothing, and no other module may import it |
 
 Each module is layered domain → application → infrastructure → presentation. The layering, the source tree and the HTTP surface are in the [`apps/api` README](../../apps/api/README.md).
 

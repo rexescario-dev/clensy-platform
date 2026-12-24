@@ -43,6 +43,7 @@ Specifications and implementation plans, produced by the project's [engineering 
 | [Laundry invoice payments & refunds](specs/2026-11-02-laundry-payments-design.md) | Accepted |
 | [Invoice voiding & replacement](specs/2026-12-09-invoice-voiding-design.md): `voidInvoice`, one active invoice per order, replacement invoices linked by `replacesInvoiceId` (#222) | Accepted |
 | [Laundry collection & return delivery logistics](specs/2026-12-11-laundry-logistics-design.md): collection and return-delivery legs for laundry orders, their history, fees and invoicing (#42) | Accepted |
+| [Customer laundry history, balance & loyalty figures](specs/2026-12-24-customer-laundry-history-loyalty-design.md): the customer drawer's balance, informational loyalty figures and laundry history, calculated on read from billing with nothing stored (#41, [plan](plans/2026-12-24-customer-laundry-history-loyalty-plan.md)) | Accepted |
 
 ### Web console
 
