@@ -36,7 +36,11 @@ export interface VariantArgs extends ProbeArgs {
   foreign: readonly string[];
 }
 
+// `figures` (#41): a result with no id, only numbers. The expected values
+// belong to a customer the probe prepares for that one call, so they are
+// exact whatever else the run writes.
 export type OkExpectation =
+  | { figures: Readonly<Record<string, number>>; kind: 'figures' }
   | { id: (args: ProbeArgs) => string; kind: 'listIncludes' }
   | { id: (args: ProbeArgs) => string; kind: 'returnsId' }
   | { kind: 'createdInOwnTenant'; table: string };

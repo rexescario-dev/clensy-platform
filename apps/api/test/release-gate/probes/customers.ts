@@ -1,5 +1,5 @@
 import { gqlCall, Probe } from '../probe';
-import { connectionProbe, getByIdProbe } from './shapes';
+import { connectionProbe, customerFiguresProbe, getByIdProbe } from './shapes';
 
 const NO_TENANT_INPUT =
   'input carries no tenant-owned id; the tenant comes only from the principal (RFC §4.5), pinned by createdInOwnTenant';
@@ -23,6 +23,10 @@ export const CUSTOMER_PROBES: readonly Probe[] = [
     field: 'customer',
     key: 'Query.customer',
     missing: { kind: 'null' },
+  }),
+  customerFiguresProbe({
+    field: 'customerLoyalty',
+    figures: { lifetimeSpendMinorUnits: 3000, paidTransactionCount: 2 },
   }),
   connectionProbe({
     id: (t) => t.customerId,

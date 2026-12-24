@@ -832,6 +832,13 @@ export type InvoiceForOrderQueryVariables = Exact<{
 
 export type InvoiceForOrderQuery = { invoices: { nodes: Array<{ id: string, invoiceNumber: string, totalMinorUnits: number, amountPaidMinorUnits: number, amountDueMinorUnits: number, paymentStatus: InvoicePaymentStatus, paymentTerms: InvoicePaymentTerms, issueDate: unknown, voidedAt: unknown, voidedByStaffId: string | null, voidReason: string | null, replacesInvoiceId: string | null }>, pageInfo: { hasNextPage: boolean | null } } };
 
+export type ActiveInvoicesForOrdersQueryVariables = Exact<{
+  laundryOrderIds: Array<string | number> | string | number;
+}>;
+
+
+export type ActiveInvoicesForOrdersQuery = { invoices: { nodes: Array<{ id: string, laundryOrderId: string, amountDueMinorUnits: number, paymentStatus: InvoicePaymentStatus, totalMinorUnits: number }> } };
+
 export type GenerateInvoiceFromOrderMutationVariables = Exact<{
   input: GenerateInvoiceFromOrderInput;
 }>;
@@ -997,6 +1004,20 @@ export type UpdateCustomerMutationVariables = Exact<{
 
 export type UpdateCustomerMutation = { updateCustomer: { id: string } };
 
+export type CustomerBalanceQueryVariables = Exact<{
+  customerId: string | number;
+}>;
+
+
+export type CustomerBalanceQuery = { customerBalance: { outstandingMinorUnits: number, creditMinorUnits: number } | null };
+
+export type CustomerLoyaltyQueryVariables = Exact<{
+  customerId: string | number;
+}>;
+
+
+export type CustomerLoyaltyQuery = { customerLoyalty: { paidTransactionCount: number, lifetimeSpendMinorUnits: number } | null };
+
 export type DisableAdminMutationVariables = Exact<{
   id: string | number;
 }>;
@@ -1069,6 +1090,15 @@ export type LaundryOrdersQueryVariables = Exact<{
 
 
 export type LaundryOrdersQuery = { laundryOrders: { totalCount: number, pageInfo: { hasNextPage: boolean | null, hasPreviousPage: boolean | null }, nodes: Array<{ id: string, status: LaundryOrderStatus, fulfillmentType: LaundryFulfillmentType, intakeMethod: LaundryIntakeMethod, weightGrams: number | null, totalMinorUnits: number | null, createdAt: unknown, customer: { id: string, fullName: string } }> } };
+
+export type CustomerLaundryOrdersQueryVariables = Exact<{
+  customerId: string | number;
+  limit: number;
+  offset: number;
+}>;
+
+
+export type CustomerLaundryOrdersQuery = { laundryOrders: { totalCount: number, nodes: Array<{ id: string, status: LaundryOrderStatus, totalMinorUnits: number | null, createdAt: unknown }> } };
 
 export type LaundryOrderQueryVariables = Exact<{
   id: string | number;
@@ -1893,6 +1923,58 @@ export type InvoiceForOrderQueryHookResult = ReturnType<typeof useInvoiceForOrde
 export type InvoiceForOrderLazyQueryHookResult = ReturnType<typeof useInvoiceForOrderLazyQuery>;
 export type InvoiceForOrderSuspenseQueryHookResult = ReturnType<typeof useInvoiceForOrderSuspenseQuery>;
 export type InvoiceForOrderQueryResult = Apollo.QueryResult<InvoiceForOrderQuery, InvoiceForOrderQueryVariables>;
+export const ActiveInvoicesForOrdersDocument = gql`
+    query ActiveInvoicesForOrders($laundryOrderIds: [ID!]!) {
+  invoices(
+    filter: { laundryOrderId: { in: $laundryOrderIds }, paymentStatus: { neq: VOID } }
+    paging: { limit: 100 }
+  ) {
+    nodes {
+      id
+      laundryOrderId
+      amountDueMinorUnits
+      paymentStatus
+      totalMinorUnits
+    }
+  }
+}
+    `;
+
+/**
+ * __useActiveInvoicesForOrdersQuery__
+ *
+ * To run a query within a React component, call `useActiveInvoicesForOrdersQuery` and pass it any options that fit your needs.
+ * When your component renders, `useActiveInvoicesForOrdersQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useActiveInvoicesForOrdersQuery({
+ *   variables: {
+ *      laundryOrderIds: // value for 'laundryOrderIds'
+ *   },
+ * });
+ */
+export function useActiveInvoicesForOrdersQuery(baseOptions: Apollo.QueryHookOptions<ActiveInvoicesForOrdersQuery, ActiveInvoicesForOrdersQueryVariables> & ({ variables: ActiveInvoicesForOrdersQueryVariables; skip?: boolean; } | { skip: boolean; }) ) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useQuery<ActiveInvoicesForOrdersQuery, ActiveInvoicesForOrdersQueryVariables>(ActiveInvoicesForOrdersDocument, options);
+      }
+export function useActiveInvoicesForOrdersLazyQuery(baseOptions?: Apollo.LazyQueryHookOptions<ActiveInvoicesForOrdersQuery, ActiveInvoicesForOrdersQueryVariables>) {
+          const options = {...defaultOptions, ...baseOptions}
+          return Apollo.useLazyQuery<ActiveInvoicesForOrdersQuery, ActiveInvoicesForOrdersQueryVariables>(ActiveInvoicesForOrdersDocument, options);
+        }
+// @ts-ignore
+export function useActiveInvoicesForOrdersSuspenseQuery(baseOptions?: Apollo.SuspenseQueryHookOptions<ActiveInvoicesForOrdersQuery, ActiveInvoicesForOrdersQueryVariables>): Apollo.UseSuspenseQueryResult<ActiveInvoicesForOrdersQuery, ActiveInvoicesForOrdersQueryVariables>;
+export function useActiveInvoicesForOrdersSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<ActiveInvoicesForOrdersQuery, ActiveInvoicesForOrdersQueryVariables>): Apollo.UseSuspenseQueryResult<ActiveInvoicesForOrdersQuery | undefined, ActiveInvoicesForOrdersQueryVariables>;
+export function useActiveInvoicesForOrdersSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<ActiveInvoicesForOrdersQuery, ActiveInvoicesForOrdersQueryVariables>) {
+          const options = baseOptions === Apollo.skipToken ? baseOptions : {...defaultOptions, ...baseOptions}
+          return Apollo.useSuspenseQuery<ActiveInvoicesForOrdersQuery, ActiveInvoicesForOrdersQueryVariables>(ActiveInvoicesForOrdersDocument, options);
+        }
+export type ActiveInvoicesForOrdersQueryHookResult = ReturnType<typeof useActiveInvoicesForOrdersQuery>;
+export type ActiveInvoicesForOrdersLazyQueryHookResult = ReturnType<typeof useActiveInvoicesForOrdersLazyQuery>;
+export type ActiveInvoicesForOrdersSuspenseQueryHookResult = ReturnType<typeof useActiveInvoicesForOrdersSuspenseQuery>;
+export type ActiveInvoicesForOrdersQueryResult = Apollo.QueryResult<ActiveInvoicesForOrdersQuery, ActiveInvoicesForOrdersQueryVariables>;
 export const GenerateInvoiceFromOrderDocument = gql`
     mutation GenerateInvoiceFromOrder($input: GenerateInvoiceFromOrderInput!) {
   generateInvoiceFromOrder(input: $input) {
@@ -2868,6 +2950,94 @@ export function useUpdateCustomerMutation(baseOptions?: Apollo.MutationHookOptio
 export type UpdateCustomerMutationHookResult = ReturnType<typeof useUpdateCustomerMutation>;
 export type UpdateCustomerMutationResult = Apollo.MutationResult<UpdateCustomerMutation>;
 export type UpdateCustomerMutationOptions = Apollo.BaseMutationOptions<UpdateCustomerMutation, UpdateCustomerMutationVariables>;
+export const CustomerBalanceDocument = gql`
+    query CustomerBalance($customerId: ID!) {
+  customerBalance(customerId: $customerId) {
+    outstandingMinorUnits
+    creditMinorUnits
+  }
+}
+    `;
+
+/**
+ * __useCustomerBalanceQuery__
+ *
+ * To run a query within a React component, call `useCustomerBalanceQuery` and pass it any options that fit your needs.
+ * When your component renders, `useCustomerBalanceQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useCustomerBalanceQuery({
+ *   variables: {
+ *      customerId: // value for 'customerId'
+ *   },
+ * });
+ */
+export function useCustomerBalanceQuery(baseOptions: Apollo.QueryHookOptions<CustomerBalanceQuery, CustomerBalanceQueryVariables> & ({ variables: CustomerBalanceQueryVariables; skip?: boolean; } | { skip: boolean; }) ) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useQuery<CustomerBalanceQuery, CustomerBalanceQueryVariables>(CustomerBalanceDocument, options);
+      }
+export function useCustomerBalanceLazyQuery(baseOptions?: Apollo.LazyQueryHookOptions<CustomerBalanceQuery, CustomerBalanceQueryVariables>) {
+          const options = {...defaultOptions, ...baseOptions}
+          return Apollo.useLazyQuery<CustomerBalanceQuery, CustomerBalanceQueryVariables>(CustomerBalanceDocument, options);
+        }
+// @ts-ignore
+export function useCustomerBalanceSuspenseQuery(baseOptions?: Apollo.SuspenseQueryHookOptions<CustomerBalanceQuery, CustomerBalanceQueryVariables>): Apollo.UseSuspenseQueryResult<CustomerBalanceQuery, CustomerBalanceQueryVariables>;
+export function useCustomerBalanceSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<CustomerBalanceQuery, CustomerBalanceQueryVariables>): Apollo.UseSuspenseQueryResult<CustomerBalanceQuery | undefined, CustomerBalanceQueryVariables>;
+export function useCustomerBalanceSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<CustomerBalanceQuery, CustomerBalanceQueryVariables>) {
+          const options = baseOptions === Apollo.skipToken ? baseOptions : {...defaultOptions, ...baseOptions}
+          return Apollo.useSuspenseQuery<CustomerBalanceQuery, CustomerBalanceQueryVariables>(CustomerBalanceDocument, options);
+        }
+export type CustomerBalanceQueryHookResult = ReturnType<typeof useCustomerBalanceQuery>;
+export type CustomerBalanceLazyQueryHookResult = ReturnType<typeof useCustomerBalanceLazyQuery>;
+export type CustomerBalanceSuspenseQueryHookResult = ReturnType<typeof useCustomerBalanceSuspenseQuery>;
+export type CustomerBalanceQueryResult = Apollo.QueryResult<CustomerBalanceQuery, CustomerBalanceQueryVariables>;
+export const CustomerLoyaltyDocument = gql`
+    query CustomerLoyalty($customerId: ID!) {
+  customerLoyalty(customerId: $customerId) {
+    paidTransactionCount
+    lifetimeSpendMinorUnits
+  }
+}
+    `;
+
+/**
+ * __useCustomerLoyaltyQuery__
+ *
+ * To run a query within a React component, call `useCustomerLoyaltyQuery` and pass it any options that fit your needs.
+ * When your component renders, `useCustomerLoyaltyQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useCustomerLoyaltyQuery({
+ *   variables: {
+ *      customerId: // value for 'customerId'
+ *   },
+ * });
+ */
+export function useCustomerLoyaltyQuery(baseOptions: Apollo.QueryHookOptions<CustomerLoyaltyQuery, CustomerLoyaltyQueryVariables> & ({ variables: CustomerLoyaltyQueryVariables; skip?: boolean; } | { skip: boolean; }) ) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useQuery<CustomerLoyaltyQuery, CustomerLoyaltyQueryVariables>(CustomerLoyaltyDocument, options);
+      }
+export function useCustomerLoyaltyLazyQuery(baseOptions?: Apollo.LazyQueryHookOptions<CustomerLoyaltyQuery, CustomerLoyaltyQueryVariables>) {
+          const options = {...defaultOptions, ...baseOptions}
+          return Apollo.useLazyQuery<CustomerLoyaltyQuery, CustomerLoyaltyQueryVariables>(CustomerLoyaltyDocument, options);
+        }
+// @ts-ignore
+export function useCustomerLoyaltySuspenseQuery(baseOptions?: Apollo.SuspenseQueryHookOptions<CustomerLoyaltyQuery, CustomerLoyaltyQueryVariables>): Apollo.UseSuspenseQueryResult<CustomerLoyaltyQuery, CustomerLoyaltyQueryVariables>;
+export function useCustomerLoyaltySuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<CustomerLoyaltyQuery, CustomerLoyaltyQueryVariables>): Apollo.UseSuspenseQueryResult<CustomerLoyaltyQuery | undefined, CustomerLoyaltyQueryVariables>;
+export function useCustomerLoyaltySuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<CustomerLoyaltyQuery, CustomerLoyaltyQueryVariables>) {
+          const options = baseOptions === Apollo.skipToken ? baseOptions : {...defaultOptions, ...baseOptions}
+          return Apollo.useSuspenseQuery<CustomerLoyaltyQuery, CustomerLoyaltyQueryVariables>(CustomerLoyaltyDocument, options);
+        }
+export type CustomerLoyaltyQueryHookResult = ReturnType<typeof useCustomerLoyaltyQuery>;
+export type CustomerLoyaltyLazyQueryHookResult = ReturnType<typeof useCustomerLoyaltyLazyQuery>;
+export type CustomerLoyaltySuspenseQueryHookResult = ReturnType<typeof useCustomerLoyaltySuspenseQuery>;
+export type CustomerLoyaltyQueryResult = Apollo.QueryResult<CustomerLoyaltyQuery, CustomerLoyaltyQueryVariables>;
 export const DisableAdminDocument = gql`
     mutation DisableAdmin($id: ID!) {
   disableAdmin(id: $id) {
@@ -3228,6 +3398,61 @@ export type LaundryOrdersQueryHookResult = ReturnType<typeof useLaundryOrdersQue
 export type LaundryOrdersLazyQueryHookResult = ReturnType<typeof useLaundryOrdersLazyQuery>;
 export type LaundryOrdersSuspenseQueryHookResult = ReturnType<typeof useLaundryOrdersSuspenseQuery>;
 export type LaundryOrdersQueryResult = Apollo.QueryResult<LaundryOrdersQuery, LaundryOrdersQueryVariables>;
+export const CustomerLaundryOrdersDocument = gql`
+    query CustomerLaundryOrders($customerId: ID!, $limit: Int!, $offset: Int!) {
+  laundryOrders(
+    paging: { limit: $limit, offset: $offset }
+    filter: { customerId: { eq: $customerId } }
+    sorting: [{ field: createdAt, direction: DESC }, { field: id, direction: DESC }]
+  ) {
+    totalCount
+    nodes {
+      id
+      status
+      totalMinorUnits
+      createdAt
+    }
+  }
+}
+    `;
+
+/**
+ * __useCustomerLaundryOrdersQuery__
+ *
+ * To run a query within a React component, call `useCustomerLaundryOrdersQuery` and pass it any options that fit your needs.
+ * When your component renders, `useCustomerLaundryOrdersQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useCustomerLaundryOrdersQuery({
+ *   variables: {
+ *      customerId: // value for 'customerId'
+ *      limit: // value for 'limit'
+ *      offset: // value for 'offset'
+ *   },
+ * });
+ */
+export function useCustomerLaundryOrdersQuery(baseOptions: Apollo.QueryHookOptions<CustomerLaundryOrdersQuery, CustomerLaundryOrdersQueryVariables> & ({ variables: CustomerLaundryOrdersQueryVariables; skip?: boolean; } | { skip: boolean; }) ) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useQuery<CustomerLaundryOrdersQuery, CustomerLaundryOrdersQueryVariables>(CustomerLaundryOrdersDocument, options);
+      }
+export function useCustomerLaundryOrdersLazyQuery(baseOptions?: Apollo.LazyQueryHookOptions<CustomerLaundryOrdersQuery, CustomerLaundryOrdersQueryVariables>) {
+          const options = {...defaultOptions, ...baseOptions}
+          return Apollo.useLazyQuery<CustomerLaundryOrdersQuery, CustomerLaundryOrdersQueryVariables>(CustomerLaundryOrdersDocument, options);
+        }
+// @ts-ignore
+export function useCustomerLaundryOrdersSuspenseQuery(baseOptions?: Apollo.SuspenseQueryHookOptions<CustomerLaundryOrdersQuery, CustomerLaundryOrdersQueryVariables>): Apollo.UseSuspenseQueryResult<CustomerLaundryOrdersQuery, CustomerLaundryOrdersQueryVariables>;
+export function useCustomerLaundryOrdersSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<CustomerLaundryOrdersQuery, CustomerLaundryOrdersQueryVariables>): Apollo.UseSuspenseQueryResult<CustomerLaundryOrdersQuery | undefined, CustomerLaundryOrdersQueryVariables>;
+export function useCustomerLaundryOrdersSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<CustomerLaundryOrdersQuery, CustomerLaundryOrdersQueryVariables>) {
+          const options = baseOptions === Apollo.skipToken ? baseOptions : {...defaultOptions, ...baseOptions}
+          return Apollo.useSuspenseQuery<CustomerLaundryOrdersQuery, CustomerLaundryOrdersQueryVariables>(CustomerLaundryOrdersDocument, options);
+        }
+export type CustomerLaundryOrdersQueryHookResult = ReturnType<typeof useCustomerLaundryOrdersQuery>;
+export type CustomerLaundryOrdersLazyQueryHookResult = ReturnType<typeof useCustomerLaundryOrdersLazyQuery>;
+export type CustomerLaundryOrdersSuspenseQueryHookResult = ReturnType<typeof useCustomerLaundryOrdersSuspenseQuery>;
+export type CustomerLaundryOrdersQueryResult = Apollo.QueryResult<CustomerLaundryOrdersQuery, CustomerLaundryOrdersQueryVariables>;
 export const LaundryOrderDocument = gql`
     query LaundryOrder($id: ID!) {
   laundryOrder(id: $id) {

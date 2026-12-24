@@ -47,6 +47,10 @@ const CUSTOMER_VIEW: RoleMatrixEntry = {
   allowed: [TENANT_OWNER, OPS_MANAGER, SCHEDULER, CUSTOMER_SUPPORT, ANALYST],
   source: `Customers & Properties §4.3 "View customer / property"; ${RFC}`,
 };
+const CUSTOMER_FIGURES_VIEW: RoleMatrixEntry = {
+  allowed: CUSTOMER_VIEW.allowed,
+  source: `Customer History & Loyalty §4.6 "the five roles that can already open a customer" (#41, M3 Accepted 2026-12-24); ${RFC}`,
+};
 const SERVICE_WRITE: RoleMatrixEntry = {
   allowed: [TENANT_OWNER, OPS_MANAGER],
   source: `Catalog §4.3 "Create / update service"; ${RFC}`,
@@ -192,7 +196,7 @@ const REST_BOOKING_VIEW: RoleMatrixEntry = {
     'REST: Booking tenant isolation plan #85 (Accepted) — BookingController per-route @Roles(...VIEW_ROLES); RFC §4.5; #91 slice decision 1',
 };
 
-// Keys sorted (lint). 73 GraphQL + 5 REST = 78.
+// Keys sorted (lint). 75 GraphQL + 5 REST = 80.
 export const ROLE_MATRIX: Readonly<Record<string, RoleMatrixEntry>> = {
   'DELETE /bookings/:id': REST_BOOKING_WRITE,
   'GET /bookings': REST_BOOKING_VIEW,
@@ -341,6 +345,8 @@ export const ROLE_MATRIX: Readonly<Record<string, RoleMatrixEntry>> = {
   'Query.cleaner': WORKFORCE_VIEW,
   'Query.cleaners': WORKFORCE_VIEW,
   'Query.customer': CUSTOMER_VIEW,
+  'Query.customerBalance': CUSTOMER_FIGURES_VIEW,
+  'Query.customerLoyalty': CUSTOMER_FIGURES_VIEW,
   'Query.customerProperties': CUSTOMER_VIEW,
   'Query.customers': CUSTOMER_VIEW,
   'Query.invoice': INVOICE_VIEW,

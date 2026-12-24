@@ -113,6 +113,15 @@ Its only router calls are that push and the `?detail=` redirect's `replace`; eac
 - **Current section:** `currentLaundryOrderSection` marks the next step forward from `laundryOrderActions`: Weighing for `RECEIVED`, Services when pricing is offered, Invoice and payment when an invoice can be generated and none exists or when Mark paid or Mark awaiting payment is offered, otherwise Actions; none when the role has nothing to do, is still loading, or its lookup failed.
 - **Cutover helpers:** `laundryOrderHref(id)` and `laundryDetailRedirectHref(search, hash)` send list rows, post-create navigation and `?detail=` links here ([#161](https://github.com/rexescario-dev/clensy-platform/issues/161)); the laundry drawer is gone.
 
+## Customer drawer (`/app/customers`)
+
+Between the edit form and Properties, the drawer shows three read-only sections ([#41 spec](../../docs/superpowers/specs/2026-12-24-customer-laundry-history-loyalty-design.md) §4.7), in `components/customers/`:
+
+- **Balance** and **Loyalty** each own one `network-only` query, so either can fail or load alone and reopening the drawer reads fresh figures. Credit shows only above 0. Zero is a figure, not an empty state.
+- **Laundry history** reads ten orders a page, newest first (`CustomerLaundryOrders`), then the active invoices of those orders (`ActiveInvoicesForOrders`). Orders show before their invoices do. Until the invoices have loaded, the Total, Payment and Due cells say "Loading…" or "Unavailable", never "Not invoiced" or a figure. A row opens `/app/laundry/[id]`.
+- The row rules are pure, in `lib/customer-laundry-history.ts`. The total is the invoice's when there is one (it can include logistics fees), otherwise the order's. A fully refunded invoice shows "—" as its due here, to match the balance; the billing page still shows billing's amount.
+- The drawer is 760 px wide to fit the six columns, and the history shows cards on small screens. Copy is in `@clensy/web`'s `customers` namespace; order and payment statuses reuse `laundry`.
+
 ## Invoice payments panel
 
 [#39](https://github.com/rexescario-dev/clensy-platform/issues/39); [spec](../../docs/superpowers/specs/2026-11-02-laundry-payments-design.md) §4.10; [plan](../../docs/superpowers/plans/2026-11-02-laundry-payments-plan.md).

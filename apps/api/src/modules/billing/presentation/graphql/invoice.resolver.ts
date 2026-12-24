@@ -16,6 +16,7 @@ import type { AuthenticatedPrincipal } from '../../../../platform/auth/domain/au
 import { Role } from '../../../../platform/auth/domain/role';
 import { AuthGuard } from '../../../../platform/auth/guards/auth.guard';
 import { InvoicesService } from '../../application/services/invoices.service';
+import { amountDueMinorUnits } from '../../domain/invoice-amount-due';
 import { GenerateInvoiceFromOrderInput } from './generate-invoice-from-order.input';
 import { toInvoiceType } from './mappers';
 import { VoidInvoiceInput } from './void-invoice.input';
@@ -36,7 +37,7 @@ export class InvoiceResolver {
     @Parent()
     invoice: Pick<InvoiceType, 'amountPaidMinorUnits' | 'totalMinorUnits'>,
   ): number {
-    return invoice.totalMinorUnits - invoice.amountPaidMinorUnits;
+    return amountDueMinorUnits(invoice);
   }
 
   @Mutation(() => InvoiceType)

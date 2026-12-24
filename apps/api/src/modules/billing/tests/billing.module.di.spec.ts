@@ -19,6 +19,7 @@ import { LaundryLogisticsReader } from '../../logistics/application/services/lau
 import { LogisticsCoreModule } from '../../logistics/logistics-core.module';
 import { InvoicePaymentWriter } from '../application/services/invoice-payment-writer';
 import { InvoicesService } from '../application/services/invoices.service';
+import { RetainedAmountReader } from '../application/services/retained-amount-reader';
 import { BillingModule } from '../billing.module';
 import { InvoiceEntity } from '../infrastructure/persistence/invoice.entity';
 import { InvoiceLineEntity } from '../infrastructure/persistence/invoice-line.entity';
@@ -130,5 +131,14 @@ describe('BillingModule — module-internal DI wiring', () => {
     expect(
       Reflect.getMetadata('exports', BillingModule) as unknown[],
     ).toContain(InvoicePaymentWriter);
+  });
+
+  it('provides and exports RetainedAmountReader', () => {
+    expect(moduleRef.get(RetainedAmountReader)).toBeInstanceOf(
+      RetainedAmountReader,
+    );
+    expect(
+      Reflect.getMetadata('exports', BillingModule) as unknown[],
+    ).toContain(RetainedAmountReader);
   });
 });

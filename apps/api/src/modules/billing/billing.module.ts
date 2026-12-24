@@ -7,12 +7,15 @@ import { CatalogModule } from '../catalog/catalog.module';
 import { CustomersModule } from '../customers/customers.module';
 import { LaundryModule } from '../laundry/laundry.module';
 import { LogisticsCoreModule } from '../logistics/logistics-core.module';
+import { CustomerBalanceService } from './application/services/customer-balance.service';
 import { InvoicePaymentWriter } from './application/services/invoice-payment-writer';
 import { InvoiceVoidWriter } from './application/services/invoice-void-writer';
 import { InvoicesService } from './application/services/invoices.service';
+import { RetainedAmountReader } from './application/services/retained-amount-reader';
 import { InvoiceEntity } from './infrastructure/persistence/invoice.entity';
 import { InvoiceLineEntity } from './infrastructure/persistence/invoice-line.entity';
 import { InvoiceReadResolver } from './presentation/graphql/invoice-read.resolver';
+import { CustomerBalanceResolver } from './presentation/graphql/customer-balance.resolver';
 import { InvoiceResolver } from './presentation/graphql/invoice.resolver';
 import { InvoiceType } from './presentation/graphql/invoice.type';
 import { InvoiceLineType } from './presentation/graphql/invoice-line.type';
@@ -32,8 +35,12 @@ import { InvoiceLineType } from './presentation/graphql/invoice-line.type';
 // imports the core, never `LogisticsModule` (which imports billing), so the
 // graph stays acyclic with no `forwardRef`
 // (`logistics/tests/logistics.module-graph.spec.ts`).
+//
+// `RetainedAmountReader` is exported for `modules/loyalty`, which imports
+// this module; billing never imports loyalty (Customer History & Loyalty
+// spec §4.5, `loyalty/tests/loyalty.import-boundary.spec.ts`).
 @Module({
-  exports: [InvoicesService, InvoicePaymentWriter],
+  exports: [InvoicesService, InvoicePaymentWriter, RetainedAmountReader],
   imports: [
     TypeOrmModule.forFeature([InvoiceEntity, InvoiceLineEntity]),
     NestjsQueryTypeOrmModule.forFeature([InvoiceEntity, InvoiceLineEntity]),
@@ -48,10 +55,13 @@ import { InvoiceLineType } from './presentation/graphql/invoice-line.type';
   ],
   providers: [
     InvoicesService,
+    CustomerBalanceService,
     InvoicePaymentWriter,
     InvoiceVoidWriter,
+    RetainedAmountReader,
     InvoiceReadResolver,
     InvoiceResolver,
+    CustomerBalanceResolver,
   ],
 })
 export class BillingModule {}

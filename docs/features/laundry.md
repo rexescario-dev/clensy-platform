@@ -132,6 +132,19 @@ Invoice lines have a `kind`: `ORDER_LINE`, `COLLECTION_FEE` or `RETURN_DELIVERY_
 
 **Invoice-total ceiling.** An invoice's subtotal and total are `integer` columns. Generation refuses a total above 2,147,483,647 minor units (₱21,474,836.47) with "Invoice total exceeds the maximum of ₱21,474,836.47", before an invoice number is allocated; nothing is written, and generation succeeds once a fee is lowered. The refusal (400, `BAD_REQUEST`) carries the machine-readable reason `INVOICE_TOTAL_TOO_LARGE` in its body, at `extensions.originalError.reason` in GraphQL (#272 §5). The web console recognises it by that reason, not by the message.
 
+## Customer balance and loyalty figures (#41)
+
+The customer drawer in `/app/customers` shows what a customer owes, what their business amounts to, and their laundry orders. The binding contract is the Accepted [customer history & loyalty spec](../superpowers/specs/2026-12-24-customer-laundry-history-loyalty-design.md). This section records the behavior that is easy to get wrong.
+
+- **Calculated on read.** `customerBalance(customerId)` (module `billing`) and `customerLoyalty(customerId)` (module `loyalty`) store nothing: there is no table, counter, sync or backfill. Payments recorded before this feature count.
+- **Balance.** `outstandingMinorUnits` adds up what is still due and `creditMinorUnits` adds up what was overpaid, over the customer's invoices except `VOID` and `REFUNDED`. The two are never netted. Both use the same amount-due rule as `Invoice.amountDueMinorUnits` (`billing/domain/invoice-amount-due.ts`), so a partial refund on a paid invoice is outstanding again.
+- **Loyalty.** `paidTransactionCount` counts orders, not invoices or payments, that still hold money after refunds, so a deposit counts. `lifetimeSpendMinorUnits` is the money kept, including an overpayment until it is refunded. The figures are informational: there are no points, tiers or rewards.
+- **Order status is ignored.** A cancelled order's unpaid invoice stays outstanding until it is voided.
+- **One-way dependency.** `loyalty` reads billing's `RetainedAmountReader`; no other module may import `loyalty` (`loyalty/tests/loyalty.import-boundary.spec.ts`), so a loyalty fault cannot block a payment or refund.
+- **Amounts are `Float` in GraphQL**, always whole minor units, because a customer's sum can pass the 32-bit `Int`. A sum beyond `Number.MAX_SAFE_INTEGER` fails instead of being rounded.
+- **Roles.** The five roles that can open a customer; `FINANCE` is not one of them. A missing customer and another tenant's customer are both `null`.
+- **Web.** See [`apps/web/README.md`](../../apps/web/README.md#customer-drawer-appcustomers).
+
 ## Tenancy
 
 Laundry orders, their lines and invoices are tenant-owned (#87). Lines reference services and add-ons through composite tenant FKs, so a tenant cannot price another tenant's order. Invoice numbers are allocated per tenant. See [authentication and tenancy](../architecture/auth-and-tenancy.md).

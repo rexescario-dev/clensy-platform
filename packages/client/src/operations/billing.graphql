@@ -98,6 +98,27 @@ query InvoiceForOrder($laundryOrderId: ID!) {
   }
 }
 
+# #41: the active invoices of one page of a customer's orders. An order has
+# at most one (uq_invoice_active_laundry_order), so 100 (PLATFORM_PAGE_MAX)
+# covers any page of orders; a VOID invoice is never returned.
+query ActiveInvoicesForOrders($laundryOrderIds: [ID!]!) {
+  invoices(
+    filter: {
+      laundryOrderId: { in: $laundryOrderIds }
+      paymentStatus: { neq: VOID }
+    }
+    paging: { limit: 100 }
+  ) {
+    nodes {
+      id
+      laundryOrderId
+      amountDueMinorUnits
+      paymentStatus
+      totalMinorUnits
+    }
+  }
+}
+
 mutation GenerateInvoiceFromOrder($input: GenerateInvoiceFromOrderInput!) {
   generateInvoiceFromOrder(input: $input) {
     id

@@ -7,7 +7,7 @@ export type RootClass = 'AUTHENTICATED' | 'PUBLIC' | 'TENANT';
 
 // PUBLIC: RFC §4.2 (only login/logout). AUTHENTICATED: any role
 // (Admin Foundation §4.9). TENANT: tenant business and tenant staff
-// administration — 24 queries and 49 mutations. Keys sorted (lint).
+// administration — 26 queries and 49 mutations. Keys sorted (lint).
 export const ROOT_OPERATION_CLASSIFICATION: Readonly<
   Record<string, RootClass>
 > = {
@@ -72,6 +72,8 @@ export const ROOT_OPERATION_CLASSIFICATION: Readonly<
   'Query.cleaners': 'TENANT',
   'Query.currentAdmin': 'AUTHENTICATED',
   'Query.customer': 'TENANT',
+  'Query.customerBalance': 'TENANT',
+  'Query.customerLoyalty': 'TENANT',
   'Query.customerProperties': 'TENANT',
   'Query.customers': 'TENANT',
   'Query.invoice': 'TENANT',

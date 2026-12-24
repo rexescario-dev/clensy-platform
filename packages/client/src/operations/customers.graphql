@@ -61,3 +61,19 @@ mutation UpdateCustomer($id: ID!, $input: UpdateCustomerInput!) {
     id
   }
 }
+
+# #41: the customer drawer's figures. Separate operations, so one failing
+# never hides the other.
+query CustomerBalance($customerId: ID!) {
+  customerBalance(customerId: $customerId) {
+    outstandingMinorUnits
+    creditMinorUnits
+  }
+}
+
+query CustomerLoyalty($customerId: ID!) {
+  customerLoyalty(customerId: $customerId) {
+    paidTransactionCount
+    lifetimeSpendMinorUnits
+  }
+}
