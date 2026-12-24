@@ -302,9 +302,27 @@ The skipped test is the existing customer-search performance test, which runs on
 - **E6** makes the live loyalty service throw, instead of booting a second app with a replacement. Closing a second app in the same process broke the first app's database connection. The behavior tested is the same.
 - **The final checks** ran in parallel lanes (`full-checks-parallel.sh`), with e2e and the release gate still one after the other.
 
+- **`test/release-gate/probes/shapes.ts`** also changed: it holds the `customerFiguresProbe` that Task 4's two probes share. The plan's file list names only `probes/{customers,billing}.ts`. (Added after M7 round 1.)
+
 ### Noticed, not changed
 
-- The module table in `docs/architecture/overview.md` has no `payments` or `logistics` row, and the namespace list in `packages/web/README.md` lacks `jobs` and now `customers`. Neither was in this plan.
+- The module table in `docs/architecture/overview.md` has no `payments` or `logistics` row. The namespace list in `packages/web/README.md` also lacked `jobs` and `customers`; that is fixed below.
+
+## M7 round 1 and its fixes (2026-12-24)
+
+A fresh independent reviewer, who did not implement the change, reviewed `b282745..cf02eae` and decided **Approved for merge** with no blocking findings (`m7/review.md`). The owner then asked for its non-blocking findings to be fixed and for M7 to be run again. No requirement, task or product behavior changed.
+
+| Finding | Fix | Commit | Evidence |
+| --- | --- | --- | --- |
+| No test failed when the history's `key` was removed | A drawer test changes the customer in place, with no loading state, and expects page 1 | `9839b97` | With the `key` removed, only this test failed: offset 0 expected, 10 sent (`web-break.txt`) |
+| The tenant e2e test would not notice a lost tenant filter in the invoice reads | An e2e test lets another tenant's caller past the customer check and expects zero figures | `9839b97` | With either filter removed, only this test failed (`e2e-break-balance.txt`, `e2e-break-loyalty.txt`) |
+| `probes/shapes.ts` missing from the deviations | Added above | the commit of this record | — |
+| `loyalty`, `payments` and `logistics` missing from `apps/api/README.md`; `customers` and `jobs` from `packages/web/README.md` | Added | `716fea2` | — |
+| Why only the lifetime sum is checked was not explained | A comment in `loyalty-figures.ts`, no code change | `52990a3` | — |
+
+Both new tests pass on the unchanged code, so their evidence is the break runs. Every break was restored and none was committed. The logs are in `m7-fixes/`.
+
+Full checks on `716fea2` (`m7-fixes/full/`): all nine steps exited 0. Web app 3127, API e2e 905 with the same 1 skipped, API unit 1785, release gate 12.
 
 ## Slice Completion Report
 
@@ -315,7 +333,7 @@ The skipped test is the existing customer-search performance test, which runs on
 | M4 | Plan **Accepted** |
 | M5 | Review **Accepted** |
 | M6 | **Complete** |
-| M7 | Pending |
+| M7 | Round 1 **Approved** at `cf02eae`; round 2 pending on the fixes |
 | M8 | Pending |
 | M9 | Pending |
 | Branch | `feat/41-customer-laundry-history-loyalty` (local only) |
