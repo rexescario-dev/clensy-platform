@@ -2,6 +2,8 @@ import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
 import { randomUUID } from 'crypto';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { DataSource } from 'typeorm';
@@ -66,6 +68,14 @@ const RECEIVE = `mutation($i: ReceiveLaundryOrderInput!){ receiveLaundryOrder(in
 const WEIGH = `mutation($i: WeighLaundryOrderInput!){ weighLaundryOrder(input:$i){ status } }`;
 const PRICE = `mutation($i: PriceLaundryOrderInput!){ priceLaundryOrder(input:$i){ status } }`;
 const RECEIVABLE_DUES = `query($f: InvoiceFilter){ invoices(filter:$f, paging:{ limit: 100 }){ totalCount nodes { amountDueMinorUnits } } }`;
+
+// The operation files the web app is generated from. Each one is
+// self-contained, so a whole file is a valid request for one of its
+// operations.
+const CLIENT_OPERATIONS = join(
+  __dirname,
+  '../../../packages/client/src/operations',
+);
 
 const VIEW_ROLES: TenantRole[] = [
   Role.TENANT_OWNER,
@@ -606,6 +616,92 @@ describe('Customer balance and loyalty (e2e)', () => {
     }
     // What was recorded while loyalty was down is counted.
     expect(await figures(customerId)).toMatchObject({ orders: 1, spend: 500 });
+  });
+
+  // E7 (§7 "End to end"), through the documents the customer drawer sends.
+  it('shows a completed order once, newest first, with its replacement invoice beside the balance and loyalty', async () => {
+    const clientQuery = async (
+      file: string,
+      operationName: string,
+      variables: Record<string, unknown>,
+    ) => {
+      const response = await request(app.getHttpServer())
+        .post('/graphql')
+        .set('Cookie', cookieA)
+        .send({
+          operationName,
+          query: readFileSync(join(CLIENT_OPERATIONS, file), 'utf8'),
+          variables,
+        });
+      return ok(response);
+    };
+    const customerId = await freshCustomer();
+    const olderOrderId = await pricedOrder(customerId);
+    const orderId = await pricedOrder(customerId);
+
+    const voidedInvoiceId = await generate(orderId);
+    await voidInvoice(voidedInvoiceId);
+    const replacementId = await generate(orderId);
+    await record(replacementId, ORDER_TOTAL);
+    // Paying the invoice does not move the order; its own operations do.
+    for (const verb of [
+      'markLaundryOrderAwaitingPayment',
+      'markLaundryOrderPaid',
+      'startLaundryProcessing',
+      'markLaundryOrderReady',
+      'markLaundryOrderAwaitingPickup',
+      'completeLaundryOrder',
+    ]) {
+      ok(
+        await gql(
+          cookieA,
+          `mutation($i: LaundryOrderRefInput!){ ${verb}(input:$i){ status } }`,
+          { i: { orderId } },
+        ),
+      );
+    }
+
+    const { laundryOrders } = await clientQuery(
+      'laundry.graphql',
+      'CustomerLaundryOrders',
+      { customerId, limit: 10, offset: 0 },
+    );
+    expect(laundryOrders).toMatchObject({
+      nodes: [
+        { id: orderId, status: 'COMPLETED', totalMinorUnits: ORDER_TOTAL },
+        { id: olderOrderId, status: 'PRICED', totalMinorUnits: ORDER_TOTAL },
+      ],
+      totalCount: 2,
+    });
+
+    const { invoices } = await clientQuery(
+      'billing.graphql',
+      'ActiveInvoicesForOrders',
+      { laundryOrderIds: [orderId, olderOrderId] },
+    );
+    expect(invoices.nodes).toEqual([
+      {
+        id: replacementId,
+        laundryOrderId: orderId,
+        amountDueMinorUnits: 0,
+        paymentStatus: 'PAID',
+        totalMinorUnits: ORDER_TOTAL,
+      },
+    ]);
+
+    expect(
+      await clientQuery('customers.graphql', 'CustomerBalance', { customerId }),
+    ).toEqual({
+      customerBalance: { creditMinorUnits: 0, outstandingMinorUnits: 0 },
+    });
+    expect(
+      await clientQuery('customers.graphql', 'CustomerLoyalty', { customerId }),
+    ).toEqual({
+      customerLoyalty: {
+        lifetimeSpendMinorUnits: ORDER_TOTAL,
+        paidTransactionCount: 1,
+      },
+    });
   });
 
   // A1 (§4.6).

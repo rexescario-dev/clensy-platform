@@ -55,6 +55,27 @@ query LaundryOrders(
   }
 }
 
+# #41: one page of one customer's orders, newest first. `id` breaks ties, so
+# pages stay stable.
+query CustomerLaundryOrders($customerId: ID!, $limit: Int!, $offset: Int!) {
+  laundryOrders(
+    paging: { limit: $limit, offset: $offset }
+    filter: { customerId: { eq: $customerId } }
+    sorting: [
+      { field: createdAt, direction: DESC }
+      { field: id, direction: DESC }
+    ]
+  ) {
+    totalCount
+    nodes {
+      id
+      status
+      totalMinorUnits
+      createdAt
+    }
+  }
+}
+
 query LaundryOrder($id: ID!) {
   laundryOrder(id: $id) {
     ...LaundryOrderDetail
