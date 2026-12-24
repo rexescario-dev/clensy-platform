@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { ApolloClient, ApolloLink, ApolloProvider, InMemoryCache, Observable } from '@apollo/client';
+import { CustomerDocument } from '@clensy/client';
 import { ToastProvider } from '@clensy/ui';
 import { act, useSyncExternalStore } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -69,6 +70,7 @@ let requests: { name: string; variables: Variables }[];
 let answers: Record<string, (variables: Variables) => Answer>;
 let container: HTMLDivElement;
 let root: Root;
+let client: ApolloClient<unknown>;
 
 const customer = (id: string) => ({
   id,
@@ -171,7 +173,7 @@ async function render() {
         }
       }),
   );
-  const client = new ApolloClient({ cache: new InMemoryCache(), link });
+  client = new ApolloClient({ cache: new InMemoryCache(), link });
   act(() =>
     root.render(
       <ApolloProvider client={client}>
@@ -325,6 +327,30 @@ describe('customer drawer sections', () => {
 
     await openDrawer('c2');
     expect(sent('CustomerLaundryOrders').at(-1)).toEqual({ customerId: 'c2', limit: 10, offset: 0 });
+  });
+
+  // W4, without the drawer's loading state in between: that state unmounts
+  // the history, so the test above passes even if the page drops its `key`.
+  it('starts at page 1 when the drawer’s customer changes in place, with no loading state', async () => {
+    answers.CustomerLaundryOrders = ({ limit, offset }) =>
+      orders(
+        ORDER_IDS.slice(offset as number, (offset as number) + (limit as number)).map((id) => order(id)),
+        ORDER_IDS.length,
+      );
+    await renderDrawer();
+    await click(button(section('Laundry history'), 'Next'));
+    expect(sent('CustomerLaundryOrders').at(-1)).toEqual({ customerId: 'c1', limit: 10, offset: 10 });
+
+    await act(async () => {
+      client.writeQuery({
+        data: answers.Customer!({ id: 'c2' }) as Variables,
+        query: CustomerDocument,
+        variables: { id: 'c1' },
+      });
+    });
+    await settle();
+    expect(sent('Customer')).toHaveLength(1);
+    expect(sent('CustomerLaundryOrders').slice(2)).toEqual([{ customerId: 'c2', limit: 10, offset: 0 }]);
   });
 
   // W5.

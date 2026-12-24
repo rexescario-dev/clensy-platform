@@ -16,6 +16,7 @@ import { AddOnsService } from '../src/modules/catalog/application/services/add-o
 import { PricingRulesService } from '../src/modules/catalog/application/services/pricing-rules.service';
 import { ServicesService } from '../src/modules/catalog/application/services/services.service';
 import { PricingUnit } from '../src/modules/catalog/domain/pricing-unit';
+import { CustomersService } from '../src/modules/customers/application/services/customers.service';
 import { CustomerEntity } from '../src/modules/customers/infrastructure/persistence/customer.entity';
 import { LaundryFulfillmentType } from '../src/modules/laundry/domain/laundry-fulfillment-type';
 import { LaundryIntakeMethod } from '../src/modules/laundry/domain/laundry-intake-method';
@@ -771,5 +772,29 @@ describe('Customer balance and loyalty (e2e)', () => {
       outstanding: 1400,
       spend: 300,
     });
+  });
+
+  // A2, one layer down. The customer check answers first above, and a foreign
+  // key keeps an invoice and its customer in one tenant, so only a caller past
+  // that check can show that each invoice read is scoped to the tenant itself.
+  it('reads no other tenant’s invoices even when the customer check lets the caller through', async () => {
+    const customerA = await freshCustomer();
+    await record(await generate(await pricedOrder(customerA)), 700);
+    const customer = await dataSource
+      .getRepository(CustomerEntity)
+      .findOneByOrFail({ id: customerA });
+    const check = jest
+      .spyOn(app.get(CustomersService), 'getCustomer')
+      .mockResolvedValue(customer);
+    try {
+      expect(await figures(customerA, cookieB)).toEqual(ZERO);
+      expect(check).toHaveBeenCalledTimes(2);
+      expect(await figures(customerA)).toMatchObject({
+        outstanding: 1000,
+        spend: 700,
+      });
+    } finally {
+      check.mockRestore();
+    }
   });
 });
