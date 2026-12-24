@@ -13,7 +13,9 @@ export interface RetainedAmount {
 
 // Grouped by order, never by invoice (§4.4 rule 1): an order counts once,
 // however many amounts it has, while any money is kept. A sum past
-// MAX_SAFE_INTEGER throws rather than return a rounded figure.
+// MAX_SAFE_INTEGER throws rather than return a rounded figure. Checking the
+// lifetime sum is enough: a retained amount is never negative (§3), so no
+// order's sum can be larger.
 export function computeLoyaltyFigures(
   retained: readonly RetainedAmount[],
 ): LoyaltyFigures {
