@@ -23,6 +23,9 @@ import type { DataTableColumn } from '@clensy/ui';
 import { clensyResolver, normalizeApiValidationErrors, type Rules } from '@clensy/validation';
 import { type FormEvent, Suspense, useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { CustomerBalanceSection } from '../../../components/customers/customer-balance-section';
+import { CustomerLaundryHistory } from '../../../components/customers/customer-laundry-history';
+import { CustomerLoyaltySection } from '../../../components/customers/customer-loyalty-section';
 import { useDetailDrawer } from '../../../lib/use-detail-drawer';
 
 // `DataTable<T>` (packages/ui) constrains `T extends Record<string, unknown>`
@@ -301,7 +304,9 @@ function CustomerDetailDrawer({
   const title = data?.customer?.fullName ?? 'Customer';
 
   return (
-    <DetailDrawer open onClose={onClose} title={title}>
+    // Wide enough for the laundry history's six columns; `max-w-full` keeps it
+    // on a small screen, where the history shows cards.
+    <DetailDrawer open onClose={onClose} title={title} widthClassName="w-[760px]">
       {loading ? (
         <LoadingState />
       ) : error ? (
@@ -311,6 +316,9 @@ function CustomerDetailDrawer({
       ) : (
         <div className="flex flex-col gap-8">
           <CustomerEditForm customer={data.customer} refetch={refetch} onSaved={onSaved} />
+          <CustomerBalanceSection customerId={data.customer.id} />
+          <CustomerLoyaltySection customerId={data.customer.id} />
+          <CustomerLaundryHistory key={data.customer.id} customerId={data.customer.id} />
           <CustomerProperties
             customerId={data.customer.id}
             properties={data.customer.properties.nodes as PropertyRow[]}
