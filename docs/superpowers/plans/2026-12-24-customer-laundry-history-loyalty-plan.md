@@ -324,6 +324,24 @@ Both new tests pass on the unchanged code, so their evidence is the break runs. 
 
 Full checks on `716fea2` (`m7-fixes/full/`): all nine steps exited 0. Web app 3127, API e2e 905 with the same 1 skipped, API unit 1785, release gate 12.
 
+## M7 record, round 2 (2026-12-24)
+
+- **Decision: Approved for merge**, no blocking findings. Subject: `b282745..2c9c36a0eb9400e8019ca4a8fb352f8cd8620c2c`, the whole branch.
+- **Reviewer:** another fresh agent on the most capable model, which neither implemented the change nor took part in round 1. This record cites its report, `m7-round2/review.md`.
+- **Plan tasks 0 to 8:** all covered; none deferred or missing.
+- **Verification it ran itself:** all nine full-check steps exited 0 on `2c9c36a` (API unit 1785, web app 3127, API e2e 905 with 1 skipped, release gate 12). It repeated the three round 1 break runs in a throwaway copy; each failed only its own new test.
+- **Taken from the M6 evidence:** the baseline, the failing-first runs, C1 to C3, the U3 query plan and the browser check. There is no CI run yet.
+- **Non-blocking observations:** four, none needing a change. They are in the report.
+
+## M8 record (2026-12-24)
+
+- **Decision: N/A.** No worthwhile maintainability improvement was found, so no code changed and there is no before-and-after run.
+- **Scope:** the code this slice added in `billing`, `loyalty`, `apps/web/components/customers/` and `apps/web/lib/customer-laundry-history.ts`. **Authorization:** M7 round 2, Approved for merge.
+- **Considered and rejected**, by the implementer and the round 2 reviewer:
+  - One wrapper for the balance and loyalty sections: it saves little and ties together two sections the spec keeps independent.
+  - Sharing the `RetainedAmount` type with billing: the three-line copy keeps the loyalty calculation free of a billing import.
+  - One constant for the five customer-view roles: it would also change the customers module, outside this slice.
+
 ## Slice Completion Report
 
 | Field | Result |
@@ -333,12 +351,12 @@ Full checks on `716fea2` (`m7-fixes/full/`): all nine steps exited 0. Web app 31
 | M4 | Plan **Accepted** |
 | M5 | Review **Accepted** |
 | M6 | **Complete** |
-| M7 | Round 1 **Approved** at `cf02eae`; round 2 pending on the fixes |
-| M8 | Pending |
+| M7 | **Approved** (round 2, fresh independent reviewer, head `2c9c36a`) |
+| M8 | **N/A** |
 | M9 | Pending |
 | Branch | `feat/41-customer-laundry-history-loyalty` (local only) |
 | PR | None (not authorized yet) |
-| Status | **Ready for M7** |
+| Status | **Ready for M9** |
 
 ### Shipped
 
@@ -359,4 +377,4 @@ Full checks on `716fea2` (`m7-fixes/full/`): all nine steps exited 0. Web app 31
 
 ### Next Gate
 
-**M7 — Code Review**, by a fresh independent reviewer on the most capable model (`CLAUDE.md`)
+**M9 — Documentation**, then the push and PR, which need the owner's approval
