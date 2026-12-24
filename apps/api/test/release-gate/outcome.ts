@@ -4,8 +4,13 @@
 // e.g. ERROR is "declared domain rejection" only in the role phase and a
 // declared MISSING form only in the cross-tenant phase.
 export type Outcome =
+  | {
+      figures?: Readonly<Record<string, number>>;
+      ids: string[];
+      kind: 'OK';
+      totalCount: number | null;
+    }
   | { detail: string; kind: 'UNEXPECTED' }
-  | { ids: string[]; kind: 'OK'; totalCount: number | null }
   | { kind: 'ERROR'; message: string; status: number }
   | { kind: 'FORBIDDEN' }
   | { kind: 'NULL' }
@@ -115,6 +120,37 @@ function okFromPricePreview(value: unknown, body: unknown): Outcome {
     : unexpected('price preview line without exactly one target id', body);
 }
 
+// Fields whose payload is a customer's figures (#41): no id, only numbers.
+// Read as exactly the listed numeric keys, so a field added to either type
+// fails here until someone decides what it may show. Scoped by field, as the
+// price preview is: any other result without an id stays UNEXPECTED.
+const FIGURES_FIELDS: ReadonlyMap<string, readonly string[]> = new Map([
+  ['customerBalance', ['creditMinorUnits', 'outstandingMinorUnits']],
+  ['customerLoyalty', ['lifetimeSpendMinorUnits', 'paidTransactionCount']],
+]);
+
+function okFromFigures(
+  value: unknown,
+  keys: readonly string[],
+  body: unknown,
+): Outcome {
+  if (typeof value !== 'object' || value === null) {
+    return unexpected('figures are not an object', body);
+  }
+  const figures = value as Record<string, unknown>;
+  const exact =
+    Object.keys(figures).length === keys.length &&
+    keys.every((key) => typeof figures[key] === 'number');
+  return exact
+    ? {
+        figures: figures as Record<string, number>,
+        ids: [],
+        kind: 'OK',
+        totalCount: null,
+      }
+    : unexpected(`figures without exactly ${keys.join(', ')}`, body);
+}
+
 function fromStatus(status: number, message: string, body: unknown): Outcome {
   if (status === 401) return { kind: 'UNAUTHENTICATED' };
   if (status === 403) return { kind: 'FORBIDDEN' };
@@ -150,6 +186,8 @@ export function classifyGraphql(body: unknown, field: string): Outcome {
   }
   if (!data || !(field in data)) return unexpected(`no data.${field}`, body);
   if (data[field] === null) return { kind: 'NULL' };
+  const figureKeys = FIGURES_FIELDS.get(field);
+  if (figureKeys) return okFromFigures(data[field], figureKeys, body);
   return PRICE_PREVIEW_FIELDS.has(field)
     ? okFromPricePreview(data[field], body)
     : okFrom(data[field], body);
@@ -171,7 +209,7 @@ export function normalizeOutcome(outcome: Outcome): string {
     case 'ERROR':
       return `ERROR ${outcome.status} ${outcome.message.replace(UUID_PATTERN, '<uuid>')}`;
     case 'OK':
-      return `OK ids=${outcome.ids.length} total=${outcome.totalCount}`;
+      return `OK ids=${outcome.ids.length} total=${outcome.totalCount}${figuresText(outcome.figures)}`;
     case 'UNEXPECTED':
       return `UNEXPECTED ${outcome.detail.replace(UUID_PATTERN, '<uuid>')}`;
     default:
@@ -184,10 +222,14 @@ export function describeOutcome(outcome: Outcome): string {
     case 'ERROR':
       return `ERROR ${outcome.status} "${outcome.message}"`;
     case 'OK':
-      return `OK ids=[${outcome.ids.join(', ')}] totalCount=${outcome.totalCount}`;
+      return `OK ids=[${outcome.ids.join(', ')}] totalCount=${outcome.totalCount}${figuresText(outcome.figures)}`;
     case 'UNEXPECTED':
       return `UNEXPECTED ${outcome.detail}`;
     default:
       return outcome.kind;
   }
+}
+
+function figuresText(figures?: Readonly<Record<string, number>>): string {
+  return figures ? ` figures=${JSON.stringify(figures)}` : '';
 }

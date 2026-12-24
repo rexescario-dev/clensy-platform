@@ -63,3 +63,37 @@ export function connectionProbe(options: {
       }),
   };
 }
+
+// A root query keyed by customerId that answers with figures and no id
+// (#41). `prepare` makes a fresh customer for every call, because the shared
+// world customer's figures move during the run: one invoice of 2000 with 500
+// paid, and one overpaid with 2500, so every figure is non-zero.
+export function customerFiguresProbe(options: {
+  field: string;
+  figures: Readonly<Record<string, number>>;
+}): Probe {
+  const { field, figures } = options;
+  const document = `query Gate($customerId: ID!) { ${field}(customerId: $customerId) { ${Object.keys(figures).join(' ')} } }`;
+  return {
+    crossTenant: [
+      {
+        call: ({ foreign }) =>
+          gqlCall(field, document, { customerId: foreign[0] }),
+        foreignIds: (_victim, preparedVictim) => [preparedVictim.customerId],
+        missing: { kind: 'null' },
+        name: 'customerId belongs to the other tenant',
+      },
+    ],
+    key: `Query.${field}`,
+    ok: { figures, kind: 'figures' },
+    prepare: async (fixtures, tenant) => {
+      const customerId = await fixtures.customer(tenant.tenantId);
+      const world = { ...tenant, customerId };
+      await fixtures.payment(world, await fixtures.invoice(world), 500);
+      await fixtures.payment(world, await fixtures.invoice(world), 2500);
+      return { customerId };
+    },
+    sameTenant: ({ prepared }) =>
+      gqlCall(field, document, { customerId: prepared.customerId }),
+  };
+}

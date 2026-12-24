@@ -236,4 +236,66 @@ describe('release-gate outcome classifier (#92)', () => {
       ),
     ).toEqual({ kind: 'FORBIDDEN' });
   });
+
+  // #41: the balance and loyalty results have no id, only money and a
+  // count, so the gate reads them as exact figures.
+  const FIGURES = [
+    ['customerBalance', { creditMinorUnits: 500, outstandingMinorUnits: 1500 }],
+    [
+      'customerLoyalty',
+      { lifetimeSpendMinorUnits: 3000, paidTransactionCount: 2 },
+    ],
+  ] as const;
+
+  it.each(FIGURES)(
+    'reads %s as exactly its numeric figures',
+    (field, figures) => {
+      expect(classifyGraphql({ data: { [field]: figures } }, field)).toEqual({
+        figures,
+        ids: [],
+        kind: 'OK',
+        totalCount: null,
+      });
+    },
+  );
+
+  it.each(FIGURES)(
+    'rejects %s with a missing, extra or non-numeric key',
+    (field, figures) => {
+      const [first] = Object.keys(figures);
+      const missing: Record<string, unknown> = { ...figures };
+      delete missing[first];
+      const invalid: unknown[] = [
+        missing,
+        { ...figures, id: uuid },
+        { ...figures, extra: 1 },
+        { ...figures, [first]: '500' },
+        { ...figures, [first]: null },
+        [figures],
+        {},
+        5,
+      ];
+      for (const value of invalid) {
+        expect({
+          kind: classifyGraphql({ data: { [field]: value } }, field).kind,
+          value,
+        }).toEqual({ kind: 'UNEXPECTED', value });
+      }
+    },
+  );
+
+  // C3 (#41 plan): every other field still needs an id.
+  it.each(FIGURES)(
+    'keeps the figures rule scoped: the shape of %s is UNEXPECTED elsewhere',
+    (field, figures) => {
+      const other =
+        field === 'customerBalance' ? 'customerLoyalty' : 'customerBalance';
+      for (const name of ['customer', 'invoice', other]) {
+        expect(classifyGraphql({ data: { [name]: figures } }, name).kind).toBe(
+          'UNEXPECTED',
+        );
+      }
+      expect(classifyRest(200, figures).kind).toBe('UNEXPECTED');
+    },
+  );
 });

@@ -144,7 +144,7 @@ describe('Two-tenant isolation release gate (#92)', () => {
       ),
     ];
     expect(failures).toEqual([]);
-    expect(matrixKeys).toHaveLength(78);
+    expect(matrixKeys).toHaveLength(80);
     passed.add('1a');
   });
 

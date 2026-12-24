@@ -228,6 +228,23 @@ describe('Malformed IDs (e2e)', () => {
     expect(await auditCount()).toBe(auditBefore);
   });
 
+  // #41 plan A3: the two customer figures queries.
+  it.each([
+    ['customerBalance', 'outstandingMinorUnits'],
+    ['customerLoyalty', 'lifetimeSpendMinorUnits'],
+  ])(
+    'answers %s with a malformed customerId with the malformed-value error',
+    async (field, selection) => {
+      const response = await gql(
+        `query($c: ID!) { ${field}(customerId: $c) { ${selection} } }`,
+        { c: BAD },
+      );
+
+      expectMalformed(response.body.errors as GraphQLErrorShape[] | undefined);
+      expect(response.body.data).toEqual({ [field]: null });
+    },
+  );
+
   // §7.1 item 2.2: a GraphQL input-object ID field.
   it('answers createBooking with a malformed customerId field with the malformed-value error and writes nothing', async () => {
     const bookingsBefore = await bookingRepository.count({

@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto';
 import { LaundryOrderStatus } from '../../../src/modules/laundry/domain/laundry-order-status';
 import { gqlCall, Probe } from '../probe';
-import { connectionProbe, getByIdProbe } from './shapes';
+import { connectionProbe, customerFiguresProbe, getByIdProbe } from './shapes';
 
 const GENERATE = `mutation Gate($input: GenerateInvoiceFromOrderInput!) { generateInvoiceFromOrder(input: $input) { id } }`;
 const RECORD = `mutation Gate($input: RecordInvoicePaymentInput!) { recordInvoicePayment(input: $input) { id } }`;
@@ -14,6 +14,10 @@ export const BILLING_PROBES: readonly Probe[] = [
     field: 'invoice',
     key: 'Query.invoice',
     missing: { kind: 'null' },
+  }),
+  customerFiguresProbe({
+    field: 'customerBalance',
+    figures: { creditMinorUnits: 500, outstandingMinorUnits: 1500 },
   }),
   connectionProbe({
     id: (t) => t.invoiceId,

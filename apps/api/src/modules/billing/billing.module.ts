@@ -15,6 +15,7 @@ import { RetainedAmountReader } from './application/services/retained-amount-rea
 import { InvoiceEntity } from './infrastructure/persistence/invoice.entity';
 import { InvoiceLineEntity } from './infrastructure/persistence/invoice-line.entity';
 import { InvoiceReadResolver } from './presentation/graphql/invoice-read.resolver';
+import { CustomerBalanceResolver } from './presentation/graphql/customer-balance.resolver';
 import { InvoiceResolver } from './presentation/graphql/invoice.resolver';
 import { InvoiceType } from './presentation/graphql/invoice.type';
 import { InvoiceLineType } from './presentation/graphql/invoice-line.type';
@@ -60,6 +61,7 @@ import { InvoiceLineType } from './presentation/graphql/invoice-line.type';
     RetainedAmountReader,
     InvoiceReadResolver,
     InvoiceResolver,
+    CustomerBalanceResolver,
   ],
 })
 export class BillingModule {}
