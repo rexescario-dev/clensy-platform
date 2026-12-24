@@ -11,6 +11,7 @@ import { CustomerBalanceService } from './application/services/customer-balance.
 import { InvoicePaymentWriter } from './application/services/invoice-payment-writer';
 import { InvoiceVoidWriter } from './application/services/invoice-void-writer';
 import { InvoicesService } from './application/services/invoices.service';
+import { RetainedAmountReader } from './application/services/retained-amount-reader';
 import { InvoiceEntity } from './infrastructure/persistence/invoice.entity';
 import { InvoiceLineEntity } from './infrastructure/persistence/invoice-line.entity';
 import { InvoiceReadResolver } from './presentation/graphql/invoice-read.resolver';
@@ -33,8 +34,12 @@ import { InvoiceLineType } from './presentation/graphql/invoice-line.type';
 // imports the core, never `LogisticsModule` (which imports billing), so the
 // graph stays acyclic with no `forwardRef`
 // (`logistics/tests/logistics.module-graph.spec.ts`).
+//
+// `RetainedAmountReader` is exported for `modules/loyalty`, which imports
+// this module; billing never imports loyalty (Customer History & Loyalty
+// spec §4.5, `loyalty/tests/loyalty.import-boundary.spec.ts`).
 @Module({
-  exports: [InvoicesService, InvoicePaymentWriter],
+  exports: [InvoicesService, InvoicePaymentWriter, RetainedAmountReader],
   imports: [
     TypeOrmModule.forFeature([InvoiceEntity, InvoiceLineEntity]),
     NestjsQueryTypeOrmModule.forFeature([InvoiceEntity, InvoiceLineEntity]),
@@ -52,6 +57,7 @@ import { InvoiceLineType } from './presentation/graphql/invoice-line.type';
     CustomerBalanceService,
     InvoicePaymentWriter,
     InvoiceVoidWriter,
+    RetainedAmountReader,
     InvoiceReadResolver,
     InvoiceResolver,
   ],
