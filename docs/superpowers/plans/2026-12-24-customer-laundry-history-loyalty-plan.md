@@ -249,3 +249,96 @@ Evidence archive: `/home/rex/Project/ContextForge/repositories/clensy-platform/e
 - **Round 2**, 2026-12-24, same reviewer, read-only, re-read all of revision 2 (SHA-256 `f64c990c65ecec4f0ef29589f50768b1846b8fe14729034aa98d2749c8d12efc`): **Accepted**, no plan blockers. It ran no tests; its conclusions come from reading the code.
 - **Revision 3** applies the five round 2 notes: U3 is a one-off measurement, E7 has an older order and names the order's own steps, the history sort ends with `id`, and the gate probe's customer has credit. The reviewer said none needs another round. Revision 3 itself has not been re-reviewed. It changes no task, scope or product behavior.
 - This acceptance authorizes no implementation, commit, push or cleanup.
+
+## M6 record (2026-12-24)
+
+Authorized by the owner on 2026-12-24, following revision 3 of this plan (SHA-256 `601f9801dce3ba47940ab52c5cf9d39fae1d8de6b6d5e2568af0bedc143f927e`, committed as `2a2acf9`). Everything above this section is unchanged since then. Node v20.20.0, database `slice41_test` only. No push, PR or other external write was made.
+
+### Commits
+
+Base: `b282745`.
+
+| Commit | Task | Subject |
+| --- | --- | --- |
+| `d0034ee`, `2a2acf9` | — | the accepted specification and plan |
+| `13f999e` | 1 | refactor(41): put the amount-due rule in one billing function |
+| `114788a` | 2 | feat(41): calculate a customer's balance from billing's amount due |
+| `ca02848` | 3 | feat(41): add the loyalty module, calculated from billing's retained amounts |
+| `888d2fd` | 4 | feat(41): add the customerBalance and customerLoyalty queries |
+| `bdf7478` | 5 | feat(41): add the client operations for the customer drawer |
+| `1f6031a` | 6 | feat(41): add the laundry history row rules |
+| `0c67a37` | 7 | feat(41): show balance, loyalty and laundry history in the customer drawer |
+| `bbe3864` | 8 | docs(41): document the customer balance, loyalty figures and laundry history |
+
+### Evidence
+
+Files are in the evidence archive named in the closeout inventory.
+
+- **Failing first:** each code task's tests were run and failed before its implementation (`t1-red.txt` to `t7-red.txt`, `t4-red-gate.txt`).
+- **C1:** each of the three breaks failed exactly its own test (`c1-breaks.txt`).
+- **C2:** the break failed "amountDueMinorUnits is total minus amount paid", 2725 expected and 3725 received (`c2-break.txt`).
+- **C3:** with the figures rule applied to every field, both scoping cases failed (`c3-break.txt`). The break also failed the two exact-key cases.
+- **I1:** a real planted import in billing also failed the guard. It was removed at once.
+- **U3:** with 10,000 invoices over 500 customers, after `ANALYZE`, both statements use `IDX_invoice_customer_id`: 20 rows each, under 0.1 ms (`u3-result.txt`). The rows were seeded in a transaction that was rolled back. No index is needed.
+- **U2, browser:** checked at 1280, 768 and 390 px (`browser/`). The six columns fit at 760 px, the phone shows cards, and nothing overflows. The figures matched the seeded data. Paging, opening a row by keyboard, and Back also worked. The only console error was a missing `favicon.ico`, which this slice does not touch. The seeded tenant was removed.
+
+### Full checks
+
+Before (`2a2acf9`, `baseline/`) and after (`bbe3864`, `final/`). All steps exited 0 in both runs, and the tree stayed clean.
+
+| Check | Before | After |
+| --- | --- | --- |
+| Lint, both type-checks, packages, GraphiQL and web builds | pass | pass |
+| API unit | 1732 | 1785 |
+| Web app | 3101 | 3126 |
+| `@clensy/web`, `ui`, `client`, `validation` | 1867, 210, 19, 79 | 1867, 210, 19, 79 |
+| API e2e | 880, 1 skipped | 904, 1 skipped |
+| Release gate | 12 | 12 |
+
+The skipped test is the existing customer-search performance test, which runs only on request. No migration, entity, dependency, CI file or file under "Must stay untouched" changed.
+
+### Deviations
+
+- **E6** makes the live loyalty service throw, instead of booting a second app with a replacement. Closing a second app in the same process broke the first app's database connection. The behavior tested is the same.
+- **The final checks** ran in parallel lanes (`full-checks-parallel.sh`), with e2e and the release gate still one after the other.
+
+### Noticed, not changed
+
+- The module table in `docs/architecture/overview.md` has no `payments` or `logistics` row, and the namespace list in `packages/web/README.md` lacks `jobs` and now `customers`. Neither was in this plan.
+
+## Slice Completion Report
+
+| Field | Result |
+| --- | --- |
+| Slice | #41 Customer laundry history, balance & loyalty figures |
+| Tracking | https://github.com/rexescario-dev/clensy-platform/issues/41 |
+| M4 | Plan **Accepted** |
+| M5 | Review **Accepted** |
+| M6 | **Complete** |
+| M7 | Pending |
+| M8 | Pending |
+| M9 | Pending |
+| Branch | `feat/41-customer-laundry-history-loyalty` (local only) |
+| PR | None (not authorized yet) |
+| Status | **Ready for M7** |
+
+### Shipped
+
+- `customerBalance` and `customerLoyalty`, calculated on read from billing, with nothing stored.
+- One shared amount-due rule for invoices and the balance.
+- A `loyalty` module that no other module may import.
+- Balance, loyalty and laundry history sections in the customer drawer.
+
+### Validation
+
+| Check | Result |
+| --- | --- |
+| Tests | **Passed** |
+| Typecheck | **Passed** |
+| Lint | **Passed** |
+| Build | **Passed** |
+| Package validation | **Passed** |
+
+### Next Gate
+
+**M7 — Code Review**, by a fresh independent reviewer on the most capable model (`CLAUDE.md`)
