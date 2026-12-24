@@ -342,6 +342,23 @@ Full checks on `716fea2` (`m7-fixes/full/`): all nine steps exited 0. Web app 31
   - Sharing the `RetainedAmount` type with billing: the three-line copy keeps the loyalty calculation free of a billing import.
   - One constant for the five customer-view roles: it would also change the customers module, outside this slice.
 
+## M9 record (2026-12-25)
+
+- **Decision: Complete.** Based on M7 round 2, Approved for merge, and M8 N/A.
+- **Scope:** the Markdown files this branch changes, plus `docs/history/shipped-slices.md`.
+- **Already updated in M6 and after M7 round 1:** `docs/features/laundry.md`, `docs/superpowers/README.md`, `apps/web/README.md`, `apps/api/README.md`, `packages/web/README.md`, and the `billing` and `loyalty` rows of `docs/architecture/overview.md`.
+- **Content added now:**
+  - `docs/history/shipped-slices.md`: the #41 note, as recent API slices such as #42 and #272 have. Task 8 did not list it.
+  - `docs/architecture/overview.md`: the `payments` (#39) and `logistics` (#42) rows, an older gap noticed in M6.
+- **Editorial changes:** none.
+- **Verification:** all 243 relative links and heading anchors in the nine changed Markdown files resolve. Headings, terms and status fields were checked against the Accepted spec. The spec and plan are listed as Accepted.
+- **Left as is:** the plan's header still says "M6 has not started". The accepted text is kept byte for byte, so the records from "M6 record" on give the current state.
+- No code, contract or behavior changed.
+
+## M10 record (2026-12-25)
+
+- **Decision: N/A.** M10 applies only when a slice changes workflow assets (process specification §2.12). `git diff --name-only b282745 -- docs/workflows workflow.yaml .claude CLAUDE.md` is empty.
+
 ## Slice Completion Report
 
 | Field | Result |
@@ -353,10 +370,11 @@ Full checks on `716fea2` (`m7-fixes/full/`): all nine steps exited 0. Web app 31
 | M6 | **Complete** |
 | M7 | **Approved** (round 2, fresh independent reviewer, head `2c9c36a`) |
 | M8 | **N/A** |
-| M9 | Pending |
+| M9 | **Complete** |
+| M10 | **N/A** |
 | Branch | `feat/41-customer-laundry-history-loyalty` (local only) |
 | PR | None (not authorized yet) |
-| Status | **Ready for M9** |
+| Status | **Ready for push and PR**, pending the owner's approval |
 
 ### Shipped
 
@@ -377,4 +395,4 @@ Full checks on `716fea2` (`m7-fixes/full/`): all nine steps exited 0. Web app 31
 
 ### Next Gate
 
-**M9 — Documentation**, then the push and PR, which need the owner's approval
+**Push and PR**, with the owner's approval. Then the four required checks and the `CLAUDE.md` merge preflight

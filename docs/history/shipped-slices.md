@@ -216,3 +216,17 @@ Shipped in this slice. Two changes to the API's error contract. The dialog-heigh
 - Spec (Accepted): [2026-12-11-error-contracts-dialog-height-design.md](../superpowers/specs/2026-12-11-error-contracts-dialog-height-design.md), §4 and §5
 - Plan (Accepted): [2026-12-12-error-contracts-api-plan.md](../superpowers/plans/2026-12-12-error-contracts-api-plan.md)
 - Current behavior: [laundry orders](../features/laundry.md#invoices-and-fee-lines) (invoice-total ceiling)
+
+## Customer laundry history, balance & loyalty figures (#41)
+
+Shipped in this slice. The customer drawer shows what a customer owes, informational loyalty figures and their laundry orders. Everything is calculated on read; there is no migration, stored counter or backfill.
+
+- **GraphQL.** Two root queries, `customerBalance(customerId)` (`outstandingMinorUnits`, `creditMinorUnits`) and `customerLoyalty(customerId)` (`paidTransactionCount`, `lifetimeSpendMinorUnits`). Roles: `TENANT_OWNER`, `OPS_MANAGER`, `SCHEDULER`, `CUSTOMER_SUPPORT` and `ANALYST`, the five that can open a customer. A missing customer and another tenant's customer are both `null`. Amounts are `Float`, always whole minor units, because a sum can pass the 32-bit `Int`.
+- **Balance.** Outstanding and credit are summed separately over the customer's invoices, except `VOID` and `REFUNDED`, and never netted. `Invoice.amountDueMinorUnits` and the balance now share one amount-due function; the field's value is unchanged.
+- **Loyalty.** A new `loyalty` module counts the orders that still hold money after refunds and sums that money. It reads billing's `RetainedAmountReader`, and a guard test stops any other module importing it. There are no points, tiers or rewards.
+- **Web.** The `/app/customers` drawer gains Balance, Loyalty and Laundry history sections. Each loads and fails on its own, and a history row opens the order. The drawer is wider, 760 px.
+- **Release gate.** Both queries are in the role and cross-tenant matrices. The gate compares their figures exactly, because they carry no ID.
+
+- Spec (Accepted): [2026-12-24-customer-laundry-history-loyalty-design.md](../superpowers/specs/2026-12-24-customer-laundry-history-loyalty-design.md)
+- Plan (Accepted): [2026-12-24-customer-laundry-history-loyalty-plan.md](../superpowers/plans/2026-12-24-customer-laundry-history-loyalty-plan.md)
+- Current behavior: [laundry orders](../features/laundry.md#customer-balance-and-loyalty-figures-41)
