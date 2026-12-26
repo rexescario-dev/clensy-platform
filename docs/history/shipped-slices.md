@@ -233,7 +233,7 @@ Shipped in this slice. The customer drawer shows what a customer owes, informati
 
 ## Laundry promotions & discounts (#40)
 
-On branch `feat/40-promotions`, pending review: not merged. Staff can take money off a priced laundry order through a promotion, and the invoice carries the discount.
+On branch `feat/40-promotions`: approved in code review (M7), not yet merged. Staff can take money off a priced laundry order through a promotion, and the invoice carries the discount.
 
 - **Promotions.** A new `promotions` module owns `Promotion` (tenant master data: percentage or fixed amount, start and optional end, minimum amount and weight, optional service, total and per-customer limits, a stored `ACTIVE` or `INACTIVE` status) and `AppliedPromotion` (the immutable snapshot of what was applied). A promotion is deactivated, never deleted. Its state (Running, Scheduled, Ended, Used up, Inactive) is derived on read; there is no job.
 - **Discount.** The base is the order lines total (`LaundryOrder.totalMinorUnits`); collection and return-delivery fees are never discounted. A percentage rounds half up; a fixed amount is capped at the base; a discount of 0 is refused. One promotion per order.

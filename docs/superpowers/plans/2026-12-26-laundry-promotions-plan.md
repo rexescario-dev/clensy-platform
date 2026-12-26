@@ -522,3 +522,64 @@ Independent review, as `CLAUDE.md` requires for application code, authorization,
   - Remove and `AppliedDiscountReader` read the single in-effect row with `findOne`, which a future stacking slice must revisit.
   - The parked items and M8 candidates in the M6 record remain open.
 - **Gate:** approval authorizes no push, PR or merge. Those wait for the owner, and then the merge preflight.
+
+## M8 record (2026-12-26)
+
+- **Decision: Complete.** Authorized by M7 round 2, Approved for merge, and the owner's "run m8-m10".
+- **Scope:** the three candidates recorded at M6 and M7, and nothing else.
+  1. **The 409-with-reason helper** moved from `promotions.service.ts` to `apps/api/src/platform/errors/conflict-with-reason.ts`, next to `bad-request-with-reason.ts`, with a matching spec. Commit `1bea7c6`.
+  2. **The four row-lock holders** in `apps/api/test/helpers/row-lock-holder.ts` now share one private `holdRowLock`. Their exported names, SQL, parameters and messages are unchanged. Commit `3bfb8e1`.
+  3. **Laundry's narrow reads for other modules:** only the stale section header was replaced, in commit `9297ccc`. The repository's `contextforge/function-order` lint rule sorts public methods by name, so the methods themselves cannot be moved next to each other.
+- **Behavior locked first.** Each goal's tests ran green before the change. Each then ran against a deliberate break that is not committed, then green after the change. Every revert check is clean. Evidence is in `evidence/m8/`.
+  1. **Helper break:** a different reason fails E5 and the new spec.
+  2. **Lock-holder break:** without `FOR UPDATE`, `promotions.concurrency` fails 13/13, `logistics.concurrency` 7/9 and `billing-voiding.concurrency` 5/6.
+  3. **Read break:** a wrong `baseServiceId` fails 3 `lockOrderForPromotion` tests and the `getOrderForPromotion` projection test.
+- **Externally observable behavior changes:** none. The 409 body for `PROMOTION_CODE_TAKEN` is byte-identical.
+- **Independent review**, as `CLAUDE.md` requires for application code: a fresh agent on the most capable model reviewed `7b15386..9297ccc` read-only. It found no blockers, and the M7 approval now covers head `9297ccc`. Its record is `m8-independent-review.md` in the evidence archive.
+  - Non-blocking: the holders' not-found branch has no test; its messages were compared word for word in the diff.
+  - Non-blocking: other stale section headers in `laundry-orders.service.ts` are outside this slice.
+- **Full checks on `9297ccc`**, all exit 0, evidence in `evidence/m8-final/`:
+  - lint, leaving the tree clean;
+  - `pnpm test`, including 2,029 API unit tests;
+  - `tsc` for the API and the web;
+  - the packages build and `build:graphiql`;
+  - API e2e: 997 passed, 1 skipped;
+  - release gate: 12/12;
+  - the web build.
+
+## M9 record (2026-12-26)
+
+- **Decision: Complete.** Based on M7, Approved for merge (head `9297ccc`), and M8 Complete.
+- **Scope:** the Markdown files this branch changes.
+- **Already updated in Task 12** (`959cb50`): `docs/features/laundry.md`, `docs/superpowers/README.md`, `docs/development/database-migrations.md`, `docs/architecture/overview.md`, `docs/history/shipped-slices.md`, `apps/web/README.md` and `packages/web/README.md`.
+- **Content updated now:** `docs/history/shipped-slices.md` said the #40 entry was "pending review". It now says the slice is approved in code review (M7) and not yet merged. Caused by the M7 approval.
+- **M8 needs no doc change.** The docs do not describe the `platform/errors` helpers or the test lock holders individually.
+- **Editorial changes:** none.
+- **Verification:**
+  - All 267 relative links and heading anchors in the nine changed Markdown files resolve.
+  - Headings, terms and status fields were checked against the Accepted spec.
+- **Left as is:**
+  - The spec's Status line still says the owner's §5.1 confirmation is required, and the plan header describes M6 as authorized. Both accepted texts are kept byte for byte, as in #41. The owner confirmed the §5.1 calls on 2026-12-26, and the records from "M6 record" on give the current state.
+  - The plan count in `docs/superpowers/README.md` was already wrong before this slice, so it is left alone.
+- No code, contract or behavior changed.
+
+## M10 record (2026-12-26)
+
+- **Decision: N/A.** M10 applies only when a slice changes workflow assets (process specification §2.12). `git diff --name-only d808d95 -- docs/workflows workflow.yaml .claude CLAUDE.md` is empty.
+
+## Slice Completion Report
+
+| Field | Result |
+| --- | --- |
+| Slice | #40 Laundry Promotions & Discounts |
+| Tracking | https://github.com/rexescario-dev/clensy-platform/issues/40 |
+| M2/M3 | Spec **Accepted** (revision 3) |
+| M4/M5 | Plan **Accepted** |
+| M6 | **Complete** |
+| M7 | **Approved for merge**. Round 2 approved head `d426390`; the M8 independent review extends the approval to head `9297ccc`. |
+| M8 | **Complete** |
+| M9 | **Complete** |
+| M10 | **N/A** |
+| Branch | `feat/40-promotions` (local only) |
+| PR | None (not yet authorized) |
+| Status | **Ready for push and PR**, pending the owner's approval |
