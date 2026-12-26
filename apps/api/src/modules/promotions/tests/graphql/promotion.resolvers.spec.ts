@@ -223,6 +223,81 @@ describe('mappers never expose tenant or actor columns', () => {
       ].sort(),
     );
   });
+
+  // Every field has a distinct value, so a swap of any two fields (or a
+  // field read from the wrong source) changes the output.
+  it('toPromotionType maps every field from its own source', () => {
+    const type = toPromotionType({
+      id: 'p-id',
+      serviceId: 'p-service',
+      tenantId: 'p-tenant',
+      code: 'P-CODE',
+      createdAt: new Date('2026-02-01T00:00:00Z'),
+      discountType: PromotionDiscountType.FIXED_AMOUNT,
+      discountValue: 111,
+      endsAt: new Date('2026-03-01T00:00:00Z'),
+      minOrderAmountMinorUnits: 222,
+      minWeightGrams: 333,
+      name: 'P-NAME',
+      perCustomerLimit: 444,
+      redemptionCount: 555,
+      startsAt: new Date('2026-01-15T00:00:00Z'),
+      status: PromotionStatus.INACTIVE,
+      updatedAt: new Date('2026-02-02T00:00:00Z'),
+      usageLimit: 666,
+    });
+    expect(type).toEqual({
+      id: 'p-id',
+      serviceId: 'p-service',
+      code: 'P-CODE',
+      createdAt: new Date('2026-02-01T00:00:00Z'),
+      discountType: PromotionDiscountType.FIXED_AMOUNT,
+      discountValue: 111,
+      endsAt: new Date('2026-03-01T00:00:00Z'),
+      minOrderAmountMinorUnits: 222,
+      minWeightGrams: 333,
+      name: 'P-NAME',
+      perCustomerLimit: 444,
+      redemptionCount: 555,
+      startsAt: new Date('2026-01-15T00:00:00Z'),
+      status: PromotionStatus.INACTIVE,
+      updatedAt: new Date('2026-02-02T00:00:00Z'),
+      usageLimit: 666,
+    });
+  });
+
+  it('toAppliedPromotionType maps every field from its own source', () => {
+    const type = toAppliedPromotionType({
+      id: 'a-id',
+      customerId: 'a-customer',
+      laundryOrderId: 'a-order',
+      promotionId: 'a-promotion',
+      tenantId: 'a-tenant',
+      appliedAt: new Date('2026-04-01T00:00:00Z'),
+      appliedBy: 'a-actor',
+      code: 'A-CODE',
+      discountBaseMinorUnits: 1700,
+      discountMinorUnits: 170,
+      discountType: PromotionDiscountType.FIXED_AMOUNT,
+      discountValue: 777,
+      name: 'A-NAME',
+      removedAt: new Date('2026-04-02T00:00:00Z'),
+      removedBy: 'a-remover',
+    });
+    expect(type).toEqual({
+      id: 'a-id',
+      laundryOrderId: 'a-order',
+      promotionId: 'a-promotion',
+      appliedAt: new Date('2026-04-01T00:00:00Z'),
+      code: 'A-CODE',
+      discountBaseMinorUnits: 1700,
+      discountMinorUnits: 170,
+      discountType: PromotionDiscountType.FIXED_AMOUNT,
+      discountValue: 777,
+      name: 'A-NAME',
+      removedAt: new Date('2026-04-02T00:00:00Z'),
+    });
+  });
 });
 
 describe('ApplyPromotionToLaundryOrderInput (plan P10)', () => {
