@@ -3,6 +3,7 @@ import { bookings } from './messages/en/bookings';
 import { customers } from './messages/en/customers';
 import { jobs } from './messages/en/jobs';
 import { laundry } from './messages/en/laundry';
+import { promotions } from './messages/en/promotions';
 import { roles } from './messages/en/roles';
 import { staff } from './messages/en/staff';
 
@@ -12,7 +13,7 @@ import { staff } from './messages/en/staff';
 // than apps/web's page-level ones. Add a line here per namespace as more
 // @clensy/web components need translation.
 export function getDefaultMessages() {
-  return { auth, bookings, customers, jobs, laundry, roles, staff };
+  return { auth, bookings, customers, jobs, laundry, promotions, roles, staff };
 }
 
 export type ClensyMessages = ReturnType<typeof getDefaultMessages>;
