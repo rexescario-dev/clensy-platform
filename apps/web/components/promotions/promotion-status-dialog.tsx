@@ -12,7 +12,8 @@ import { promotionFailureKey } from '../../lib/promotion-errors';
 
 export interface PromotionStatusDialogProps {
   onClose: () => void;
-  // Runs after a successful change, before the dialog closes.
+  // Reloads the list after the attempt, failed or not, before the dialog
+  // closes: a 404 or a concurrent change must not leave the row stale.
   onDone: () => Promise<unknown> | void;
   promotion: PromotionRowFragment;
 }
@@ -36,10 +37,14 @@ export function PromotionStatusDialog({ onClose, onDone, promotion }: PromotionS
       const variables = { id: promotion.id };
       await (action === 'deactivate' ? deactivate({ variables }) : reactivate({ variables }));
       toast.success(t(action === 'deactivate' ? 'success.deactivated' : 'success.reactivated'));
-      await onDone();
     } catch (error) {
       toast.error(t(promotionFailureKey(error)));
     } finally {
+      try {
+        await onDone();
+      } catch {
+        // The list shows its own error state.
+      }
       setConfirming(false);
       onClose();
     }

@@ -33,8 +33,10 @@ export interface LaundryPromotionSectionProps {
   role: string | undefined;
 }
 
-// Where the last refusal is shown: beside the code field or the list.
-type FailureSource = 'code' | 'selection';
+// Where the last refusal is shown: beside the code field, the list, or the
+// in-effect promotion. Each view shows only its own, so a stale removal
+// refusal never lands under the code field once the promotion is gone.
+type FailureSource = 'code' | 'removal' | 'selection';
 
 // The order page's Promotion section (#40 spec §4.12): the in-effect
 // promotion with its discount and the order total after discount (before
@@ -119,7 +121,7 @@ export function LaundryPromotionSection({ activeInvoice, lock, order, role }: La
 
   async function remove() {
     // A removal refusal shows below the in-effect promotion.
-    await run(() => removePromotion({ variables: { laundryOrderId: order.id } }), 'code', 'success.removed');
+    await run(() => removePromotion({ variables: { laundryOrderId: order.id } }), 'removal', 'success.removed');
     setConfirmingRemove(false);
   }
 
@@ -147,7 +149,7 @@ export function LaundryPromotionSection({ activeInvoice, lock, order, role }: La
               </Button>
             </div>
           ) : null}
-          {failure ? (
+          {failure?.source === 'removal' ? (
             <p role="alert" className="mt-3 text-red-600">
               {t(failure.key)}
             </p>
@@ -215,7 +217,7 @@ function AppliedPromotion({
         <div>
           <dt className="text-slate-500">{t('order.discount')}</dt>
           <dd className="font-medium text-slate-900">
-            {`${promotionDiscountLabel(applied, t, formatMinorUnits)} · ${formatMinorUnits(applied.discountMinorUnits)}`}
+            {appliedDiscountText(applied, t)}
           </dd>
         </div>
         <div>
@@ -228,6 +230,14 @@ function AppliedPromotion({
       <p className="text-slate-600">{t('order.totalAfterDiscountHelp')}</p>
     </div>
   );
+}
+
+// "10% · ₱45.00", or "₱50.00 off · ₱30.00" when a fixed amount was capped
+// at the base. A fixed amount applied in full reads "₱50.00 off" alone.
+function appliedDiscountText(applied: AppliedPromotionDetailFragment, t: Translate): string {
+  const label = promotionDiscountLabel(applied, t, formatMinorUnits);
+  if (applied.discountType === 'FIXED_AMOUNT' && applied.discountValue === applied.discountMinorUnits) return label;
+  return `${label} · ${formatMinorUnits(applied.discountMinorUnits)}`;
 }
 
 function Card({ children }: { children: ReactNode }) {
@@ -277,6 +287,12 @@ function CodeForm({
       <Button type="submit" className="sm:mt-6" disabled={disabled}>
         {t('order.apply')}
       </Button>
+      {/* `FormField` shows the refusal but does not announce it. */}
+      {failure ? (
+        <p role="alert" className="sr-only">
+          {failure}
+        </p>
+      ) : null}
     </form>
   );
 }

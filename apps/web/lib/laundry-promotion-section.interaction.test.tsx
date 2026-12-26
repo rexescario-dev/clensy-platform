@@ -212,6 +212,39 @@ describe('LaundryPromotionSection, in effect', () => {
     expect(codeField()).toBeNull();
   });
 
+  // A fixed amount fully applied would read "₱50.00 off · ₱50.00".
+  it('shows a fully applied fixed amount once', () => {
+    api.applied = { ...APPLIED, discountMinorUnits: 5000, discountType: 'FIXED_AMOUNT', discountValue: 5000 };
+    mount();
+    expect(definition('Discount')).toBe('₱50.00 off');
+  });
+
+  it('shows a capped fixed amount with the amount applied', () => {
+    api.applied = {
+      ...APPLIED,
+      discountBaseMinorUnits: 3000,
+      discountMinorUnits: 3000,
+      discountType: 'FIXED_AMOUNT',
+      discountValue: 5000,
+    };
+    mount({ total: 3000 });
+    expect(definition('Discount')).toBe('₱50.00 off · ₱30.00');
+  });
+
+  it('keeps a removal refusal off the code field once the promotion is gone', async () => {
+    api.applied = APPLIED;
+    mount();
+    act(() => button('Remove')!.click());
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    await act(async () => button('Remove promotion', dialog)!.click());
+    await act(async () => api.removes[0]!.reject(refusal('ORDER_HAS_NO_PROMOTION')));
+    api.applied = null;
+    mount();
+    expect(codeField()).not.toBeNull();
+    expect(container.querySelector('#promotion-code-error')).toBeNull();
+    expect(codeField()!.getAttribute('aria-invalid')).not.toBe('true');
+  });
+
   it('does not load the selectable list while a promotion is in effect', () => {
     api.applied = APPLIED;
     mount();
@@ -300,6 +333,7 @@ describe('LaundryPromotionSection, none and changeable', () => {
         message(PROMOTION_REFUSAL_MESSAGE_KEYS[reason]),
       );
       expect(codeField()!.getAttribute('aria-invalid')).toBe('true');
+      expect(container.querySelector('[role="alert"]')?.textContent).toBe(message(PROMOTION_REFUSAL_MESSAGE_KEYS[reason]));
     },
   );
 

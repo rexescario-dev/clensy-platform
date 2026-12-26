@@ -96,7 +96,7 @@ export default function PromotionsPage() {
       render: (row) => (row.code ? <span className="font-mono text-xs">{row.code}</span> : t('list.noCode')),
     },
     { header: t('columns.discount'), key: 'discount', render: (row) => promotionDiscountLabel(row, t, formatMinorUnits) },
-    { header: t('columns.window'), key: 'startsAt', render: (row) => promotionWindow(row, t), sortable: true },
+    { header: t('columns.window'), key: 'startsAt', render: (row) => <WindowCell row={row} t={t} />, sortable: true },
     {
       header: t('columns.state'),
       key: 'derivedState',
@@ -206,6 +206,30 @@ function promotionWindow(row: PromotionRowFragment, t: Translate): string {
     .replace('{end}', () => (row.endsAt ? formatManilaDateTime(row.endsAt as string) : t('list.noEnd')));
 }
 
+// The window on two lines in the table (the cells do not wrap by default),
+// each date kept whole: "Jan 15, 2027, 11:30 PM –" over "No end".
+function WindowCell({ row, t }: { row: PromotionRowFragment; t: Translate }) {
+  const values: Record<string, string> = {
+    '{end}': row.endsAt ? formatManilaDateTime(row.endsAt as string) : t('list.noEnd'),
+    '{start}': formatManilaDateTime(row.startsAt as string),
+  };
+  return (
+    <span className="inline-block max-w-[12rem] whitespace-normal">
+      {t('list.window')
+        .split(/(\{start\}|\{end\})/)
+        .map((part, index) =>
+          part in values ? (
+            <span key={index} className="whitespace-nowrap">
+              {values[part]}
+            </span>
+          ) : (
+            part
+          ),
+        )}
+    </span>
+  );
+}
+
 function MobileRow({ actions, row, t }: { actions: ReactNode; row: PromotionRow; t: Translate }) {
   return (
     <div className="flex flex-col gap-2 rounded-md border border-slate-200 p-3 text-sm">
@@ -244,7 +268,7 @@ function RowActions({
   t: Translate;
 }) {
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="flex flex-nowrap gap-2">
       <Button type="button" variant="secondary" size="sm" aria-label={`${t('actions.edit')} ${row.name}`} onClick={onEdit}>
         {t('actions.edit')}
       </Button>

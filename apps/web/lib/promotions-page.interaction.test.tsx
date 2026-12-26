@@ -350,6 +350,27 @@ describe('/app/promotions management', () => {
     expect(api.updates[0]!.variables).toEqual({ id: 'p1', input: { name: 'Welcome back' } });
   });
 
+  it('limits the name to 100 characters, as the rule does', () => {
+    mount();
+    act(() => buttonIn(table(), 'Edit')!.click());
+    expect(field('promotion-name').maxLength).toBe(100);
+  });
+
+  // A 404 or a concurrent change must not leave the row stale.
+  it('reloads the list when a status change fails', async () => {
+    mount();
+    const row = [...table().querySelectorAll('tbody tr')].find((node) => node.textContent?.includes('Welcome'))!;
+    act(() => buttonIn(row, 'Deactivate')!.click());
+    await act(async () => buttonIn(dialog(), 'Deactivate')!.click());
+    await act(async () =>
+      api.deactivates[0]!.reject({
+        graphQLErrors: [{ extensions: { code: 'NOT_FOUND', status: 404 }, message: 'x' }],
+      }),
+    );
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(api.refetch).toHaveBeenCalled();
+  });
+
   it.each([
     ['Welcome', 'Deactivate', 'Deactivate promotion?', () => api.deactivates],
     ['Loyal', 'Reactivate', 'Reactivate promotion?', () => api.reactivates],

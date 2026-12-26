@@ -120,7 +120,7 @@ export function PromotionFormDialog({ onClose, onSaved, promotion, services }: P
         label={t('form.name')}
         name="promotion-name"
         required
-        maxLength={200}
+        maxLength={100}
         value={values.name}
         error={errorOf('name')}
         onChange={change('name')}
