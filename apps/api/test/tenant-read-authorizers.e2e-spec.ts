@@ -76,6 +76,10 @@ const OTHER_QUERY_SERVICES = [
 const CUSTOM_SURFACE_ENTITIES: Record<string, string> = {
   AdminUserEntity:
     'Read only via the custom `admins` query; AdminsService lists by the principal tenant (#68).',
+  // Stays listed: applied promotions are read only through custom queries
+  // scoped by the principal tenant (#40 plan Task 6).
+  AppliedPromotionEntity:
+    'Read only via the custom `laundryOrderAppliedPromotion` query and the apply/remove mutations (#40 Tasks 7 and 9), scoped by the principal tenant; no read resolver (#40)',
   AuditEventEntity: 'Not exposed through GraphQL.',
   LaundryLogisticsEntity:
     'Read only via `laundryLogistics`; LaundryLogisticsService scopes by the principal tenant (#42)',
@@ -87,6 +91,11 @@ const CUSTOM_SURFACE_ENTITIES: Record<string, string> = {
     'Read only via Invoice.payments (nested connection, tenantReadAuthorizer on Payment) and Payment.invoice; no read resolver or root query (#39).',
   PricingRuleEntity:
     'Read only via `activePricing` (query and Service.activePricing loader); PricingRulesService scopes by tenant (#84).',
+  // Temporary (#40 plan Task 6): no GraphQL surface yet; PromotionsService
+  // scopes every read and write by the principal tenant. Task 9 removes this
+  // entry when the `promotions` ReadResolver (tenantReadAuthorizer) exists.
+  PromotionEntity:
+    'No GraphQL read yet; PromotionsService scopes by the principal tenant. Leaves this list in #40 Task 9 (promotions ReadResolver)',
 };
 
 const CUSTOM_OBJECT_FIELDS: Record<string, string> = {

@@ -47,6 +47,7 @@ describe('no other module imports loyalty (spec §4.5)', () => {
         'laundry',
         'logistics',
         'payments',
+        'promotions',
       ]),
     );
   });
