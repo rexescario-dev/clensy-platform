@@ -198,6 +198,7 @@ describe('Promotions concurrency (real Postgres; K1–K10)', () => {
     fields: {
       code?: string;
       endsAt?: Date;
+      nameSuffix?: string;
       perCustomerLimit?: number;
       usageLimit?: number;
     } = {},
@@ -209,7 +210,7 @@ describe('Promotions concurrency (real Postgres; K1–K10)', () => {
       discountType: PromotionDiscountType.PERCENTAGE,
       discountValue: TEN_PERCENT,
       endsAt: fields.endsAt ?? null,
-      name: `Race Promo ${run} ${seq}`,
+      name: `Race Promo ${run} ${seq}${fields.nameSuffix ?? ''}`,
       perCustomerLimit: fields.perCustomerLimit ?? null,
       startsAt: LONG_AGO,
       usageLimit: fields.usageLimit ?? null,
@@ -443,8 +444,8 @@ describe('Promotions concurrency (real Postgres; K1–K10)', () => {
     async () => {
       const w = await newWorld();
       const order = await pricedOrder(w);
-      const p = await createPromotion(w);
-      const q = await createPromotion(w);
+      const p = await createPromotion(w, { nameSuffix: ' P' });
+      const q = await createPromotion(w, { nameSuffix: ' Q' });
 
       const [a, b] = await inOrder(
         onOrder(order),
@@ -493,7 +494,11 @@ describe('Promotions concurrency (real Postgres; K1–K10)', () => {
     TEST_TIMEOUT_MS,
   );
 
-  // §4.7 consequence 4, apply first.
+  // §4.7 consequence 4, apply first. The apply-first ordering is also
+  // enforced by the composite foreign key's `FOR KEY SHARE` on the order
+  // (the applied row references it), so "apply skips the order lock" cannot
+  // fail this test. The break that does fail it is "generation reads the
+  // discount before the order lock".
   it(
     'K4b. an apply queued before generation: the invoice carries the applied discount',
     async () => {
