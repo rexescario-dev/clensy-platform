@@ -104,7 +104,7 @@ Written by apply. After insertion its snapshot fields never change; removal only
 | --- | --- |
 | `tenantId`, `laundryOrderId` | The order's. The order belongs to the tenant (tenant-aware FK). |
 | `customerId` | Copied from the order at apply time. Immutable, as the order's is. |
-| `promotionId` | Soft pointer to the originating promotion, for traceability, with no foreign key: the same pattern as `pricingRuleId` on a line's pricing snapshot. Nullable. |
+| `promotionId` | Soft pointer to the originating promotion, for traceability, with no foreign key: the same pattern as `pricingRuleId` on a line's pricing snapshot. The column is nullable, so that a later slice may delete promotions, but every row this slice writes sets it, and removal uses it to find the promotion whose count it lowers. |
 | Snapshot | The promotion's `name`, `code`, `discountType` and `discountValue` at apply time; the `discountBaseMinorUnits`; and the computed `discountMinorUnits`. |
 | `appliedAt`, `appliedBy` | When and by whom. |
 | `removedAt`, `removedBy` | Null while in effect. Set once, by removal. |
@@ -218,7 +218,7 @@ Lines are unchanged: there is no discount line. The order's `totalMinorUnits` an
 | --- | --- | --- |
 | `promotions` (paged list; filter by name, code, status; sort by name, `startsAt`, created) and `promotion(id)` | Query | All six tenant roles |
 | `createPromotion`, `updatePromotion`, `deactivatePromotion`, `reactivatePromotion` | Mutation | `TENANT_OWNER`, `OPS_MANAGER` |
-| `selectablePromotionsForLaundryOrder(laundryOrderId)`: the code-less promotions that would pass §4.6 for this order now | Query | The apply roles |
+| `selectablePromotionsForLaundryOrder(laundryOrderId)`: the code-less promotions that would pass §4.6 for this order now, sorted by name; an empty list when the order is not changeable or already has a promotion; `null` when the order is missing or another tenant's | Query | The apply roles |
 | `laundryOrderAppliedPromotion(laundryOrderId)`: the in-effect applied promotion, or null | Query | All six tenant roles |
 | `applyPromotionToLaundryOrder` (order id, and exactly one of code or promotion id), `removePromotionFromLaundryOrder` (order id) | Mutation | **Apply roles:** `TENANT_OWNER`, `OPS_MANAGER`, `SCHEDULER`, `FINANCE` |
 
