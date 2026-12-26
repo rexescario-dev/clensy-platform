@@ -47,7 +47,7 @@ export const PROMOTION_REFUSAL_MESSAGES: Record<
   PROMOTION_NO_DISCOUNT: 'This promotion would give no discount on this order',
   PROMOTION_NOT_STARTED: 'This promotion has not started',
   PROMOTION_SERVICE_MISMATCH:
-    'This promotion does not apply to the order’s service',
+    "This promotion does not apply to the order's service",
   PROMOTION_SERVICE_UNKNOWN: 'The selected service does not exist',
   PROMOTION_USAGE_LIMIT_REACHED: 'This promotion has reached its usage limit',
 };

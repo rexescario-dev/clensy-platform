@@ -225,6 +225,72 @@ describe('checkPromotionEligibility (spec §4.6)', () => {
     it('unknown selected id on a cancelled order is not found', () => {
       expect(run({}, null, { orderBillable: false })).toBe('NOT_FOUND');
     });
+    describe('adjacent rules: the earlier one decides', () => {
+      type Break = {
+        ctx?: Partial<EligibilityContext>;
+        order?: Partial<NonNullable<EligibilityContext['order']>>;
+        promo?: Partial<Promotion>;
+        reason: string;
+      };
+      const R = PromotionRefusalReason;
+      const breaks: Record<number, Break> = {
+        3: { promo: { code: 'X' }, reason: R.PROMOTION_CODE_REQUIRED },
+        4: { order: { orderBillable: false }, reason: R.ORDER_NOT_BILLABLE },
+        5: {
+          order: { hasActiveInvoice: true },
+          reason: R.ORDER_HAS_ACTIVE_INVOICE,
+        },
+        6: {
+          order: { hasInEffectPromotion: true },
+          reason: R.ORDER_HAS_PROMOTION,
+        },
+        7: {
+          promo: { status: PromotionStatus.INACTIVE },
+          reason: R.PROMOTION_INACTIVE,
+        },
+        8: {
+          promo: { startsAt: ms(NOW, 10) },
+          reason: R.PROMOTION_NOT_STARTED,
+        },
+        9: { promo: { endsAt: NOW }, reason: R.PROMOTION_ENDED },
+        10: {
+          promo: { minOrderAmountMinorUnits: 10001 },
+          reason: R.PROMOTION_MINIMUM_NOT_MET,
+        },
+        11: {
+          promo: { minWeightGrams: 5001 },
+          reason: R.PROMOTION_MINIMUM_WEIGHT_NOT_MET,
+        },
+        12: {
+          promo: { serviceId: 's2' },
+          reason: R.PROMOTION_SERVICE_MISMATCH,
+        },
+        13: { order: { totalMinorUnits: 0 }, reason: R.PROMOTION_NO_DISCOUNT },
+        14: {
+          promo: { redemptionCount: 3, usageLimit: 3 },
+          reason: R.PROMOTION_USAGE_LIMIT_REACHED,
+        },
+        15: {
+          ctx: { customerUseCount: 2 },
+          promo: { perCustomerLimit: 2 },
+          reason: R.PROMOTION_CUSTOMER_LIMIT_REACHED,
+        },
+      };
+      it.each([3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14])(
+        'rule %d beats rule %d',
+        (n) => {
+          const a = breaks[n];
+          const b = breaks[n + 1];
+          expect(
+            run(
+              { ...a.ctx, ...b.ctx },
+              { ...a.promo, ...b.promo },
+              { ...a.order, ...b.order },
+            ),
+          ).toBe(a.reason);
+        },
+      );
+    });
     it('code-gated by selection beats later failures', () => {
       expect(run({}, { code: 'X' }, { orderBillable: false })).toBe(
         PromotionRefusalReason.PROMOTION_CODE_REQUIRED,

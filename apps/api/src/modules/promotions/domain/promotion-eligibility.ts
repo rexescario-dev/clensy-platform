@@ -43,7 +43,7 @@ type Found = EligibilityContext & {
 const R = PromotionRefusalReason;
 const found = (c: EligibilityContext) => c as Found;
 
-export const ELIGIBILITY_RULES: readonly Rule[] = [
+const ELIGIBILITY_RULES: readonly Rule[] = [
   // 1 Order found
   (c) => (c.order ? null : 'NOT_FOUND'),
   // 2 Promotion found
