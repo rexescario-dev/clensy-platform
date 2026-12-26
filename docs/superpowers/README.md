@@ -44,6 +44,7 @@ Specifications and implementation plans, produced by the project's [engineering 
 | [Invoice voiding & replacement](specs/2026-12-09-invoice-voiding-design.md): `voidInvoice`, one active invoice per order, replacement invoices linked by `replacesInvoiceId` (#222) | Accepted |
 | [Laundry collection & return delivery logistics](specs/2026-12-11-laundry-logistics-design.md): collection and return-delivery legs for laundry orders, their history, fees and invoicing (#42) | Accepted |
 | [Customer laundry history, balance & loyalty figures](specs/2026-12-24-customer-laundry-history-loyalty-design.md): the customer drawer's balance, informational loyalty figures and laundry history, calculated on read from billing with nothing stored (#41, [plan](plans/2026-12-24-customer-laundry-history-loyalty-plan.md)) | Accepted |
+| [Laundry promotions & discounts](specs/2026-12-26-laundry-promotions-design.md): tenant promotions, applying one to a priced laundry order by code or selection, usage limits under locks, and the discount copied onto the invoice (#40, [plan](plans/2026-12-26-laundry-promotions-plan.md)) | Accepted |
 
 ### Web console
 
@@ -77,4 +78,4 @@ Specifications and implementation plans, produced by the project's [engineering 
 
 ## Plans
 
-One plan per delivery slice, 99 so far, in [`plans/`](plans/). The file name gives the date and topic; the plan's header names its GitHub issue and spec. Slices that changed the API's behavior also have a short note in [shipped slices](../history/shipped-slices.md).
+One plan per delivery slice, 100 so far, in [`plans/`](plans/). The file name gives the date and topic; the plan's header names its GitHub issue and spec. Slices that changed the API's behavior also have a short note in [shipped slices](../history/shipped-slices.md).

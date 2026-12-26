@@ -20,7 +20,7 @@ pnpm --filter api migration:revert    # roll back the last one
 - `generate` diffs the entities registered in `data-source.ts` against the **actual database**. Run it against a database that has every previous migration applied, never a synchronized or ad-hoc schema, or the diff will be wrong.
 - `apps/api/src/platform/database/data-source.ts` is a plain `DataSource` for the CLI, because the CLI cannot consume `database.module.ts`'s Nest-wrapped, `ConfigService`-driven config. It has its own `tsconfig.cli.json` (forcing `commonjs`/`node` resolution): the TypeORM CLI loads the data source through Node's native ESM resolver, which the project's `nodenext` config does not satisfy for a plain `ts-node` script.
 
-Registered entities: `BookingEntity`, `TenantEntity`, `AdminUserEntity`, `AuditEventEntity`, `CustomerEntity`, `PropertyEntity`, `TeamEntity`, `CleanerEntity`, `ServiceEntity`, `AddOnEntity`, `PricingRuleEntity`, `CleaningJobEntity`, `ChecklistEntity`, `ChecklistItemEntity`, `LaundryOrderEntity`, `LaundryOrderLineEntity`, `InvoiceEntity`, `InvoiceLineEntity`, `PaymentEntity`, `LaundryLogisticsEntity`, `LaundryLogisticsEventEntity`.
+Registered entities: `BookingEntity`, `TenantEntity`, `AdminUserEntity`, `AuditEventEntity`, `CustomerEntity`, `PropertyEntity`, `TeamEntity`, `CleanerEntity`, `ServiceEntity`, `AddOnEntity`, `PricingRuleEntity`, `CleaningJobEntity`, `ChecklistEntity`, `ChecklistItemEntity`, `LaundryOrderEntity`, `LaundryOrderLineEntity`, `InvoiceEntity`, `InvoiceLineEntity`, `PaymentEntity`, `LaundryLogisticsEntity`, `LaundryLogisticsEventEntity`, `PromotionEntity`, `AppliedPromotionEntity`.
 
 ## Reviewing a generated migration
 
@@ -34,6 +34,7 @@ Many constraints are hand-written because entity metadata cannot express them (c
   - re-adding the id-only booking FKs that `AddBookingTenant` replaced.
   - drop/recreate of the `CreatePayments` hand-written objects: `uq_invoice_id_tenant`, `uq_admin_user_id_tenant`, `uq_payment_id_invoice_tenant` (recreated with its columns reordered), `ck_payment_amount_positive` and `ck_payment_refund_reference` (recreated with extra parentheses and an enum cast), `fk_payment_invoice_tenant`, `fk_payment_refunded_payment`, `fk_payment_recorded_by_staff_tenant`.
   - drop/recreate of the `CreateLaundryLogistics` hand-written objects (listed in its section below), and creating the shared `laundry_logistics_status_enum` type twice (once per table that uses it).
+  - drop/recreate of the `CreatePromotions` hand-written objects (listed in its section below), and creating the shared `promotion_discount_type_enum` type twice (once per table that uses it).
 - `generate` will not touch the hand-written indexes, but it will not regenerate them either if they are ever lost.
 
 Several FK columns deliberately have **no** TypeORM relation decorator, or a relation with `createForeignKeyConstraints: false`, because their real constraint is a hand-written composite FK. Do not "fix" that by adding a decorator.
@@ -187,3 +188,20 @@ Laundry logistics spec §4.2, §4.3, §4.6, §4.11; laundry orders lifecycle spe
 - `laundryOrderId`, `legId`, `assignedStaffId`, `actorStaffId` and `sourcePropertyId` deliberately have **no** relation decorator: their real constraints are the composite FKs. `sourcePropertyId` has no FK at all, so a leg never depends on the property it was copied from (spec §4.3).
 - **More tables reference `admin_user_entity`.** A test suite that empties it with an explicit list and no `CASCADE` now also truncates `laundry_logistics_event_entity` and `laundry_logistics_entity` (#42 planning decision u).
 - `down()` refuses, with the count and before any DDL, while any leg exists, any order has `intakeMethod = 'COLLECTION'` or `status = 'AWAITING_COLLECTION'`, or any invoice line has a kind other than `ORDER_LINE`. It never rewrites data. Otherwise it drops `uq_invoice_line_fee_kind`, both new columns and their enums, both logistics tables and their enums. **It leaves `AWAITING_COLLECTION` on `laundry_order_status_enum`**: PostgreSQL cannot drop an enum value without rebuilding the type, and after the refusal check no row uses it.
+
+### `1791302400000-CreatePromotions`
+
+Laundry promotions spec §4.1, §4.2, §4.8. One transaction.
+
+- Creates the enums `promotion_discount_type_enum` (`PERCENTAGE`, `FIXED_AMOUNT`; used by both tables) and `promotion_status_enum` (`ACTIVE`, `INACTIVE`), and the tables `promotion_entity` and `applied_promotion_entity`. Nothing is backfilled.
+- Adds `invoice_entity."discountDescription"` (`varchar(140)`) and `invoice_entity."appliedPromotionId"` (`uuid`), both nullable with no default: existing invoices keep a discount of 0 and both columns null. `appliedPromotionId` has no foreign key (spec §4.8).
+- Entity metadata, which `generate` models (not hand-written): the columns, enums and PKs of both tables, `fk_promotion_tenant`, `fk_applied_promotion_tenant`, and the two invoice columns.
+- Hand-written:
+  - `uq_promotion_id_tenant` (`UNIQUE (id, "tenantId")`) and the partial unique index `uq_promotion_tenant_code` on `("tenantId", code) WHERE code IS NOT NULL`. Codes are stored upper-case, so this is unique ignoring case within a tenant, and two tenants may share a code;
+  - the `promotion_entity` CHECKs `ck_promotion_code_upper`, `ck_promotion_discount_value` (basis points 1–10,000 for `PERCENTAGE`, at least 1 for `FIXED_AMOUNT`), `ck_promotion_redemption_count`, `ck_promotion_usage_limit`, `ck_promotion_per_customer_limit`, `ck_promotion_min_order_amount`, `ck_promotion_min_weight` and `ck_promotion_period` (`"endsAt" IS NULL OR "endsAt" > "startsAt"`);
+  - the `applied_promotion_entity` CHECKs `ck_applied_promotion_discount` (`0 <= "discountMinorUnits" <= "discountBaseMinorUnits"`) and `ck_applied_promotion_removed` (`("removedAt" IS NULL) = ("removedBy" IS NULL)`);
+  - five composite FKs, all `ON DELETE RESTRICT`: `fk_promotion_service_tenant` (`("serviceId", "tenantId") → service_entity(id, "tenantId")`), `fk_applied_promotion_order_tenant` (to `laundry_order_entity`), `fk_applied_promotion_customer_tenant` (to `customer_entity`) and `fk_applied_promotion_applied_by_tenant` / `fk_applied_promotion_removed_by_tenant` (to `admin_user_entity(id, "tenantId")`). `MATCH SIMPLE`: a null `serviceId` or `removedBy` is not checked;
+  - the indexes `idx_applied_promotion_tenant_order` and the partial `idx_applied_promotion_tenant_promotion_customer` on `("tenantId", "promotionId", "customerId") WHERE "removedAt" IS NULL`.
+- **Deliberately absent:** a unique constraint or index per order on `applied_promotion_entity` (one in-effect applied promotion per order is an application rule under the order lock, spec A2, so stacking needs no schema change), and a foreign key on `promotionId` (a soft pointer, spec §4.2). `laundryOrderId`, `customerId`, `serviceId`, `appliedBy` and `removedBy` have no relation decorator: their real constraints are the composite FKs.
+- **More tables reference `admin_user_entity`.** A test suite that empties it with an explicit list and no `CASCADE` now also truncates `applied_promotion_entity` and `promotion_entity`.
+- `down()` refuses, with the count and before any DDL, while any promotion exists, any applied promotion exists, or any invoice has a non-zero `discountMinorUnits`. It never rewrites data. Otherwise it drops the two invoice columns, both tables and both enums.

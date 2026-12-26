@@ -230,3 +230,19 @@ Shipped in this slice. The customer drawer shows what a customer owes, informati
 - Spec (Accepted): [2026-12-24-customer-laundry-history-loyalty-design.md](../superpowers/specs/2026-12-24-customer-laundry-history-loyalty-design.md)
 - Plan (Accepted): [2026-12-24-customer-laundry-history-loyalty-plan.md](../superpowers/plans/2026-12-24-customer-laundry-history-loyalty-plan.md)
 - Current behavior: [laundry orders](../features/laundry.md#customer-balance-and-loyalty-figures-41)
+
+## Laundry promotions & discounts (#40)
+
+On branch `feat/40-promotions`, pending review: not merged. Staff can take money off a priced laundry order through a promotion, and the invoice carries the discount.
+
+- **Promotions.** A new `promotions` module owns `Promotion` (tenant master data: percentage or fixed amount, start and optional end, minimum amount and weight, optional service, total and per-customer limits, a stored `ACTIVE` or `INACTIVE` status) and `AppliedPromotion` (the immutable snapshot of what was applied). A promotion is deactivated, never deleted. Its state (Running, Scheduled, Ended, Used up, Inactive) is derived on read; there is no job.
+- **Discount.** The base is the order lines total (`LaundryOrder.totalMinorUnits`); collection and return-delivery fees are never discounted. A percentage rounds half up; a fixed amount is capped at the base; a discount of 0 is refused. One promotion per order.
+- **Applying and removing.** Staff apply by code or, for a promotion without a code, by selection, and remove it again. Both are allowed only on a changeable order: billable, with no active invoice. A fixed, ordered list of eligibility rules gives one machine-readable refusal reason per refusal. Apply and remove lock the order, then the promotion, so the limits hold under concurrency. A use is released only by staff removal.
+- **Invoice.** Generation copies the applied discount, with the new `discountDescription` and `appliedPromotionId`, onto the invoice. The invoice total is the subtotal minus the discount.
+- **GraphQL.** `promotions`, `promotion`, `laundryOrderAppliedPromotion` (all six tenant roles); `createPromotion`, `updatePromotion`, `deactivatePromotion`, `reactivatePromotion` (`TENANT_OWNER`, `OPS_MANAGER`); `applyPromotionToLaundryOrder`, `removePromotionFromLaundryOrder`, `selectablePromotionsForLaundryOrder` (those two and `SCHEDULER`, `FINANCE`). The new operations are classified in the authorization and tenant-isolation guards and the release gate.
+- **Web.** A `/app/promotions` page for the six tenant roles, a Promotion section on `/app/laundry/[id]`, and a Discount row on the invoice card and the `/app/billing` drawer. Dates are entered and shown in Asia/Manila.
+- **Migration:** `1791302400000-CreatePromotions`: the two promotion tables, and `invoice_entity."discountDescription"` and `"appliedPromotionId"` (existing invoices keep discount 0 and both null). Its `down()` refuses while any promotion, any applied promotion or any invoice with a non-zero discount exists. See [database migrations](../development/database-migrations.md#1791302400000-createpromotions).
+
+- Spec (Accepted): [2026-12-26-laundry-promotions-design.md](../superpowers/specs/2026-12-26-laundry-promotions-design.md)
+- Plan (Accepted): [2026-12-26-laundry-promotions-plan.md](../superpowers/plans/2026-12-26-laundry-promotions-plan.md)
+- Current behavior: [laundry orders](../features/laundry.md#promotions-and-discounts-40)
