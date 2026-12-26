@@ -3,6 +3,7 @@ import { useGenerateInvoiceFromOrderMutation, type InvoicePaymentTerms } from '@
 import { useToast } from '@clensy/ui';
 import { useClensyTranslations } from '@clensy/web';
 import { useRef, useState } from 'react';
+import { graphQLErrorReasons } from './graphql-error-message';
 import type { LaundryMutationLock } from './use-laundry-mutation-lock';
 
 // The API's reason for refusing an invoice whose total would exceed int4
@@ -13,26 +14,10 @@ export const INVOICE_TOTAL_TOO_LARGE_REASON = 'INVOICE_TOTAL_TOO_LARGE';
 
 export type GenerateLaundryInvoiceFailure = 'generic' | 'totalTooLarge';
 
-interface ReasonCarrier {
-  graphQLErrors?: readonly unknown[];
-  errors?: readonly unknown[];
-}
-
-function reasonOf(error: unknown): unknown {
-  if (typeof error !== 'object' || error === null) return undefined;
-  const { extensions } = error as { extensions?: unknown };
-  if (typeof extensions !== 'object' || extensions === null) return undefined;
-  const { originalError } = extensions as { originalError?: unknown };
-  if (typeof originalError !== 'object' || originalError === null) return undefined;
-  return (originalError as { reason?: unknown }).reason;
-}
-
 // Classifies by `extensions.originalError.reason` only, never by the message
 // (#272 spec §5.2 item 5, §5.3 invariant 2).
 function carriesTotalTooLarge(source: unknown): boolean {
-  if (typeof source !== 'object' || source === null) return false;
-  const { errors, graphQLErrors } = source as ReasonCarrier;
-  return [...(errors ?? []), ...(graphQLErrors ?? [])].some((error) => reasonOf(error) === INVOICE_TOTAL_TOO_LARGE_REASON);
+  return graphQLErrorReasons(source).includes(INVOICE_TOTAL_TOO_LARGE_REASON);
 }
 
 export interface GenerateLaundryInvoiceState {
