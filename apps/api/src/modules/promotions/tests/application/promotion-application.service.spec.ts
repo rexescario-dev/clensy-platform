@@ -570,6 +570,21 @@ describe('PromotionApplicationService — S5 apply', () => {
     }
   });
 
+  it('a null promotionId beside a code is absent: an unknown code is PROMOTION_CODE_UNKNOWN', async () => {
+    const h = harness();
+
+    const error = await rejection(
+      h.service.applyPromotionToLaundryOrder({
+        ...BY_CODE,
+        code: 'NOPE',
+        promotionId: null as unknown as string,
+      }),
+    );
+
+    expectReason(error, 'PROMOTION_CODE_UNKNOWN');
+    expectNothingWritten(h, 0);
+  });
+
   it("another tenant's code is PROMOTION_CODE_UNKNOWN", async () => {
     const h = harness({
       promotions: [promotionRow({ tenantId: OTHER_TENANT })],
@@ -950,6 +965,29 @@ describe('PromotionApplicationService — S7 selection', () => {
     expect(h.laundryOrders.lockOrderForPromotion).not.toHaveBeenCalled();
     expect(h.manager.save).not.toHaveBeenCalled();
     expect(h.manager.query).not.toHaveBeenCalled();
+  });
+
+  it('sorts names ignoring case, then by id', async () => {
+    const h = harness({
+      promotions: [
+        walkInRow({ id: 'p-3', name: 'Zeta' }),
+        walkInRow({ id: 'p-2', name: 'alpha' }),
+        walkInRow({ id: 'p-4', name: 'Beta' }),
+        walkInRow({ id: 'p-1', name: 'ALPHA' }),
+      ],
+    });
+
+    const result = await h.service.selectablePromotionsForLaundryOrder(
+      ORDER_ID,
+      TENANT,
+    );
+
+    expect(result?.map((p) => `${p.name}/${p.id}`)).toEqual([
+      'ALPHA/p-1',
+      'alpha/p-2',
+      'Beta/p-4',
+      'Zeta/p-3',
+    ]);
   });
 
   it.each([

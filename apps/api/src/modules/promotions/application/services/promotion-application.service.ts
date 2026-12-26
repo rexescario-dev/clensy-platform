@@ -130,7 +130,7 @@ export class PromotionApplicationService {
           promotion,
         });
         if (!result.ok) {
-          throw refusal(result.outcome, c);
+          throw refusal(result.outcome, lookup);
         }
         // Rules 1–2 passed, so both exist; rule 4 passed, so it is priced.
         const found = promotion as PromotionEntity;
@@ -243,7 +243,7 @@ export class PromotionApplicationService {
 
   // `selectablePromotionsForLaundryOrder` (§4.9; P5): the code-less
   // promotions that pass §4.6 by selection for this order now, sorted by
-  // name. Unlocked reads: the answer is advisory, and apply re-checks
+  // name ignoring case (then id). Unlocked reads: the answer is advisory, and apply re-checks
   // everything under the locks. An unchangeable order, or one with a
   // promotion, fails rules 4–6 for every promotion, so the list is empty.
   // A missing or foreign order (or no tenant) is null.
@@ -315,7 +315,11 @@ export class PromotionApplicationService {
             promotion,
           } satisfies EligibilityContext).ok,
       )
-      .sort((a, b) => compareText(a.name, b.name) || compareText(a.id, b.id));
+      .sort(
+        (a, b) =>
+          a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }) ||
+          compareText(a.id, b.id),
+      );
   }
 
   // ---- private ----------------------------------------------------------
@@ -414,14 +418,19 @@ function reasonRefusal(reason: PromotionRefusalReason): BadRequestException {
 
 // NOT_FOUND (rules 1–2) is a NotFoundException; every reason is a 400 with
 // the reason (§4.10, #272 §5.2).
+//
+// NOT_FOUND here is always a selected promotion id. Rule 1 never fires, because
+// `lockOrderForPromotion` has already thrown laundry's NotFoundException for
+// a missing order. By code, rule 2 is PROMOTION_CODE_UNKNOWN. The lookup is
+// the one `applyLookup` built, so `promotionId: null` is never mistaken for
+// a selection.
 function refusal(
   outcome: EligibilityOutcome,
-  c: ApplyPromotionCommand,
+  lookup: ApplyLookup,
 ): BadRequestException | NotFoundException {
   if (outcome !== 'NOT_FOUND') {
     return reasonRefusal(outcome);
   }
-  return c.promotionId !== undefined
-    ? new NotFoundException(`Promotion ${c.promotionId} not found`)
-    : new NotFoundException(`Laundry order ${c.laundryOrderId} not found`);
+  const id = 'promotionId' in lookup ? ` ${lookup.promotionId}` : '';
+  return new NotFoundException(`Promotion${id} not found`);
 }
