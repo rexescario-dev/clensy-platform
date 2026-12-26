@@ -78,9 +78,12 @@ describe('AdminsService.disable — last-active-Tenant-Owner race (real Postgres
     // decision u: `fk_laundry_logistics_assigned_staff_tenant`,
     // `fk_laundry_logistics_event_assigned_staff_tenant` and
     // `fk_laundry_logistics_event_actor_tenant` make both logistics tables
-    // reference admins, and events reference legs.
+    // reference admins, and events reference legs. #40 (plan P9):
+    // `fk_applied_promotion_applied_by_tenant` and
+    // `fk_applied_promotion_removed_by_tenant` make applied promotions
+    // reference admins; promotions go with them.
     await dataSourceA.query(
-      'TRUNCATE TABLE "laundry_logistics_event_entity", "laundry_logistics_entity", "payment_entity", "invoice_line_entity", "invoice_entity", "admin_user_entity"',
+      'TRUNCATE TABLE "laundry_logistics_event_entity", "laundry_logistics_entity", "payment_entity", "invoice_line_entity", "invoice_entity", "applied_promotion_entity", "promotion_entity", "admin_user_entity"',
     );
 
     const noopAuditLogger = {

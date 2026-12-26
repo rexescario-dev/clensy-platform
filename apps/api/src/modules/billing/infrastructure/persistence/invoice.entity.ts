@@ -163,6 +163,17 @@ export class InvoiceEntity implements Invoice {
   @Column({ type: 'uuid', nullable: true })
   replacesInvoiceId!: string | null;
 
+  // Promotions (#40; Laundry Promotions spec §4.8, plan P9): part of the
+  // immutable commercial snapshot, written once at generation. Null when
+  // there is no discount, and on every invoice generated before #40.
+  // `appliedPromotionId` is a soft pointer to the applied promotion with NO
+  // FK and no relation decorator: do not add one.
+  @Column({ type: 'varchar', length: 140, nullable: true })
+  discountDescription!: string | null;
+
+  @Column({ type: 'uuid', nullable: true })
+  appliedPromotionId!: string | null;
+
   @OneToMany(() => InvoiceLineEntity, (line) => line.invoice)
   lines!: InvoiceLineEntity[];
 
