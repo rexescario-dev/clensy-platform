@@ -34,6 +34,8 @@ import { PropertiesService } from '../src/modules/customers/application/services
 import { AdminsService } from '../src/modules/admins/application/services/admins.service';
 import { LaundryLogisticsEventEntity } from '../src/modules/logistics/infrastructure/persistence/laundry-logistics-event.entity';
 import { LaundryLogisticsEntity } from '../src/modules/logistics/infrastructure/persistence/laundry-logistics.entity';
+import { AppliedDiscountReader } from '../src/modules/promotions/application/services/applied-discount-reader';
+import { AppliedPromotionEntity } from '../src/modules/promotions/infrastructure/persistence/applied-promotion.entity';
 import { TenantEntity } from '../src/modules/admins/infrastructure/persistence/tenant.entity';
 import { BOOTSTRAP_TENANT_ID } from '../src/platform/database/bootstrap-tenant';
 import {
@@ -69,6 +71,8 @@ const ENTITIES = [
   // `LaundryLogisticsReader.listFeesForInvoicing` (#42 plan decision y)
   LaundryLogisticsEntity,
   LaundryLogisticsEventEntity,
+  // `AppliedDiscountReader.findForInvoicing` (#40 plan P4)
+  AppliedPromotionEntity,
 ];
 
 const makeDataSource = () =>
@@ -155,6 +159,7 @@ function buildInvoicesService(
     ds.getRepository(InvoiceEntity),
     laundry,
     logistics,
+    new AppliedDiscountReader(),
     services,
     addOns,
     auditLogger,

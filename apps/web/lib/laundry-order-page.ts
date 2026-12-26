@@ -12,12 +12,15 @@ import { isUuid } from './laundry-order-list-query';
 // fill Weighing (#155), Services (#158), Price (#162), Invoice (#166) and
 // Actions (#165). Activity is last (#165 U3). Logistics follows Overview
 // (#42 decision ad) and is shown only for an order with logistics.
+// Promotion follows Price (#40 plan P13) and is shown once the order is
+// priced.
 export const LAUNDRY_ORDER_SECTIONS = [
   'overview',
   'logistics',
   'weighing',
   'services',
   'price',
+  'promotion',
   'invoice',
   'actions',
   'activity',
@@ -42,8 +45,10 @@ export function laundryOrderShowsLogistics(order: {
 }
 
 // The sections the page renders, and its nav links to, in page order.
-export function visibleLaundryOrderSections(showLogistics: boolean): LaundryOrderSection[] {
-  return LAUNDRY_ORDER_SECTIONS.filter((section) => showLogistics || section !== 'logistics');
+export function visibleLaundryOrderSections(showLogistics: boolean, showPromotion: boolean): LaundryOrderSection[] {
+  return LAUNDRY_ORDER_SECTIONS.filter(
+    (section) => (showLogistics || section !== 'logistics') && (showPromotion || section !== 'promotion'),
+  );
 }
 
 // The order's created and updated times, rendered as the list's Created

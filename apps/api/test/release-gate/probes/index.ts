@@ -8,6 +8,7 @@ import { JOB_PROBES } from './jobs';
 import { LAUNDRY_PROBES } from './laundry';
 import { BILLING_PROBES } from './billing';
 import { LOGISTICS_PROBES } from './logistics';
+import { PROMOTION_PROBES } from './promotions';
 import { ADMIN_PROBES } from './admins';
 
 // Exactly one probe per tenant GraphQL operation and REST route (Phase 1b).
@@ -21,5 +22,6 @@ export const PROBES: readonly Probe[] = [
   ...LAUNDRY_PROBES,
   ...BILLING_PROBES,
   ...LOGISTICS_PROBES,
+  ...PROMOTION_PROBES,
   ...ADMIN_PROBES,
 ];

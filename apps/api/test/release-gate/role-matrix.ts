@@ -178,6 +178,26 @@ const logisticsOperation = (
   source: `Laundry Logistics §4.9 roles table "${operation}" (#42); ${RFC}`,
 });
 const LOGISTICS_OPERATE = [TENANT_OWNER, OPS_MANAGER, SCHEDULER];
+// Laundry Promotions §4.9 operations-and-roles table (#40, M3 Accepted
+// 2026-12-26): management by TENANT_OWNER and OPS_MANAGER; apply, remove
+// and the selection list by the apply roles; the reads by all six.
+const promotionOperation = (
+  operation: string,
+  allowed: readonly Role[],
+): RoleMatrixEntry => ({
+  allowed,
+  source: `Laundry Promotions §4.9 roles table "${operation}" (#40); ${RFC}`,
+});
+const PROMOTION_MANAGE = [TENANT_OWNER, OPS_MANAGER];
+const PROMOTION_APPLY = [TENANT_OWNER, OPS_MANAGER, SCHEDULER, FINANCE];
+const PROMOTION_VIEW = [
+  TENANT_OWNER,
+  OPS_MANAGER,
+  SCHEDULER,
+  CUSTOMER_SUPPORT,
+  FINANCE,
+  ANALYST,
+];
 const REST_BOOKING_WRITE: RoleMatrixEntry = {
   allowed: [TENANT_OWNER, OPS_MANAGER, SCHEDULER, CUSTOMER_SUPPORT],
   source:
@@ -196,11 +216,15 @@ const REST_BOOKING_VIEW: RoleMatrixEntry = {
     'REST: Booking tenant isolation plan #85 (Accepted) — BookingController per-route @Roles(...VIEW_ROLES); RFC §4.5; #91 slice decision 1',
 };
 
-// Keys sorted (lint). 75 GraphQL + 5 REST = 80.
+// Keys sorted (lint). 85 GraphQL + 5 REST = 90.
 export const ROLE_MATRIX: Readonly<Record<string, RoleMatrixEntry>> = {
   'DELETE /bookings/:id': REST_BOOKING_WRITE,
   'GET /bookings': REST_BOOKING_VIEW,
   'GET /bookings/:id': REST_BOOKING_VIEW,
+  'Mutation.applyPromotionToLaundryOrder': promotionOperation(
+    'applyPromotionToLaundryOrder',
+    PROMOTION_APPLY,
+  ),
   'Mutation.assignCleanerToTeam': TEAM_WRITE,
   'Mutation.assignLaundryLogisticsStaff': logisticsOperation(
     'assignLaundryLogisticsStaff',
@@ -243,9 +267,17 @@ export const ROLE_MATRIX: Readonly<Record<string, RoleMatrixEntry>> = {
     LOGISTICS_OPERATE,
   ),
   'Mutation.createPricingRule': PRICING_RULE_WRITE,
+  'Mutation.createPromotion': promotionOperation(
+    'createPromotion',
+    PROMOTION_MANAGE,
+  ),
   'Mutation.createProperty': PROPERTY_WRITE,
   'Mutation.createService': SERVICE_WRITE,
   'Mutation.createTeam': TEAM_WRITE,
+  'Mutation.deactivatePromotion': promotionOperation(
+    'deactivatePromotion',
+    PROMOTION_MANAGE,
+  ),
   'Mutation.disableAdmin': STAFF_ADMIN,
   'Mutation.failLaundryLogisticsLeg': logisticsOperation(
     'failLaundryLogisticsLeg',
@@ -288,6 +320,10 @@ export const ROLE_MATRIX: Readonly<Record<string, RoleMatrixEntry>> = {
     OPS_MANAGER,
     SCHEDULER,
   ]),
+  'Mutation.reactivatePromotion': promotionOperation(
+    'reactivatePromotion',
+    PROMOTION_MANAGE,
+  ),
   'Mutation.receiveLaundryOrder': laundryVerb('receiveLaundryOrder', [
     TENANT_OWNER,
     OPS_MANAGER,
@@ -306,6 +342,10 @@ export const ROLE_MATRIX: Readonly<Record<string, RoleMatrixEntry>> = {
     OPS_MANAGER,
   ]),
   'Mutation.removeBooking': BOOKING_WRITE,
+  'Mutation.removePromotionFromLaundryOrder': promotionOperation(
+    'removePromotionFromLaundryOrder',
+    PROMOTION_APPLY,
+  ),
   'Mutation.scheduleLaundryLogisticsLeg': logisticsOperation(
     'scheduleLaundryLogisticsLeg',
     LOGISTICS_OPERATE,
@@ -323,6 +363,10 @@ export const ROLE_MATRIX: Readonly<Record<string, RoleMatrixEntry>> = {
   'Mutation.updateBooking': BOOKING_WRITE,
   'Mutation.updateCleaner': CLEANER_WRITE,
   'Mutation.updateCustomer': CUSTOMER_WRITE,
+  'Mutation.updatePromotion': promotionOperation(
+    'updatePromotion',
+    PROMOTION_MANAGE,
+  ),
   'Mutation.updateProperty': PROPERTY_WRITE,
   'Mutation.updateService': SERVICE_WRITE,
   'Mutation.voidInvoice': INVOICE_VOID,
@@ -362,12 +406,22 @@ export const ROLE_MATRIX: Readonly<Record<string, RoleMatrixEntry>> = {
     ANALYST,
   ]),
   'Query.laundryOrder': LAUNDRY_VIEW,
+  'Query.laundryOrderAppliedPromotion': promotionOperation(
+    'laundryOrderAppliedPromotion',
+    PROMOTION_VIEW,
+  ),
   'Query.laundryOrders': LAUNDRY_VIEW,
   'Query.previewLaundryOrderPrice': {
     allowed: [TENANT_OWNER, OPS_MANAGER, SCHEDULER],
     source: `Laundry Orders & Lifecycle Amendment #164 §8.4.5 "Authorization matches priceLaundryOrder" (M3 Accepted 2026-10-10); ${RFC}`,
   },
+  'Query.promotion': promotionOperation('promotion', PROMOTION_VIEW),
+  'Query.promotions': promotionOperation('promotions', PROMOTION_VIEW),
   'Query.property': CUSTOMER_VIEW,
+  'Query.selectablePromotionsForLaundryOrder': promotionOperation(
+    'selectablePromotionsForLaundryOrder',
+    PROMOTION_APPLY,
+  ),
   'Query.service': CATALOG_VIEW,
   'Query.services': CATALOG_VIEW,
   'Query.team': WORKFORCE_VIEW,

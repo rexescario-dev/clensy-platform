@@ -36,6 +36,7 @@ import {
   LaundryOrderForLogistics,
   LogisticsTransition,
 } from './laundry-order-for-logistics';
+import { LaundryOrderForPromotion } from './laundry-order-for-promotion';
 import { LaundryPricePreview } from './laundry-price-preview';
 import { OrderForInvoicing } from './order-for-invoicing';
 import {
@@ -121,7 +122,25 @@ export class LaundryOrdersService {
     return this.orderRepository.findOneBy({ id, tenantId });
   }
 
-  // ---- weigh -----------------------------------------------------------
+  // ---- narrow reads for other modules (promotions, billing, logistics) ---
+  // `function-order` sorts public methods by name, so the promotion reads
+  // (`getOrderForPromotion`, `lockOrderForPromotion`) share this section with
+  // the billing and logistics reads between them.
+
+  // The same projection without a lock, for the selection list (#40 P3).
+  async getOrderForPromotion(
+    orderId: string,
+    tenantId: string,
+  ): Promise<LaundryOrderForPromotion> {
+    const manager = this.dataSource.manager;
+    const order = await manager.findOne(LaundryOrderEntity, {
+      where: { id: orderId, tenantId },
+    });
+    if (!order) {
+      throw new NotFoundException(`Laundry order ${orderId} not found`);
+    }
+    return this.projectForPromotion(manager, order);
+  }
 
   // Read-only projection for the Billing module (#38 spec §4.1), read on
   // the caller's manager with the order row locked (#38 §11.1 items 4, 7):
@@ -164,6 +183,18 @@ export class LaundryOrdersService {
       intakeMethod: order.intakeMethod,
       status: order.status,
     };
+  }
+
+  // Narrow surface for promotions (#40 P3). Locks the order by
+  // `{ id, tenantId }` on the caller's manager and projects it; a missing or
+  // foreign order is a `NotFoundException`.
+  async lockOrderForPromotion(
+    manager: EntityManager,
+    orderId: string,
+    tenantId: string,
+  ): Promise<LaundryOrderForPromotion> {
+    const order = await this.lock(manager, orderId, tenantId);
+    return this.projectForPromotion(manager, order);
   }
 
   // ---- price -----------------------------------------------------------
@@ -557,6 +588,28 @@ export class LaundryOrdersService {
       })),
       status: order.status,
       totalMinorUnits: order.totalMinorUnits,
+    };
+  }
+
+  // The base service is the `serviceId` of the base-service line; add-on
+  // lines (`addOnId` set) are ignored.
+  private async projectForPromotion(
+    manager: EntityManager,
+    order: LaundryOrderEntity,
+  ): Promise<LaundryOrderForPromotion> {
+    const lines = await manager.find(LaundryOrderLineEntity, {
+      order: { createdAt: 'ASC' },
+      where: { laundryOrderId: order.id, tenantId: order.tenantId },
+    });
+    const baseLine = lines.find((l) => l.serviceId !== null);
+    return {
+      id: order.id,
+      baseServiceId: baseLine?.serviceId ?? null,
+      customerId: order.customerId,
+      tenantId: order.tenantId,
+      status: order.status,
+      totalMinorUnits: order.totalMinorUnits,
+      weightGrams: order.weightGrams,
     };
   }
 

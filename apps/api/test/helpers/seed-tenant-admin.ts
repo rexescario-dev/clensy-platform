@@ -100,6 +100,13 @@ export async function removeTestTenants(
     `DELETE FROM "laundry_logistics_entity" WHERE "tenantId" = ANY($1)`,
     [ids],
   );
+  // #40: applied promotions before the orders, customers and admins they
+  // reference (`fk_applied_promotion_order_tenant`, `_customer_tenant`,
+  // `_applied_by_tenant`, `_removed_by_tenant`, all RESTRICT).
+  await dataSource.query(
+    `DELETE FROM "applied_promotion_entity" WHERE "tenantId" = ANY($1)`,
+    [ids],
+  );
   await dataSource.query(
     `DELETE FROM "laundry_order_entity" WHERE "tenantId" = ANY($1)`,
     [ids],
@@ -133,6 +140,12 @@ export async function removeTestTenants(
   );
   await dataSource.query(
     `DELETE FROM "team_entity" WHERE "tenantId" = ANY($1)`,
+    [ids],
+  );
+  // #40: promotions before the services they target
+  // (`fk_promotion_service_tenant`, RESTRICT).
+  await dataSource.query(
+    `DELETE FROM "promotion_entity" WHERE "tenantId" = ANY($1)`,
     [ids],
   );
   // `fk_pricing_rule_*_tenant` is `ON DELETE RESTRICT` — pricing rules must

@@ -19,6 +19,7 @@ import { LaundryInvoiceCard, LaundryOrderPaymentCard } from '../../../../compone
 import { LaundryLogisticsSection } from '../../../../components/laundry/laundry-logistics-section';
 import { PayOnDeliveryNotice, payOnDeliveryDue } from '../../../../components/laundry/pay-on-delivery-notice';
 import { LaundryOrderActions } from '../../../../components/laundry/laundry-order-actions';
+import { LaundryPromotionSection } from '../../../../components/laundry/laundry-promotion-section';
 import { LaundryServicesEditor } from '../../../../components/laundry/laundry-services-editor';
 import { LaundryPriceCard } from '../../../../components/laundry/laundry-price-card';
 import { LaundryWeighingEditor } from '../../../../components/laundry/laundry-weighing-editor';
@@ -27,6 +28,7 @@ import { canRecordPayment } from '../../../../lib/invoice-payments';
 import { selectOrderInvoices } from '../../../../lib/invoice-voiding';
 import { laundryInvoiceView, laundryPaymentFailureAlert, laundryPaymentView } from '../../../../lib/laundry-invoice-payment';
 import { isUuid } from '../../../../lib/laundry-order-list-query';
+import { laundryOrderShowsPromotion } from '../../../../lib/laundry-promotion';
 import {
   isLaundryPaymentVerb,
   laundryActionFailure,
@@ -70,7 +72,8 @@ type Translate = (key: string) => string;
 // weight (#155). Services chooses the base service and add-ons (#158).
 // Price shows the estimate and confirms it, or the final price (#162).
 // Invoice and payment generates the invoice and runs the two payment verbs
-// (#166). Actions offers the remaining lifecycle verbs as buttons, with a
+// (#166). Promotion applies or removes a promotion once the order is
+// priced (#40). Actions offers the remaining lifecycle verbs as buttons, with a
 // confirmation for the destructive ones, and Activity shows when the order
 // was created and last changed (#165). The list still opens the drawer
 // until the cutover (#161).
@@ -179,7 +182,9 @@ function LaundryOrderWorkspace({ id }: { id: string }) {
   const openReturnLeg =
     logistics.legs !== undefined ? hasOpenReturnLeg(logistics.legs) : showLogistics && order.fulfillmentType === 'DELIVERY';
   const verbs = laundryOrderActions(order.status, order.fulfillmentType, role, openReturnLeg);
-  const sections = visibleLaundryOrderSections(showLogistics);
+  // #40 spec §4.12: Promotion shows once the order is priced.
+  const showPromotion = laundryOrderShowsPromotion(order);
+  const sections = visibleLaundryOrderSections(showLogistics, showPromotion);
   const payOnDelivery = logistics.legs !== undefined && payOnDeliveryDue(logistics.legs, active ?? undefined);
   const current = currentLaundryOrderSection({
     invoiceExists: activeInvoices === undefined ? undefined : activeInvoices.length > 0,
@@ -289,6 +294,19 @@ function LaundryOrderWorkspace({ id }: { id: string }) {
         weighing={weighing}
         t={t}
       />
+
+      {showPromotion ? (
+        <OrderSection section="promotion" t={t}>
+          <LaundryPromotionSection
+            // Unresolved invoices offer no apply or remove: whether the
+            // order is changeable is unknown, and the server decides.
+            activeInvoice={activeInvoices === undefined ? undefined : activeInvoices.length > 0}
+            lock={lock}
+            order={{ id: order.id, status: order.status, totalMinorUnits: order.totalMinorUnits }}
+            role={role}
+          />
+        </OrderSection>
+      ) : null}
 
       <OrderSection section="invoice" t={t}>
         <InvoicePaymentBody

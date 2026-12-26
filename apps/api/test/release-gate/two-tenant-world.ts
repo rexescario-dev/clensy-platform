@@ -34,6 +34,9 @@ import { PaymentMethod } from '../../src/modules/payments/domain/payment-method'
 import { PaymentRecordStatus } from '../../src/modules/payments/domain/payment-record-status';
 import { PaymentType } from '../../src/modules/payments/domain/payment-type';
 import { PaymentEntity } from '../../src/modules/payments/infrastructure/persistence/payment.entity';
+import { calculatePromotionDiscount } from '../../src/modules/promotions/domain/promotion-discount';
+import { PromotionDiscountType } from '../../src/modules/promotions/domain/promotion-discount-type';
+import { PromotionStatus } from '../../src/modules/promotions/domain/promotion-status';
 import { Role } from '../../src/platform/auth/domain/role';
 import {
   createTestTenant,
@@ -72,6 +75,13 @@ export interface TenantWorld {
   name: 'A' | 'B';
   paymentId: string;
   pricingRuleId: string;
+  // #40: the world promotion (`redemptionCount` 1, invariant P1) and its one
+  // in-effect applied promotion, on `promotionOrderId`: a PRICED order with
+  // no invoice, so the applied row's base is a real `totalMinorUnits` (A3).
+  // `laundryOrderId` is unpriced (#42), so it cannot carry one.
+  appliedPromotionId: string;
+  promotionId: string;
+  promotionOrderId: string;
   principals: Readonly<Record<Role, SeededAdmin>>;
   propertyId: string;
   serviceId: string;
@@ -389,6 +399,97 @@ export class Fixtures {
     return leg.id;
   }
 
+  // #40 (plan Task 4): one promotion, inserted with raw SQL because the
+  // promotion entities have no Nest metadata in Task 4. A fresh upper-case
+  // code keeps `uq_promotion_tenant_code` satisfied across calls. Task 9's
+  // probes pass `code: null` for a promotion applied by selection (rule 3),
+  // or their own code, and `INACTIVE` for `reactivatePromotion`.
+  async promotion(
+    world: TenantWorld,
+    options: {
+      code?: string | null;
+      redemptionCount?: number;
+      status?: PromotionStatus;
+    } = {},
+  ): Promise<string> {
+    const id = randomUUID();
+    await this.dataSource.query(
+      `INSERT INTO "promotion_entity" ("id", "tenantId", "name", "code", "discountType", "discountValue", "startsAt", "endsAt", "status", "minOrderAmountMinorUnits", "minWeightGrams", "serviceId", "usageLimit", "perCustomerLimit", "redemptionCount") VALUES ($1, $2, $3, $4, $5, 1000, $6, NULL, $7, NULL, NULL, NULL, NULL, NULL, $8)`,
+      [
+        id,
+        world.tenantId,
+        `Gate Promotion ${this.label()}`,
+        options.code === undefined
+          ? `GATE-${randomUUID().slice(0, 8).toUpperCase()}`
+          : options.code,
+        PromotionDiscountType.PERCENTAGE,
+        PAST,
+        options.status ?? PromotionStatus.ACTIVE,
+        options.redemptionCount ?? 0,
+      ],
+    );
+    return id;
+  }
+
+  // #40 (plan Task 4): one in-effect applied promotion of `promotionId` on
+  // `orderId`, applied by the world's `TENANT_OWNER`, snapshotting the
+  // promotion. The base is the order's `totalMinorUnits` and the discount is
+  // the §4.4 amount on it (A3), so the order must be priced. Raw SQL, as in
+  // `promotion`. It also increments the promotion's `redemptionCount`, so the
+  // count equals the number of in-effect rows (P1) whatever the caller does.
+  async appliedPromotion(
+    world: TenantWorld,
+    promotionId: string,
+    orderId: string,
+  ): Promise<string> {
+    const [order] = await this.dataSource.query<
+      { customerId: string; totalMinorUnits: number | null }[]
+    >(
+      `SELECT "customerId", "totalMinorUnits" FROM "laundry_order_entity" WHERE "id" = $1 AND "tenantId" = $2`,
+      [orderId, world.tenantId],
+    );
+    if (!order || order.totalMinorUnits === null) {
+      throw new Error(`appliedPromotion: order ${orderId} is not priced`);
+    }
+    const [promotion] = await this.dataSource.query<
+      {
+        code: string | null;
+        discountType: PromotionDiscountType;
+        discountValue: number;
+        name: string;
+      }[]
+    >(
+      `SELECT "name", "code", "discountType", "discountValue" FROM "promotion_entity" WHERE "id" = $1 AND "tenantId" = $2`,
+      [promotionId, world.tenantId],
+    );
+    if (!promotion) {
+      throw new Error(`appliedPromotion: promotion ${promotionId} not found`);
+    }
+    const id = randomUUID();
+    await this.dataSource.query(
+      `INSERT INTO "applied_promotion_entity" ("id", "tenantId", "laundryOrderId", "customerId", "promotionId", "name", "code", "discountType", "discountValue", "discountBaseMinorUnits", "discountMinorUnits", "appliedAt", "appliedBy", "removedAt", "removedBy") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now(), $12, NULL, NULL)`,
+      [
+        id,
+        world.tenantId,
+        orderId,
+        order.customerId,
+        promotionId,
+        promotion.name,
+        promotion.code,
+        promotion.discountType,
+        promotion.discountValue,
+        order.totalMinorUnits,
+        calculatePromotionDiscount(promotion, order.totalMinorUnits),
+        world.principals[Role.TENANT_OWNER].id,
+      ],
+    );
+    await this.dataSource.query(
+      `UPDATE "promotion_entity" SET "redemptionCount" = "redemptionCount" + 1 WHERE "id" = $1 AND "tenantId" = $2`,
+      [promotionId, world.tenantId],
+    );
+    return id;
+  }
+
   async invoice(world: TenantWorld): Promise<string> {
     const laundryOrderId = await this.laundryOrder(
       world,
@@ -521,6 +622,7 @@ async function buildTenantWorld(
   const cleanerId = await fixtures.cleaner(tenantId, teamId);
   const partial = {
     addOnId,
+    appliedPromotionId: '',
     bookingId: '',
     cleanerId,
     customerId,
@@ -530,6 +632,8 @@ async function buildTenantWorld(
     logisticsLegId: '',
     paymentId: '',
     pricingRuleId: pricingRuleId as string,
+    promotionId: '',
+    promotionOrderId: '',
     propertyId,
     serviceId,
     teamId,
@@ -558,6 +662,18 @@ async function buildTenantWorld(
   });
   partial.invoiceId = await fixtures.invoice(partial);
   partial.paymentId = await fixtures.payment(partial);
+  // #40: a promotion used once (P1: `appliedPromotion` counts it), applied to a priced order with no
+  // invoice, so both promotion tables hold a row of each tenant.
+  partial.promotionId = await fixtures.promotion(partial);
+  partial.promotionOrderId = await fixtures.laundryOrder(
+    partial,
+    LaundryOrderStatus.PRICED,
+  );
+  partial.appliedPromotionId = await fixtures.appliedPromotion(
+    partial,
+    partial.promotionId,
+    partial.promotionOrderId,
+  );
   return partial;
 }
 

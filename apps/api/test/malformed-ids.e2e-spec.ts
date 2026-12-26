@@ -18,7 +18,21 @@ import { BookingPricingSnapshotEmbeddable } from '../src/modules/bookings/infras
 import { BookingStatus } from '../src/modules/bookings/domain/booking-status';
 import { ServicesService } from '../src/modules/catalog/application/services/services.service';
 import { PricingRulesService } from '../src/modules/catalog/application/services/pricing-rules.service';
-import { seedTenantAdmin } from './helpers/seed-tenant-admin';
+import { LaundryFulfillmentType } from '../src/modules/laundry/domain/laundry-fulfillment-type';
+import { LaundryIntakeMethod } from '../src/modules/laundry/domain/laundry-intake-method';
+import { LaundryOrderStatus } from '../src/modules/laundry/domain/laundry-order-status';
+import { LaundryOrderEntity } from '../src/modules/laundry/infrastructure/persistence/laundry-order.entity';
+import { AppliedPromotionEntity } from '../src/modules/promotions/infrastructure/persistence/applied-promotion.entity';
+import { PromotionEntity } from '../src/modules/promotions/infrastructure/persistence/promotion.entity';
+import {
+  acquireLaundryDbTestLock,
+  LaundryDbTestLock,
+} from './helpers/laundry-db-test-lock';
+import {
+  createTestTenant,
+  removeTestTenants,
+  seedTenantAdmin,
+} from './helpers/seed-tenant-admin';
 
 // #272 spec §4 and §7.1: a malformed ID (Postgres SQLSTATE 22P02) is
 // answered with one fixed 400 malformed-value error on every surface:
@@ -450,6 +464,212 @@ describe('Malformed IDs (e2e)', () => {
       );
       expectValueFree(logged);
     });
+  });
+
+  // #40 plan A3 (Laundry Promotions spec §4.9 "A malformed id follows #272
+  // §4"): every id argument and input id of the ten promotion operations
+  // answers with the fixed malformed-value error and writes nothing. Its own
+  // test tenant (removed in afterAll), so the bootstrap tenant gains no
+  // laundry or promotion rows. Holds the laundry advisory lock: it writes a
+  // laundry order.
+  describe('promotions (#40 A3)', () => {
+    let laundryLock: LaundryDbTestLock;
+    let tenantId: string;
+    let ownerCookie: string;
+    let orderId: string;
+    let promotionId: string;
+
+    function asOwner(
+      query: string,
+      variables: Record<string, unknown> = {},
+    ): Promise<request.Response> {
+      return request(app.getHttpServer())
+        .post('/graphql')
+        .set('Cookie', ownerCookie)
+        .send({ query, variables });
+    }
+
+    async function promotionWrites(): Promise<{
+      applied: number;
+      audit: number;
+      promotions: number;
+      updatedAt: number;
+    }> {
+      const promotion = await dataSource
+        .getRepository(PromotionEntity)
+        .findOneByOrFail({ id: promotionId, tenantId });
+      return {
+        applied: await dataSource
+          .getRepository(AppliedPromotionEntity)
+          .countBy({ tenantId }),
+        audit: await auditEventRepository.countBy({ tenantId }),
+        promotions: await dataSource
+          .getRepository(PromotionEntity)
+          .countBy({ tenantId }),
+        updatedAt: promotion.updatedAt.getTime(),
+      };
+    }
+
+    beforeAll(async () => {
+      laundryLock = await acquireLaundryDbTestLock(dataSource);
+      tenantId = await createTestTenant(dataSource);
+      const owner = await seedTenantAdmin(
+        dataSource,
+        Role.TENANT_OWNER,
+        tenantId,
+      );
+      const login = await request(app.getHttpServer())
+        .post('/graphql')
+        .send({
+          query: `mutation L($i: LoginInput!) { login(loginInput: $i) { success } }`,
+          variables: { i: { email: owner.email, password: owner.password } },
+        });
+      const setCookie = login.headers['set-cookie'] as unknown as
+        string[] | undefined;
+      if (!setCookie?.length) {
+        throw new Error('Expected a Set-Cookie header on the login response');
+      }
+      ownerCookie = setCookie[0].split(';')[0];
+
+      const customer = await customerRepository.save(
+        customerRepository.create({
+          tenantId,
+          email: `malformed-promo-${runId}@example.com`,
+          fullName: `Malformed Promo ${runId}`,
+          notes: null,
+          phone: '555-0100',
+        }),
+      );
+      // A real order, so apply reaches the promotion lookup (the order is
+      // locked first, §4.7).
+      const orders = dataSource.getRepository(LaundryOrderEntity);
+      orderId = (
+        await orders.save(
+          orders.create({
+            customerId: customer.id,
+            tenantId,
+            fulfillmentType: LaundryFulfillmentType.PICKUP,
+            intakeMethod: LaundryIntakeMethod.DROP_OFF,
+            status: LaundryOrderStatus.RECEIVED,
+            totalMinorUnits: null,
+            weightGrams: null,
+          }),
+        )
+      ).id;
+      const created = await asOwner(
+        `mutation($i: CreatePromotionInput!) { createPromotion(input: $i) { id } }`,
+        {
+          i: {
+            discountType: 'PERCENTAGE',
+            discountValue: 1000,
+            name: `Malformed promo ${runId}`,
+            startsAt: '2020-01-01T00:00:00.000Z',
+          },
+        },
+      );
+      expect(created.body.errors).toBeUndefined();
+      promotionId = created.body.data.createPromotion.id as string;
+    }, 30_000);
+
+    afterAll(async () => {
+      try {
+        await removeTestTenants(dataSource, [tenantId]);
+      } finally {
+        await laundryLock?.release();
+      }
+    });
+
+    it.each<[string, string, () => Record<string, unknown>]>([
+      [
+        'promotion(id)',
+        `query($id: ID!) { promotion(id: $id) { id } }`,
+        () => ({ id: BAD }),
+      ],
+      [
+        'promotions(filter: { id: { eq } })',
+        `query($f: PromotionFilter) { promotions(filter: $f) { nodes { id } } }`,
+        () => ({ f: { id: { eq: BAD } } }),
+      ],
+      [
+        'laundryOrderAppliedPromotion(laundryOrderId)',
+        `query($id: ID!) { laundryOrderAppliedPromotion(laundryOrderId: $id) { id } }`,
+        () => ({ id: BAD }),
+      ],
+      [
+        'selectablePromotionsForLaundryOrder(laundryOrderId)',
+        `query($id: ID!) { selectablePromotionsForLaundryOrder(laundryOrderId: $id) { id } }`,
+        () => ({ id: BAD }),
+      ],
+    ])(
+      'answers %s with a malformed id with the malformed-value error',
+      async (_name, query, variables) => {
+        const response = await asOwner(query, variables());
+        expectMalformed(
+          response.body.errors as GraphQLErrorShape[] | undefined,
+        );
+      },
+    );
+
+    it.each<[string, string, () => Record<string, unknown>]>([
+      [
+        'createPromotion(input.serviceId)',
+        `mutation($i: CreatePromotionInput!) { createPromotion(input: $i) { id } }`,
+        () => ({
+          i: {
+            serviceId: BAD,
+            discountType: 'PERCENTAGE',
+            discountValue: 1000,
+            name: `Malformed service ${runId}`,
+            startsAt: '2020-01-01T00:00:00.000Z',
+          },
+        }),
+      ],
+      [
+        'updatePromotion(id)',
+        `mutation($id: ID!, $i: UpdatePromotionInput!) { updatePromotion(id: $id, input: $i) { id } }`,
+        () => ({ i: { name: 'Renamed' }, id: BAD }),
+      ],
+      [
+        'updatePromotion(input.serviceId)',
+        `mutation($id: ID!, $i: UpdatePromotionInput!) { updatePromotion(id: $id, input: $i) { id } }`,
+        () => ({ i: { serviceId: BAD }, id: promotionId }),
+      ],
+      [
+        'deactivatePromotion(id)',
+        `mutation($id: ID!) { deactivatePromotion(id: $id) { id } }`,
+        () => ({ id: BAD }),
+      ],
+      [
+        'reactivatePromotion(id)',
+        `mutation($id: ID!) { reactivatePromotion(id: $id) { id } }`,
+        () => ({ id: BAD }),
+      ],
+      [
+        'applyPromotionToLaundryOrder(input.laundryOrderId)',
+        `mutation($i: ApplyPromotionToLaundryOrderInput!) { applyPromotionToLaundryOrder(input: $i) { id } }`,
+        () => ({ i: { code: 'ANY-CODE', laundryOrderId: BAD } }),
+      ],
+      [
+        'applyPromotionToLaundryOrder(input.promotionId)',
+        `mutation($i: ApplyPromotionToLaundryOrderInput!) { applyPromotionToLaundryOrder(input: $i) { id } }`,
+        () => ({ i: { laundryOrderId: orderId, promotionId: BAD } }),
+      ],
+      [
+        'removePromotionFromLaundryOrder(laundryOrderId)',
+        `mutation($id: ID!) { removePromotionFromLaundryOrder(laundryOrderId: $id) { id } }`,
+        () => ({ id: BAD }),
+      ],
+    ])(
+      'answers %s with a malformed id with the malformed-value error and writes nothing',
+      async (_name, query, variables) => {
+        const before = await promotionWrites();
+        const response = await asOwner(query, variables());
+        expectMalformed(
+          response.body.errors as GraphQLErrorShape[] | undefined,
+        );
+        expect(await promotionWrites()).toEqual(before);
+      },
+    );
   });
 
   // Controls (§7.1 item 3), characterization: today's answers, unchanged.

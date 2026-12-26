@@ -88,6 +88,7 @@ The API is split into **platform** infrastructure (`auth`, `audit`, `config`, `d
 | `billing` | Invoices generated from laundry orders, and what a customer owes |
 | `payments` | Payments and refunds recorded against an invoice, and the invoice's payment status |
 | `logistics` | Collection and return-delivery legs for laundry orders, their fees and history |
+| `promotions` | Tenant promotions, applying one to a priced laundry order, and the applied discount that invoice generation copies. `PromotionsModule` imports Core, Laundry, Billing, Catalog and Audit; `billing` imports only `PromotionsCoreModule`, for `AppliedDiscountReader`; nothing imports promotions except `AppModule` |
 | `loyalty` | A customer's informational loyalty figures, calculated on read from `billing`. Stores nothing, and no other module may import it |
 
 Each module is layered domain → application → infrastructure → presentation. The layering, the source tree and the HTTP surface are in the [`apps/api` README](../../apps/api/README.md).

@@ -37,13 +37,15 @@ describe('isUuid', () => {
 describe('laundry order sections', () => {
   // #165 (U3): Activity is last, after Actions. #42 decision ad: Logistics
   // follows Overview.
-  it('lists the eight sections in page order', () => {
+  // #40 plan P13: Promotion follows Price.
+  it('lists the nine sections in page order', () => {
     expect(LAUNDRY_ORDER_SECTIONS).toEqual([
       'overview',
       'logistics',
       'weighing',
       'services',
       'price',
+      'promotion',
       'invoice',
       'actions',
       'activity',
@@ -65,8 +67,23 @@ describe('laundry order sections', () => {
     ['PICKUP', undefined, false],
   ] as const)('%s + %s shows Logistics: %s', (fulfillmentType, intakeMethod, expected) => {
     expect(laundryOrderShowsLogistics({ fulfillmentType, intakeMethod })).toBe(expected);
-    expect(visibleLaundryOrderSections(expected).includes('logistics')).toBe(expected);
-    expect(visibleLaundryOrderSections(expected)).toHaveLength(expected ? 8 : 7);
+    expect(visibleLaundryOrderSections(expected, true).includes('logistics')).toBe(expected);
+    expect(visibleLaundryOrderSections(expected, true)).toHaveLength(expected ? 9 : 8);
+  });
+
+  // #40 spec §4.12: Promotion shows once the order is priced.
+  it('lists Promotion only when asked', () => {
+    expect(visibleLaundryOrderSections(true, true)).toContain('promotion');
+    expect(visibleLaundryOrderSections(true, false)).not.toContain('promotion');
+    expect(visibleLaundryOrderSections(false, false)).toEqual([
+      'overview',
+      'weighing',
+      'services',
+      'price',
+      'invoice',
+      'actions',
+      'activity',
+    ]);
   });
 });
 

@@ -21,6 +21,14 @@ import { InvoicePaymentTerms } from './invoice-payment-terms';
 // replaces; it is set by the server at generation and joins the immutable
 // snapshot.
 //
+// Promotions (#40; Laundry Promotions spec §4.8): `discountMinorUnits`,
+// `discountDescription` (the applied promotion's snapshot name, and its
+// code when present) and `appliedPromotionId` (a soft pointer to the
+// applied promotion, no FK) are copied from the order's in-effect applied
+// promotion at generation and join the immutable snapshot. With no applied
+// promotion the discount is 0 and both are null, as on every invoice
+// generated before #40.
+//
 // `amountDueMinorUnits` is deliberately NOT a field here: it is
 // `totalMinorUnits - amountPaidMinorUnits`, derived on read.
 //
@@ -45,6 +53,8 @@ export interface Invoice {
   voidedByStaffId: string | null;
   voidReason: string | null;
   replacesInvoiceId: string | null;
+  discountDescription: string | null;
+  appliedPromotionId: string | null;
   createdAt: Date;
   updatedAt: Date;
 }

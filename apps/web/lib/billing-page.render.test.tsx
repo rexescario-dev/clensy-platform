@@ -18,12 +18,16 @@ interface Deferred {
 
 interface DetailInvoice {
   id: string;
+  appliedPromotionId?: string | null;
   replacesInvoiceId?: string | null;
   voidedByStaffId?: string | null;
   amountDueMinorUnits: number;
   amountPaidMinorUnits: number;
+  discountDescription?: string | null;
+  discountMinorUnits?: number;
   invoiceNumber?: string;
   paymentStatus: string;
+  subtotalMinorUnits?: number;
   totalMinorUnits: number;
   voidReason?: string | null;
   voidedAt?: string | null;
@@ -96,20 +100,22 @@ vi.mock('@clensy/client', () => ({
       data: invoice
         ? {
             invoice: {
+              appliedPromotionId: null,
               replacesInvoiceId: null,
               voidedByStaffId: null,
+              discountDescription: null,
+              discountMinorUnits: 0,
               invoiceNumber: 'INV-2026-000001',
+              subtotalMinorUnits: invoice.totalMinorUnits,
               voidedAt: null,
               voidReason: null,
               ...invoice,
               laundryOrderId: '3f2a9c1e-0b7d-4e55-9a10-6c2b8d4e7f01',
               customer: { id: 'c1', fullName: 'Ana Reyes' },
-              discountMinorUnits: 0,
               dueDate: null,
               issueDate: '2026-11-01T00:00:00.000Z',
               lines: { nodes: billing.lines },
               paymentTerms: 'PAY_NOW',
-              subtotalMinorUnits: invoice.totalMinorUnits,
             },
           }
         : undefined,
@@ -291,15 +297,38 @@ describe('/app/billing invoice drawer', () => {
     expect(labels).toEqual(['Wash & fold', 'Collection', 'Return delivery']);
   });
 
+  // #40 W7 (spec §4.12): the discount row shows only above 0.
   it('keeps the amount block, with an overpaid due as "Overpaid by ₱2.00" and no "₱-"', () => {
     openDrawer(OVERPAID);
     const block = amountBlock();
     expect(definition(block, 'Subtotal')).toBe('₱100.00');
-    expect(definition(block, 'Discount')).toBe('₱0.00');
+    expect(definition(block, 'Discount')).toBeUndefined();
+    expect(block.textContent).not.toContain('Discount');
     expect(definition(block, 'Total')).toBe('₱100.00');
     expect(definition(block, 'Amount paid')).toBe('₱102.00');
     expect(definition(block, 'Amount due')).toBe('Overpaid by ₱2.00');
     expect(drawer().textContent).not.toContain('₱-');
+  });
+
+  // #40 W7 (spec §4.8, §4.12): an applied promotion's discount, with its
+  // description, between the subtotal and the total.
+  it('shows the discount row with its description above 0', () => {
+    openDrawer({
+      ...OVERPAID,
+      appliedPromotionId: 'ap-1',
+      discountDescription: 'Welcome 10% (WELCOME10)',
+      discountMinorUnits: 1000,
+      subtotalMinorUnits: 11000,
+      totalMinorUnits: 10000,
+    });
+    const block = amountBlock();
+    const terms = [...block.querySelectorAll('dt')].map((term) => term.textContent);
+    expect(terms.indexOf('Discount')).toBe(terms.indexOf('Subtotal') + 1);
+    const discount = [...block.querySelectorAll('dt')].find((term) => term.textContent === 'Discount')!.nextElementSibling!;
+    expect(discount.querySelector('[data-discount-amount]')?.textContent).toBe('₱10.00');
+    expect(discount.querySelector('[data-discount-description]')?.textContent).toBe('Welcome 10% (WELCOME10)');
+    expect(definition(block, 'Subtotal')).toBe('₱110.00');
+    expect(definition(block, 'Total')).toBe('₱100.00');
   });
 
   it('labels the drawer payment status row in words', () => {

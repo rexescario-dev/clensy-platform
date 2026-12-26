@@ -1,0 +1,106 @@
+# #40 Laundry Promotions (spec §4.9). `derivedState` is computed by the
+# server at read time; the list filters only by name, code and the stored
+# `status`, never by derived state.
+fragment PromotionRow on Promotion {
+  id
+  name
+  code
+  discountType
+  discountValue
+  startsAt
+  endsAt
+  status
+  derivedState
+  minOrderAmountMinorUnits
+  minWeightGrams
+  serviceId
+  usageLimit
+  perCustomerLimit
+  redemptionCount
+  createdAt
+  updatedAt
+}
+
+fragment AppliedPromotionDetail on AppliedPromotion {
+  id
+  laundryOrderId
+  promotionId
+  name
+  code
+  discountType
+  discountValue
+  discountBaseMinorUnits
+  discountMinorUnits
+  appliedAt
+  removedAt
+}
+
+query Promotions($paging: OffsetPaging, $filter: PromotionFilter, $sorting: [PromotionSort!]) {
+  promotions(paging: $paging, filter: $filter, sorting: $sorting) {
+    totalCount
+    pageInfo {
+      hasNextPage
+      hasPreviousPage
+    }
+    nodes {
+      ...PromotionRow
+    }
+  }
+}
+
+query Promotion($id: ID!) {
+  promotion(id: $id) {
+    ...PromotionRow
+  }
+}
+
+mutation CreatePromotion($input: CreatePromotionInput!) {
+  createPromotion(input: $input) {
+    ...PromotionRow
+  }
+}
+
+mutation UpdatePromotion($id: ID!, $input: UpdatePromotionInput!) {
+  updatePromotion(id: $id, input: $input) {
+    ...PromotionRow
+  }
+}
+
+mutation DeactivatePromotion($id: ID!) {
+  deactivatePromotion(id: $id) {
+    ...PromotionRow
+  }
+}
+
+mutation ReactivatePromotion($id: ID!) {
+  reactivatePromotion(id: $id) {
+    ...PromotionRow
+  }
+}
+
+# The apply roles only. `null` when the order is missing or another
+# tenant's; empty when it is not changeable or already has a promotion.
+query SelectablePromotionsForLaundryOrder($laundryOrderId: ID!) {
+  selectablePromotionsForLaundryOrder(laundryOrderId: $laundryOrderId) {
+    ...PromotionRow
+  }
+}
+
+query LaundryOrderAppliedPromotion($laundryOrderId: ID!) {
+  laundryOrderAppliedPromotion(laundryOrderId: $laundryOrderId) {
+    ...AppliedPromotionDetail
+  }
+}
+
+# Exactly one of `code` or `promotionId` (spec §4.5).
+mutation ApplyPromotionToLaundryOrder($input: ApplyPromotionToLaundryOrderInput!) {
+  applyPromotionToLaundryOrder(input: $input) {
+    ...AppliedPromotionDetail
+  }
+}
+
+mutation RemovePromotionFromLaundryOrder($laundryOrderId: ID!) {
+  removePromotionFromLaundryOrder(laundryOrderId: $laundryOrderId) {
+    ...AppliedPromotionDetail
+  }
+}

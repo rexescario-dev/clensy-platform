@@ -300,6 +300,9 @@ export const laundry = {
     },
     back: 'Back to laundry orders',
     invoice: {
+      // #40 spec §4.12: the invoice discount row, shown only above 0, in
+      // the order page's Invoice card and the /app/billing drawer.
+      discount: 'Discount',
       error: 'Unable to load invoice.',
       generating: 'Generating…',
       none: 'No invoice yet.',
@@ -367,6 +370,7 @@ export const laundry = {
       logistics: 'Logistics',
       overview: 'Overview',
       price: 'Price',
+      promotion: 'Promotion',
       services: 'Services',
       weighing: 'Weighing',
     },

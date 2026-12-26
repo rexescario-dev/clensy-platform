@@ -113,6 +113,21 @@ Its only router calls are that push and the `?detail=` redirect's `replace`; eac
 - **Current section:** `currentLaundryOrderSection` marks the next step forward from `laundryOrderActions`: Weighing for `RECEIVED`, Services when pricing is offered, Invoice and payment when an invoice can be generated and none exists or when Mark paid or Mark awaiting payment is offered, otherwise Actions; none when the role has nothing to do, is still loading, or its lookup failed.
 - **Cutover helpers:** `laundryOrderHref(id)` and `laundryDetailRedirectHref(search, hash)` send list rows, post-create navigation and `?detail=` links here ([#161](https://github.com/rexescario-dev/clensy-platform/issues/161)); the laundry drawer is gone.
 
+## Promotions (`/app/promotions`)
+
+[#40](https://github.com/rexescario-dev/clensy-platform/issues/40); [spec](../../docs/superpowers/specs/2026-12-26-laundry-promotions-design.md) §4.9, §4.12; [plan](../../docs/superpowers/plans/2026-12-26-laundry-promotions-plan.md).
+
+- **Page:** `app/app/promotions/page.tsx`, with a sidebar entry for the six tenant roles (`lib/nav-groups.ts`). A `DataTable` with server-side pagination: name, code, discount ("10%" or "₱100.00 off"), window, derived state and uses ("3 / 50", or "3" when unlimited). The list filters by name, code and the stored status, never by derived state, and sorts by name, start and created (`lib/promotions-page.ts`).
+- **Roles:** `TENANT_OWNER` and `OPS_MANAGER` get Create and Edit (`components/promotions/promotion-form-dialog.tsx`, a `FormDialog`) and Deactivate / Reactivate (`promotion-status-dialog.tsx`, a `ConfirmDialog`). The other roles read the list. The role checks are the pure rules in [`@clensy/web`](../../packages/web/README.md#promotions-promotions).
+- **Form:** `lib/promotion-form.ts`. A percentage is entered as a percent with up to two decimals and sent as basis points. A fixed amount, minimum amount and weight, and the limits are parsed without floats. `startsAt` and `endsAt` are entered and shown in Asia/Manila, whatever the browser's time zone, and sent as instants. The server re-validates everything; the form's checks only spare a round trip.
+
+**Order page Promotion section.** `components/laundry/laundry-promotion-section.tsx`, shown on `/app/laundry/[id]` once the order is priced (`laundryOrderShowsPromotion`), under the page's mutation lock. `laundryPromotionView` (`lib/laundry-promotion.ts`) picks one view:
+- **In effect:** the promotion's name, code and discount, and the order total after the discount, before fees. Apply roles get Remove, behind a `ConfirmDialog`, while the order is changeable.
+- **None, order changeable, apply role:** a code field and the list of selectable promotions. A refusal shows a message for its reason next to the field; an unrecognised outcome shows a generic failure message.
+- **Not changeable:** read-only. When an active invoice is the reason, a hint says to void the invoice to change the promotion. While the order's invoices are unresolved (loading or failed) nothing can be applied or removed.
+
+A failed apply or remove is read by its reason at `extensions.originalError.reason`, never by its message (`lib/promotion-errors.ts`, `lib/graphql-error-message.ts`); a 404 has its own message. The invoice card on the order page and the `/app/billing` drawer show a Discount row, with the invoice's `discountDescription`, only when the discount is above 0.
+
 ## Customer drawer (`/app/customers`)
 
 Between the edit form and Properties, the drawer shows three read-only sections ([#41 spec](../../docs/superpowers/specs/2026-12-24-customer-laundry-history-loyalty-design.md) §4.7), in `components/customers/`:

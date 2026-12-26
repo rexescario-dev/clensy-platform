@@ -91,6 +91,13 @@ export const NAV_GROUPS: NavGroup[] = [
         // (imported by add-on-read.resolver.ts)
         viewRoles: ['TENANT_OWNER', 'OPS_MANAGER', 'SCHEDULER', 'CUSTOMER_SUPPORT', 'FINANCE', 'ANALYST'],
       },
+      {
+        href: '/app/promotions',
+        labelKey: 'items.promotions',
+        // apps/api/src/modules/promotions/presentation/graphql/promotion-read.resolver.ts
+        // PROMOTION_VIEW_ROLES (#40 spec §4.9)
+        viewRoles: ['TENANT_OWNER', 'OPS_MANAGER', 'SCHEDULER', 'CUSTOMER_SUPPORT', 'FINANCE', 'ANALYST'],
+      },
     ],
     labelKey: 'groups.catalog',
   },

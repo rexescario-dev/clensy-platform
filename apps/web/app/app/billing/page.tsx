@@ -256,10 +256,20 @@ function InvoiceDetailDrawer({
           <dd className="text-slate-900">
             {formatMinorUnits(invoice.subtotalMinorUnits)}
           </dd>
-          <dt className="text-slate-500">Discount</dt>
-          <dd className="text-slate-900">
-            {formatMinorUnits(invoice.discountMinorUnits)}
-          </dd>
+          {/* #40 spec §4.12: the applied promotion's discount, only above 0. */}
+          {invoice.discountMinorUnits > 0 ? (
+            <>
+              <dt className="text-slate-500">{t('order.invoice.discount')}</dt>
+              <dd className="text-slate-900">
+                <span data-discount-amount>{formatMinorUnits(invoice.discountMinorUnits)}</span>
+                {invoice.discountDescription ? (
+                  <span data-discount-description className="block text-xs text-slate-500">
+                    {invoice.discountDescription}
+                  </span>
+                ) : null}
+              </dd>
+            </>
+          ) : null}
           <dt className="text-slate-500">Total</dt>
           <dd className="text-slate-900">
             {formatMinorUnits(invoice.totalMinorUnits)}

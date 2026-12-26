@@ -58,6 +58,7 @@ const READ_RESOLVERS = [
   'InvoiceReadResolver->Invoice',
   'JobReadResolver->CleaningJob',
   'LaundryOrderReadResolver->LaundryOrder',
+  'PromotionReadResolver->Promotion',
   'PropertyReadResolver->Property',
   'ServiceReadResolver->Service',
   'TeamReadResolver->Team',
@@ -76,6 +77,10 @@ const OTHER_QUERY_SERVICES = [
 const CUSTOM_SURFACE_ENTITIES: Record<string, string> = {
   AdminUserEntity:
     'Read only via the custom `admins` query; AdminsService lists by the principal tenant (#68).',
+  // Stays listed: applied promotions are read only through custom queries
+  // scoped by the principal tenant (#40 plan Task 6).
+  AppliedPromotionEntity:
+    'Read only via the custom `laundryOrderAppliedPromotion` query and the apply/remove mutations (#40 Tasks 7 and 9), scoped by the principal tenant; no read resolver (#40)',
   AuditEventEntity: 'Not exposed through GraphQL.',
   LaundryLogisticsEntity:
     'Read only via `laundryLogistics`; LaundryLogisticsService scopes by the principal tenant (#42)',

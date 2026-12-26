@@ -6,6 +6,7 @@ import { useClensyTranslations } from '@clensy/web';
 import Link from 'next/link';
 import { useId, useState, type ReactNode } from 'react';
 import type { LaundryInvoiceView, LaundryPaymentVerb, LaundryPaymentView } from '../../lib/laundry-invoice-payment';
+import { formatMinorUnits } from '../../lib/format-price';
 import { INVOICE_PAYMENT_STATUS_TONE } from '../../lib/invoice-payment-status';
 import type { LaundryMutationLock } from '../../lib/use-laundry-mutation-lock';
 import { InvoicePaymentsPanel } from '../billing/invoice-payments-panel';
@@ -258,7 +259,8 @@ function InvoiceBody({
   }
 }
 
-// The invoice's number and terms and the billing link (#166). The total and
+// The invoice's number and terms, its discount when it has one (#40), and
+// the billing link (#166). The total and
 // status are shown by the payments panel below (#39 planning decision o). A
 // replacement links to its predecessor (#222, spec §4.10).
 function InvoiceFacts({
@@ -283,6 +285,20 @@ function InvoiceFacts({
           <dt className="text-slate-500">{t('order.invoice.terms')}</dt>
           <dd className="font-medium text-slate-900">{t(`paymentTerms.${invoice.paymentTerms}`)}</dd>
         </div>
+        {/* #40 spec §4.12: the applied promotion's discount, only above 0. */}
+        {invoice.discountMinorUnits > 0 ? (
+          <div className="sm:col-span-2">
+            <dt className="text-slate-500">{t('order.invoice.discount')}</dt>
+            <dd className="font-medium text-slate-900">
+              <span data-discount-amount>{formatMinorUnits(invoice.discountMinorUnits)}</span>
+              {invoice.discountDescription ? (
+                <span data-discount-description className="block text-sm font-normal text-slate-600">
+                  {invoice.discountDescription}
+                </span>
+              ) : null}
+            </dd>
+          </div>
+        ) : null}
       </dl>
       {predecessor ? (
         <Link href={`/app/billing?detail=${encodeURIComponent(predecessor)}`} className="text-slate-900 underline">

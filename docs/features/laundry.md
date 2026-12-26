@@ -2,7 +2,7 @@
 
 A laundry order is received, weighed, priced from the catalog, paid, processed and handed back. This page covers the lifecycle and the API rules that are easy to get wrong. The binding contract is the Accepted [laundry orders lifecycle spec](../superpowers/specs/2026-09-06-laundry-orders-lifecycle-design.md), including Amendments #164 (§8.4) and #42 (§10, collection intake); pricing comes from the [laundry catalog foundation spec](../superpowers/specs/2026-09-06-laundry-catalog-foundation-design.md) and invoices from the [laundry invoices spec](../superpowers/specs/2026-09-06-laundry-invoices-design.md).
 
-Collection and return-delivery trips are specified in the Accepted [laundry logistics spec](../superpowers/specs/2026-12-11-laundry-logistics-design.md) and described under [Collection and return delivery](#collection-and-return-delivery-42).
+Collection and return-delivery trips are specified in the Accepted [laundry logistics spec](../superpowers/specs/2026-12-11-laundry-logistics-design.md) and described under [Collection and return delivery](#collection-and-return-delivery-42). Promotions and discounts are specified in the Accepted [laundry promotions spec](../superpowers/specs/2026-12-26-laundry-promotions-design.md) and described under [Promotions and discounts](#promotions-and-discounts-40).
 
 The web screens (list, intake dialog, order page with weighing, services, price review, invoice and payment, lifecycle actions and activity) are documented in [`apps/web/README.md`](../../apps/web/README.md#laundry-list-applaundry).
 
@@ -144,6 +144,36 @@ The customer drawer in `/app/customers` shows what a customer owes, what their b
 - **Amounts are `Float` in GraphQL**, always whole minor units, because a customer's sum can pass the 32-bit `Int`. A sum beyond `Number.MAX_SAFE_INTEGER` fails instead of being rounded.
 - **Roles.** The five roles that can open a customer; `FINANCE` is not one of them. A missing customer and another tenant's customer are both `null`.
 - **Web.** See [`apps/web/README.md`](../../apps/web/README.md#customer-drawer-appcustomers).
+
+## Promotions and discounts (#40)
+
+Staff take money off a priced laundry order through a promotion. The binding contract is the Accepted [laundry promotions spec](../superpowers/specs/2026-12-26-laundry-promotions-design.md). The code is module `promotions` in `apps/api`.
+
+- **Promotion and applied promotion.** A `Promotion` is mutable tenant master data: a name, an optional code, a percentage or fixed amount, a start and an optional end, optional minimum order amount, minimum weight and service, optional total and per-customer limits, and a stored `ACTIVE` or `INACTIVE` status. Applying one writes an `AppliedPromotion`: an immutable snapshot of the promotion's terms and of the computed discount, with a soft pointer back to the promotion. Editing, deactivating or reactivating a promotion never changes an applied promotion or an invoice. A promotion cannot be deleted; deactivate it instead.
+- **Discount.** The base is the order's `totalMinorUnits` (the lines total). Collection and return-delivery fees are never discounted and never count towards the minimum amount. A percentage is stored in basis points and rounds half up to a whole minor unit (15% of ₱333.33 is ₱50.00). A fixed amount is capped at the base. A computed discount of 0 is refused.
+- **One per order.** An order has at most one in-effect applied promotion. This is an application rule under the order lock; the database has no unique constraint for it.
+- **Applying.** Staff apply by code (trimmed, matched ignoring case, within the tenant) or by selection. Only a promotion without a code can be applied by selection; a promotion with a code is applied only by entering it. Eligibility is an ordered list of rules and the first failing rule decides the refusal. Dates are judged against one server clock reading taken after the locks are held: a promotion can be applied exactly at `startsAt` and not exactly at `endsAt`. Eligibility is checked only at apply time, so later edits, deactivation or an end date passing never change an applied promotion, and invoice generation does not re-check it.
+- **Changeable order.** A promotion can be applied or removed only while the order is billable (it has a total and is not `AWAITING_COLLECTION`, `CANCELLED`, `REJECTED`, `LOST`, `DAMAGED` or `REFUNDED`) and has no active (non-`VOID`) invoice. To change the promotion on an invoiced order, void the invoice first; the replacement invoice copies the discount again.
+- **Removing.** Removal sets the removal fields, keeps the row and lowers the promotion's redemption count by one. A use is released only by staff removal: cancelling or rejecting an order, or voiding an invoice, releases nothing.
+- **Limits.** Apply and remove lock the order row, then the promotion row, so the total and per-customer limits hold under concurrent applications. Lowering a limit below current use is allowed and blocks further use.
+- **Invoice.** Generation copies the applied discount onto the invoice: `discountMinorUnits`, and the new nullable `discountDescription` (for example "Welcome 10% (WELCOME10)") and `appliedPromotionId`. The invoice total is the subtotal minus the discount. Invoices generated before this slice have discount 0 and both new fields null. The order's lines and `totalMinorUnits` are unchanged, and there is no discount line among the invoice lines. A promotion that takes the whole total of an order with no fees produces an invoice with total 0, which stays `UNPAID` with an amount due of 0 (#39).
+- **Roles.**
+
+  | Action | Operations | Roles |
+  | --- | --- | --- |
+  | Manage | `createPromotion`, `updatePromotion`, `deactivatePromotion`, `reactivatePromotion` | `TENANT_OWNER`, `OPS_MANAGER` |
+  | Apply and remove | `applyPromotionToLaundryOrder`, `removePromotionFromLaundryOrder`, `selectablePromotionsForLaundryOrder` | `TENANT_OWNER`, `OPS_MANAGER`, `SCHEDULER`, `FINANCE` |
+  | Read | `promotions`, `promotion`, `laundryOrderAppliedPromotion` | all six tenant roles |
+
+- **Refusals.** A refusal is a 400 `BAD_REQUEST` carrying a machine-readable reason at `extensions.originalError.reason` (#272 §5), for example `ORDER_NOT_BILLABLE`, `ORDER_HAS_ACTIVE_INVOICE`, `ORDER_HAS_PROMOTION`, `PROMOTION_CODE_UNKNOWN`, `PROMOTION_USAGE_LIMIT_REACHED`. A duplicate code is a 409 with `PROMOTION_CODE_TAKEN`. A missing order, or another tenant's, is not found. The web console recognises a refusal by its reason, never by its message.
+- **Audit.** `promotion.created`, `promotion.updated`, `promotion.deactivated`, `promotion.reactivated`, `promotion.applied` and `promotion.removed`, one per successful write and none for an idempotent no-op.
+- **Web.** The `/app/promotions` page and the order page's Promotion section are in [`apps/web/README.md`](../../apps/web/README.md#promotions-apppromotions). The Promotion section shows once the order is priced:
+  - **In effect:** the promotion's name, code and discount, and the order total after the discount (before fees). Roles that may apply get Remove, confirmed, while the order is changeable.
+  - **None, and the order is changeable:** roles that may apply get a code field and a list of the selectable promotions (those without a code that would pass the rules now). A refusal shows a message specific to its reason next to the field; an outcome the page does not recognise shows a generic failure message.
+  - **Not changeable:** read-only, with a hint to void the invoice when an active invoice is the reason.
+
+  The invoice card on the order page and the `/app/billing` drawer show a Discount row, with the description, when the discount is above 0.
+- **No cron.** Promotion state (Running, Scheduled, Ended, Used up, Inactive) is derived on read from the stored status, the dates and the counts. The schema is in [database migrations](../development/database-migrations.md#1791302400000-createpromotions).
 
 ## Tenancy
 

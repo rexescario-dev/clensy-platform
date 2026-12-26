@@ -55,7 +55,7 @@ describe('LaundryOrdersService', () => {
     findOneByOrFail: jest.Mock;
     update: jest.Mock;
   };
-  let dataSource: { transaction: jest.Mock };
+  let dataSource: { manager: typeof manager; transaction: jest.Mock };
   let orderRepository: { findOne: jest.Mock; findOneBy: jest.Mock };
   let customersService: { getCustomer: jest.Mock };
   let pricingRulesService: { resolveEffectivePricing: jest.Mock };
@@ -96,6 +96,7 @@ describe('LaundryOrdersService', () => {
       update: jest.fn().mockResolvedValue(undefined),
     };
     dataSource = {
+      manager,
       transaction: jest.fn((fn: (m: unknown) => unknown) => fn(manager)),
     };
     orderRepository = { findOne: jest.fn(), findOneBy: jest.fn() };
@@ -1165,6 +1166,101 @@ describe('LaundryOrdersService', () => {
         order: { createdAt: 'ASC' },
         where: { laundryOrderId: 'order-1', tenantId: TENANT },
       });
+    });
+  });
+
+  // #40 P3: the narrow reads the promotions module uses.
+  describe('narrow reads for promotion', () => {
+    const S = LaundryOrderStatus;
+    const line = (over: Record<string, unknown>) => ({
+      addOnId: null,
+      serviceId: null,
+      ...over,
+    });
+    const expected = (over = {}) => ({
+      id: 'order-1',
+      baseServiceId: 'svc-1',
+      customerId: 'cust-1',
+      tenantId: TENANT,
+      status: S.PRICED,
+      totalMinorUnits: 200,
+      weightGrams: 3000,
+      ...over,
+    });
+    const priced = () =>
+      anOrder({ status: S.PRICED, totalMinorUnits: 200, weightGrams: 3000 });
+
+    it('lockOrderForPromotion locks { id, tenantId } and projects the order', async () => {
+      manager.findOne.mockResolvedValue(priced());
+      manager.find.mockResolvedValue([
+        line({ addOnId: 'ao-1' }),
+        line({ serviceId: 'svc-1' }),
+      ]);
+      await expect(
+        service.lockOrderForPromotion(manager as never, 'order-1', TENANT),
+      ).resolves.toEqual(expected());
+      expect(manager.findOne).toHaveBeenCalledWith(LaundryOrderEntity, {
+        lock: { mode: 'pessimistic_write' },
+        where: { id: 'order-1', tenantId: TENANT },
+      });
+      expect(manager.find).toHaveBeenCalledWith(LaundryOrderLineEntity, {
+        order: { createdAt: 'ASC' },
+        where: { laundryOrderId: 'order-1', tenantId: TENANT },
+      });
+    });
+
+    it('lockOrderForPromotion throws NotFoundException for a missing or foreign order', async () => {
+      manager.findOne.mockResolvedValue(null);
+      await expect(
+        service.lockOrderForPromotion(manager as never, 'nope', TENANT),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(manager.find).not.toHaveBeenCalled();
+    });
+
+    it('takes the base service from the base line and ignores add-on lines', async () => {
+      manager.findOne.mockResolvedValue(priced());
+      manager.find.mockResolvedValue([
+        line({ addOnId: 'ao-1' }),
+        line({ serviceId: 'svc-9' }),
+        line({ addOnId: 'ao-2' }),
+      ]);
+      await expect(
+        service.lockOrderForPromotion(manager as never, 'order-1', TENANT),
+      ).resolves.toMatchObject({ baseServiceId: 'svc-9' });
+    });
+
+    it('has a null baseServiceId and null amounts when the order is unpriced', async () => {
+      manager.findOne.mockResolvedValue(anOrder());
+      manager.find.mockResolvedValue([]);
+      await expect(
+        service.lockOrderForPromotion(manager as never, 'order-1', TENANT),
+      ).resolves.toEqual(
+        expected({
+          baseServiceId: null,
+          status: S.RECEIVED,
+          totalMinorUnits: null,
+          weightGrams: null,
+        }),
+      );
+    });
+
+    it('getOrderForPromotion reads the same projection without a lock', async () => {
+      manager.findOne.mockResolvedValue(priced());
+      manager.find.mockResolvedValue([line({ serviceId: 'svc-1' })]);
+      await expect(
+        service.getOrderForPromotion('order-1', TENANT),
+      ).resolves.toEqual(expected());
+      expect(manager.findOne).toHaveBeenCalledWith(LaundryOrderEntity, {
+        where: { id: 'order-1', tenantId: TENANT },
+      });
+      expect(dataSource.transaction).not.toHaveBeenCalled();
+    });
+
+    it('getOrderForPromotion throws NotFoundException for a missing or foreign order', async () => {
+      manager.findOne.mockResolvedValue(null);
+      await expect(
+        service.getOrderForPromotion('nope', TENANT),
+      ).rejects.toBeInstanceOf(NotFoundException);
     });
   });
 

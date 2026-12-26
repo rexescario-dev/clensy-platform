@@ -17,6 +17,10 @@ fragment InvoiceDetail on Invoice {
   customerId
   subtotalMinorUnits
   discountMinorUnits
+  # #40 §4.8: the applied promotion's description and soft pointer; null
+  # when the invoice has no discount.
+  discountDescription
+  appliedPromotionId
   amountPaidMinorUnits
   paymentTerms
   dueDate
@@ -91,6 +95,9 @@ query InvoiceForOrder($laundryOrderId: ID!) {
       voidedByStaffId
       voidReason
       replacesInvoiceId
+      # #40 §4.12: the order page's invoice discount row.
+      discountMinorUnits
+      discountDescription
     }
     pageInfo {
       hasNextPage

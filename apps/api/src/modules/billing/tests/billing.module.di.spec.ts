@@ -17,6 +17,8 @@ import { LaundryOrdersService } from '../../laundry/application/services/laundry
 import { LaundryLogisticsLegWriter } from '../../logistics/application/services/laundry-logistics-leg-writer';
 import { LaundryLogisticsReader } from '../../logistics/application/services/laundry-logistics-reader';
 import { LogisticsCoreModule } from '../../logistics/logistics-core.module';
+import { AppliedDiscountReader } from '../../promotions/application/services/applied-discount-reader';
+import { PromotionsCoreModule } from '../../promotions/promotions-core.module';
 import { InvoicePaymentWriter } from '../application/services/invoice-payment-writer';
 import { InvoicesService } from '../application/services/invoices.service';
 import { RetainedAmountReader } from '../application/services/retained-amount-reader';
@@ -75,6 +77,19 @@ class FakeLaundryModule {}
 })
 class FakeLogisticsCoreModule {}
 
+// The promotions core registers the promotion entities; billing needs only
+// the reader (Laundry Promotions plan P1, P4).
+@Module({
+  exports: [AppliedDiscountReader],
+  providers: [
+    {
+      provide: AppliedDiscountReader,
+      useValue: { findForInvoicing: jest.fn() },
+    },
+  ],
+})
+class FakePromotionsCoreModule {}
+
 // BillingModule imports Laundry/Catalog/Customers/LogisticsCore for their
 // application SERVICES only — never their entities (#38 spec §4.1; #42 plan
 // decision a). This proves the module resolves `InvoicesService` with those
@@ -94,6 +109,8 @@ describe('BillingModule — module-internal DI wiring', () => {
       .useModule(FakeCatalogModule)
       .overrideModule(LogisticsCoreModule)
       .useModule(FakeLogisticsCoreModule)
+      .overrideModule(PromotionsCoreModule)
+      .useModule(FakePromotionsCoreModule)
       .overrideProvider(getRepositoryToken(InvoiceEntity))
       .useValue({ findOneBy: jest.fn(), metadata: { columns: [] } })
       .overrideProvider(getRepositoryToken(InvoiceLineEntity))
@@ -118,6 +135,14 @@ describe('BillingModule — module-internal DI wiring', () => {
     expect(
       Reflect.getMetadata('imports', BillingModule) as unknown[],
     ).toContain(LogisticsCoreModule);
+  });
+
+  it('injects the AppliedDiscountReader exported by the imported PromotionsCoreModule', () => {
+    const reader = moduleRef.get(AppliedDiscountReader);
+    expect(moduleRef.get(InvoicesService)['discountReader']).toBe(reader);
+    expect(
+      Reflect.getMetadata('imports', BillingModule) as unknown[],
+    ).toContain(PromotionsCoreModule);
   });
 
   it('resolves AUDIT_LOGGER from the imported AuditModule', () => {

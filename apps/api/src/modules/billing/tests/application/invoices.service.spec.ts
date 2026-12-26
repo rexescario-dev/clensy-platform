@@ -15,6 +15,7 @@ import { LaundryOrdersService } from '../../../laundry/application/services/laun
 import { LaundryOrderStatus } from '../../../laundry/domain/laundry-order-status';
 import { LaundryLogisticsReader } from '../../../logistics/application/services/laundry-logistics-reader';
 import { LaundryLogisticsDirection } from '../../../logistics/domain/laundry-logistics-direction';
+import { AppliedDiscountReader } from '../../../promotions/application/services/applied-discount-reader';
 import { InvoiceLineKind } from '../../domain/invoice-line-kind';
 import { INVOICE_TOTAL_TOO_LARGE } from '../../domain/invoice-refusal-reasons';
 import { InvoicePaymentStatus } from '../../domain/invoice-payment-status';
@@ -46,6 +47,7 @@ describe('InvoicesService', () => {
   let invoiceRepository: { findOneBy: jest.Mock };
   let laundryOrdersService: { lockOrderForInvoicing: jest.Mock };
   let logisticsReader: { listFeesForInvoicing: jest.Mock };
+  let discountReader: { findForInvoicing: jest.Mock };
   let servicesService: { getServicesByIds: jest.Mock };
   let addOnsService: { getAddOnsByIds: jest.Mock };
   let auditLogger: { log: jest.Mock };
@@ -146,6 +148,10 @@ describe('InvoicesService', () => {
     logisticsReader = {
       listFeesForInvoicing: jest.fn().mockResolvedValue([]),
     };
+    // No applied promotion by default: generation as before #40.
+    discountReader = {
+      findForInvoicing: jest.fn().mockResolvedValue(null),
+    };
     servicesService = {
       getServicesByIds: jest
         .fn()
@@ -170,6 +176,7 @@ describe('InvoicesService', () => {
         },
         { provide: LaundryOrdersService, useValue: laundryOrdersService },
         { provide: LaundryLogisticsReader, useValue: logisticsReader },
+        { provide: AppliedDiscountReader, useValue: discountReader },
         { provide: ServicesService, useValue: servicesService },
         { provide: AddOnsService, useValue: addOnsService },
         { provide: AUDIT_LOGGER, useValue: auditLogger },
@@ -202,10 +209,12 @@ describe('InvoicesService', () => {
       const inv = savedInvoice()!;
       expect(inv).toEqual(
         expect.objectContaining({
+          appliedPromotionId: null,
           customerId: 'cust-1',
           laundryOrderId: 'order-1',
           tenantId: 't-a',
           amountPaidMinorUnits: 0,
+          discountDescription: null,
           discountMinorUnits: 0,
           invoiceNumber: 'INV-2026-000042',
           paymentStatus: InvoicePaymentStatus.UNPAID,
@@ -336,7 +345,7 @@ describe('InvoicesService', () => {
       );
     });
 
-    it('runs the steps in the order lock → active check → predecessor → catalog → fees → allocation → saves → audit', async () => {
+    it('runs the steps in the order lock → active check → applied discount → predecessor → catalog → fees → allocation → saves → audit', async () => {
       const calls: string[] = [];
       laundryOrdersService.lockOrderForInvoicing.mockImplementation(() => {
         calls.push('lock');
@@ -364,6 +373,10 @@ describe('InvoicesService', () => {
           return Promise.resolve([{ id: 'addon-1', name: 'Starch Finish' }]);
         },
       );
+      discountReader.findForInvoicing.mockImplementation((m: unknown) => {
+        calls.push(m === manager ? 'discount' : 'discount-off-manager');
+        return Promise.resolve(null);
+      });
       logisticsReader.listFeesForInvoicing.mockImplementation(() => {
         calls.push('fees');
         return Promise.resolve([
@@ -384,6 +397,7 @@ describe('InvoicesService', () => {
       expect(calls).toEqual([
         'lock',
         'active-check',
+        'discount',
         'predecessor',
         'catalog',
         'catalog',
@@ -547,6 +561,107 @@ describe('InvoicesService', () => {
     // §5.3 invariant 1: a shipped reason is never renamed.
     it('pins the reason literal', () => {
       expect(INVOICE_TOTAL_TOO_LARGE).toBe('INVOICE_TOTAL_TOO_LARGE');
+    });
+  });
+
+  // Laundry Promotions spec §4.8 (#40 Task 8; plan P4): generation copies
+  // the order's in-effect applied discount, read on the transaction manager
+  // under the order lock, after the active check.
+  describe('applied promotion discount', () => {
+    const applied = (over = {}) => ({
+      appliedPromotionId: 'applied-1',
+      description: 'Welcome 10% (WELCOME10)',
+      discountMinorUnits: 373,
+      ...over,
+    });
+
+    it('reads the in-effect applied discount on the transaction manager, scoped by the order row and its tenant', async () => {
+      laundryOrdersService.lockOrderForInvoicing.mockResolvedValue(
+        anOrder({ tenantId: 't-order' }),
+      );
+      await service.generateFromOrder(cmd({ tenantId: 't-cmd' }));
+      expect(discountReader.findForInvoicing).toHaveBeenCalledTimes(1);
+      expect(discountReader.findForInvoicing).toHaveBeenCalledWith(
+        manager,
+        'order-1',
+        't-order',
+      );
+    });
+
+    it('writes the discount, the total net of it, the description and the applied promotion id', async () => {
+      discountReader.findForInvoicing.mockResolvedValue(applied());
+      await service.generateFromOrder(cmd());
+      expect(savedInvoice()).toEqual(
+        expect.objectContaining({
+          appliedPromotionId: 'applied-1',
+          discountDescription: 'Welcome 10% (WELCOME10)',
+          discountMinorUnits: 373,
+          subtotalMinorUnits: 3725,
+          totalMinorUnits: 3352,
+        }),
+      );
+    });
+
+    it('never discounts a fee: the fee lines stay whole and the total is subtotal minus the discount', async () => {
+      logisticsReader.listFeesForInvoicing.mockResolvedValue([
+        fee(LaundryLogisticsDirection.RETURN_DELIVERY, 7500),
+      ]);
+      discountReader.findForInvoicing.mockResolvedValue(
+        applied({ discountMinorUnits: 3725 }),
+      );
+      await service.generateFromOrder(cmd());
+      expect(savedInvoice()).toEqual(
+        expect.objectContaining({
+          discountMinorUnits: 3725,
+          subtotalMinorUnits: 3725 + 7500,
+          totalMinorUnits: 7500,
+        }),
+      );
+      expect(savedLines()).toContainEqual(
+        expect.objectContaining({
+          amountMinorUnits: 7500,
+          kind: InvoiceLineKind.RETURN_DELIVERY_FEE,
+        }),
+      );
+    });
+
+    it('with no applied promotion writes discount 0 and both fields null', async () => {
+      discountReader.findForInvoicing.mockResolvedValue(null);
+      await service.generateFromOrder(cmd());
+      expect(savedInvoice()).toEqual(
+        expect.objectContaining({
+          appliedPromotionId: null,
+          discountDescription: null,
+          discountMinorUnits: 0,
+          subtotalMinorUnits: 3725,
+          totalMinorUnits: 3725,
+        }),
+      );
+    });
+
+    it('is not read when the active check refuses', async () => {
+      manager.findOneBy.mockResolvedValue({ id: 'existing' });
+      await expect(service.generateFromOrder(cmd())).rejects.toThrow(
+        ConflictException,
+      );
+      expect(discountReader.findForInvoicing).not.toHaveBeenCalled();
+    });
+
+    it('leaves the ceiling check on the subtotal: a discount never lets an oversized invoice through', async () => {
+      const MAX = 2_147_483_647;
+      logisticsReader.listFeesForInvoicing.mockResolvedValue([
+        fee(LaundryLogisticsDirection.RETURN_DELIVERY, MAX - 3725 + 1),
+      ]);
+      discountReader.findForInvoicing.mockResolvedValue(
+        applied({ discountMinorUnits: 3725 }),
+      );
+      await expect(service.generateFromOrder(cmd())).rejects.toThrow(
+        new BadRequestException(
+          'Invoice total exceeds the maximum of ₱21,474,836.47',
+        ),
+      );
+      expect(counterCalls()).toHaveLength(0);
+      expect(manager.save).not.toHaveBeenCalled();
     });
   });
 

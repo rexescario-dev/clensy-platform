@@ -25,6 +25,8 @@ const BOOTSTRAP_COUNTED = [
   'payment_entity',
   'laundry_logistics_entity',
   'laundry_logistics_event_entity',
+  'promotion_entity',
+  'applied_promotion_entity',
 ] as const;
 
 // #87 Task 1 Step 5 (F8): `removeTestTenants` removes a test tenant's whole
@@ -40,6 +42,13 @@ const BOOTSTRAP_COUNTED = [
 // `fk_laundry_logistics_assigned_staff_tenant`,
 // `fk_laundry_logistics_event_leg_tenant` and
 // `fk_laundry_logistics_event_actor_tenant` (all RESTRICT) during removal.
+// #40 (plan P9): the graph includes a promotion targeting the tenant's
+// service and a removed applied promotion on the order, for the order's
+// customer, applied and removed by the tenant's admin, which exercises
+// `fk_promotion_service_tenant`, `fk_applied_promotion_order_tenant`,
+// `fk_applied_promotion_customer_tenant`,
+// `fk_applied_promotion_applied_by_tenant` and
+// `fk_applied_promotion_removed_by_tenant` (all RESTRICT) during removal.
 describe('removeTestTenants — laundry & billing rows (#87)', () => {
   let dataSource: DataSource;
   let billingLock: BillingDbTestLock;
@@ -85,7 +94,7 @@ describe('removeTestTenants — laundry & billing rows (#87)', () => {
     return { counter, counts };
   };
 
-  it('removes the tenant’s orders, lines, invoices, invoice lines, counter row, payments, refunds, logistics legs and events', async () => {
+  it('removes the tenant’s orders, lines, invoices, invoice lines, counter row, payments, refunds, logistics legs and events, promotions and applied promotions', async () => {
     const before = await bootstrapState();
 
     const tenantId = await createTestTenant(dataSource);
@@ -99,6 +108,8 @@ describe('removeTestTenants — laundry & billing rows (#87)', () => {
     const refund = randomUUID();
     const leg = randomUUID();
     const legEvent = randomUUID();
+    const promotion = randomUUID();
+    const appliedPromotion = randomUUID();
     await dataSource.query(
       `INSERT INTO "customer_entity" ("id", "tenantId", "fullName", "email", "phone") VALUES ($1, $2, 'Cleanup Customer', $3, '555-0100')`,
       [customer, tenantId, `cleanup-${customer}@example.com`],
@@ -159,6 +170,15 @@ describe('removeTestTenants — laundry & billing rows (#87)', () => {
       [legEvent, tenantId, leg, staff],
     );
 
+    await dataSource.query(
+      `INSERT INTO "promotion_entity" ("id", "tenantId", "name", "code", "discountType", "discountValue", "startsAt", "status", "serviceId", "redemptionCount") VALUES ($1, $2, 'Cleanup Promotion', 'CLEANUP', 'PERCENTAGE', 1000, now(), 'ACTIVE', $3, 0)`,
+      [promotion, tenantId, service],
+    );
+    await dataSource.query(
+      `INSERT INTO "applied_promotion_entity" ("id", "tenantId", "laundryOrderId", "customerId", "promotionId", "name", "code", "discountType", "discountValue", "discountBaseMinorUnits", "discountMinorUnits", "appliedAt", "appliedBy", "removedAt", "removedBy") VALUES ($1, $2, $3, $4, $5, 'Cleanup Promotion', 'CLEANUP', 'PERCENTAGE', 1000, 1500, 150, now(), $6, now(), $6)`,
+      [appliedPromotion, tenantId, order, customer, promotion, staff],
+    );
+
     await expect(
       removeTestTenants(dataSource, [tenantId]),
     ).resolves.toBeUndefined();
@@ -195,6 +215,14 @@ describe('removeTestTenants — laundry & billing rows (#87)', () => {
       [
         `SELECT COUNT(*)::int AS "count" FROM "laundry_logistics_event_entity" WHERE "tenantId" = $1 OR "id" = $2`,
         [tenantId, legEvent],
+      ],
+      [
+        `SELECT COUNT(*)::int AS "count" FROM "promotion_entity" WHERE "tenantId" = $1 OR "id" = $2`,
+        [tenantId, promotion],
+      ],
+      [
+        `SELECT COUNT(*)::int AS "count" FROM "applied_promotion_entity" WHERE "tenantId" = $1 OR "id" = $2`,
+        [tenantId, appliedPromotion],
       ],
       [
         `SELECT COUNT(*)::int AS "count" FROM "admin_user_entity" WHERE "tenantId" = $1`,
