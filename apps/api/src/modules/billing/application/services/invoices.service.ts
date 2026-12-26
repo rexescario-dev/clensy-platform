@@ -24,6 +24,7 @@ import {
 } from '../../../logistics/application/services/laundry-logistics-reader';
 import { LaundryLogisticsDirection } from '../../../logistics/domain/laundry-logistics-direction';
 import { PricingUnit } from '../../../catalog/domain/pricing-unit';
+import { AppliedDiscountReader } from '../../../promotions/application/services/applied-discount-reader';
 import { Invoice } from '../../domain/invoice';
 import { InvoiceLineKind } from '../../domain/invoice-line-kind';
 import { MAX_INVOICE_MINOR_UNITS } from '../../domain/invoice-limits';
@@ -107,6 +108,7 @@ export class InvoicesService {
     private readonly invoiceRepository: Repository<InvoiceEntity>,
     private readonly laundryOrdersService: LaundryOrdersService,
     private readonly logisticsReader: LaundryLogisticsReader,
+    private readonly discountReader: AppliedDiscountReader,
     private readonly servicesService: ServicesService,
     private readonly addOnsService: AddOnsService,
     @Inject(AUDIT_LOGGER) private readonly auditLogger: AuditLogger,
@@ -117,13 +119,14 @@ export class InvoicesService {
   // The generation of an immutable invoice from a priced laundry order
   // (spec §4.3, §4.4, §4.6; Amendment #42, §11.1 items 2–8). The whole body
   // runs inside one transaction (#42 plan decision y), in this order: lock
-  // the order row → eligibility → active check → predecessor lookup →
-  // catalog resolution → logistics fee read → totals → number allocation →
-  // saves → audit. Every refusal (not found, ineligible, active invoice,
-  // unresolvable catalog id, invoice total above MAX_INVOICE_MINOR_UNITS: a
-  // 400 raised before number allocation) is thrown inside the callback, so the
-  // transaction rolls back and nothing is written; no invoice number is
-  // consumed because the counter increment rolls back with it.
+  // the order row → eligibility → active check → applied discount read →
+  // predecessor lookup → catalog resolution → logistics fee read → totals →
+  // number allocation → saves → audit. Every refusal (not found, ineligible,
+  // active invoice, unresolvable catalog id, invoice total above
+  // MAX_INVOICE_MINOR_UNITS: a 400 raised before number allocation) is
+  // thrown inside the callback, so the transaction rolls back and nothing is
+  // written; no invoice number is consumed because the counter increment
+  // rolls back with it.
   //
   // Correctness mechanisms:
   // - The ORDER LOCK (`lockOrderForInvoicing`, `pessimistic_write`) is taken
@@ -131,7 +134,10 @@ export class InvoicesService {
   //   read (`hasActiveInvoice`), so a fee change and a generation for one
   //   order serialize: the invoice copies the new fee, or the fee change is
   //   refused (Laundry Logistics spec §4.8). The legs are read unlocked,
-  //   under the order lock.
+  //   under the order lock. Applying or removing a promotion takes the same
+  //   lock before its active-invoice check, so the invoice carries the
+  //   order's in-effect applied discount as committed, or the change is
+  //   refused (Laundry Promotions spec §4.5, §4.7, §4.8).
   // - The ACTIVE INDEX `uq_invoice_active_laundry_order` is the concurrency
   //   mechanism for one active (non-VOID) invoice per order (Invoice Voiding
   //   spec §4.5); the in-transaction check gives the plain message first.
@@ -142,6 +148,15 @@ export class InvoicesService {
   //   of each fee kind per invoice. Generation never writes two (an order
   //   has at most one leg per direction), so a violation is a programming
   //   error and is rethrown unchanged (a 500).
+  //
+  // Discount (Laundry Promotions spec §4.8, D1; #40 plan P4): the applied
+  // row's snapshot discount, never re-checked for eligibility, is the
+  // invoice's `discountMinorUnits`, with `discountDescription` and
+  // `appliedPromotionId`. It was computed on the order's own total, so fee
+  // lines are never discounted and `0 <= discount <= subtotal` holds
+  // (`computeInvoiceTotals` guards it). With no applied promotion the
+  // discount is 0 and both fields null, exactly as before #40. The
+  // invoice ceiling checks are unchanged.
   //
   // Replacement (Invoice Voiding spec §4.5, §4.6 guarantees 4–6): after the
   // in-transaction active check, and never before it, the server reads the
@@ -183,6 +198,11 @@ export class InvoicesService {
             'An invoice already exists for this laundry order',
           );
         }
+        const applied = await this.discountReader.findForInvoicing(
+          manager,
+          order.id,
+          order.tenantId,
+        );
         const replacesInvoiceId = await this.findReplaceablePredecessor(
           manager,
           order.tenantId,
@@ -200,8 +220,9 @@ export class InvoicesService {
           order.tenantId,
         );
         const linePayloads = [...orderLines, ...feeLinePayloads(fees)];
+        const discountMinorUnits = applied?.discountMinorUnits ?? 0;
         const { subtotalMinorUnits, totalMinorUnits } = computeInvoiceTotals({
-          discountMinorUnits: 0,
+          discountMinorUnits,
           lineAmountsMinorUnits: linePayloads.map((l) => l.amountMinorUnits),
         });
 
@@ -223,12 +244,14 @@ export class InvoicesService {
         );
 
         const invoice = manager.create(InvoiceEntity, {
+          appliedPromotionId: applied?.appliedPromotionId ?? null,
           customerId: order.customerId,
           laundryOrderId: order.id,
           replacesInvoiceId,
           tenantId: order.tenantId,
           amountPaidMinorUnits: 0,
-          discountMinorUnits: 0,
+          discountDescription: applied?.description ?? null,
+          discountMinorUnits,
           dueDate,
           invoiceNumber,
           issueDate,

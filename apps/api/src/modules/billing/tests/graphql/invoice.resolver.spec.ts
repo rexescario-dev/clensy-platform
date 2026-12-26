@@ -57,6 +57,7 @@ describe('InvoiceResolver', () => {
     const noTenant: AuthenticatedPrincipal = { ...principal, tenantId: null };
     const invoice = {
       id: 'inv-1',
+      appliedPromotionId: null,
       customerId: 'cust-1',
       laundryOrderId: 'order-1',
       replacesInvoiceId: null,
@@ -64,6 +65,7 @@ describe('InvoiceResolver', () => {
       voidedByStaffId: null,
       amountPaidMinorUnits: 0,
       createdAt: new Date(),
+      discountDescription: null,
       discountMinorUnits: 0,
       dueDate: new Date(),
       invoiceNumber: 'INV-2026-000042',

@@ -10,6 +10,7 @@ import { ServicesService } from '../../catalog/application/services/services.ser
 import { CatalogModule } from '../../catalog/catalog.module';
 import { LaundryOrdersService } from '../../laundry/application/services/laundry-orders.service';
 import { LaundryModule } from '../../laundry/laundry.module';
+import { AppliedDiscountReader } from '../application/services/applied-discount-reader';
 import { PromotionApplicationService } from '../application/services/promotion-application.service';
 import { PromotionsService } from '../application/services/promotions.service';
 import { AppliedPromotionEntity } from '../infrastructure/persistence/applied-promotion.entity';
@@ -92,5 +93,14 @@ describe('PromotionsModule — module-internal DI wiring', () => {
     expect(
       Reflect.getMetadata('imports', PromotionsModule) as unknown[],
     ).toContain(PromotionsCoreModule);
+  });
+
+  it('the core provides and exports AppliedDiscountReader for billing (plan P1, P4)', () => {
+    expect(moduleRef.get(AppliedDiscountReader)).toBeInstanceOf(
+      AppliedDiscountReader,
+    );
+    expect(
+      Reflect.getMetadata('exports', PromotionsCoreModule) as unknown[],
+    ).toContain(AppliedDiscountReader);
   });
 });

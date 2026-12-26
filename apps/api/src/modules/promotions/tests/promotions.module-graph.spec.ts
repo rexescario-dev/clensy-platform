@@ -9,9 +9,11 @@ import { dirname, join, relative, resolve, sep } from 'path';
 //   reaches through relative imports) imports nothing from
 //   `modules/{laundry,billing,catalog}`, so billing can import it (Task 8);
 // - no file under `modules/promotions` uses `forwardRef`;
-// - the `@Module` edges that exist at this point hold:
-//   Promotions→{Core, Laundry, Billing, Catalog}. There is no Billing→Core
-//   edge yet: Task 8 adds it, with its assertion;
+// - the `@Module` edges of P1 hold: Billing→Core (Task 8, for
+//   `AppliedDiscountReader`) and Promotions→{Core, Laundry, Billing,
+//   Catalog};
+// - billing reaches promotions only through that edge: its files import
+//   from `modules/promotions` nothing but the core module and the reader;
 // - nothing imports `PromotionsModule` but `AppModule`, and laundry,
 //   logistics, payments, customers and catalog import nothing from
 //   promotions (plan "SHALL NOT"), so the graph stays acyclic.
@@ -19,6 +21,12 @@ const MODULES_ROOT = join(__dirname, '../..');
 const SRC_ROOT = join(MODULES_ROOT, '..');
 const PROMOTIONS_ROOT = join(MODULES_ROOT, 'promotions');
 const CORE_MODULE = join(PROMOTIONS_ROOT, 'promotions-core.module.ts');
+const DISCOUNT_READER = join(
+  PROMOTIONS_ROOT,
+  'application/services/applied-discount-reader.ts',
+);
+// The only promotions files billing may import (the Billing→Core edge).
+const BILLING_MAY_IMPORT = [CORE_MODULE, DISCOUNT_READER];
 const PROMOTIONS_MODULE = join(PROMOTIONS_ROOT, 'promotions.module.ts');
 const LAUNDRY_MODULE = join(MODULES_ROOT, 'laundry/laundry.module.ts');
 const BILLING_MODULE = join(MODULES_ROOT, 'billing/billing.module.ts');
@@ -173,6 +181,40 @@ describe('promotions module graph (G1; spec §4.12, plan P1)', () => {
       )
       .map((file) => relative(SRC_ROOT, file));
     expect(offenders).toEqual([]);
+  });
+
+  it('Billing→Core: BillingModule imports PromotionsCoreModule, not PromotionsModule', () => {
+    expect(moduleImports(BILLING_MODULE)).toContain('PromotionsCoreModule');
+    expect(importedFrom(BILLING_MODULE, 'PromotionsCoreModule')).toBe(
+      CORE_MODULE,
+    );
+    expect(moduleImports(BILLING_MODULE)).not.toContain('PromotionsModule');
+  });
+
+  it('modules/billing imports from modules/promotions only the core module and AppliedDiscountReader', () => {
+    const billingRoot = join(MODULES_ROOT, 'billing');
+    const targets = sourceFiles(billingRoot).flatMap((file) =>
+      specifiers(file).flatMap((specifier) => {
+        if (/(^|\/)modules\/promotions(\/|$)/.test(specifier)) {
+          return [`${relative(SRC_ROOT, file)} -> ${specifier}`];
+        }
+        if (!specifier.startsWith('.')) return [];
+        const raw = resolve(dirname(file), specifier);
+        if (!isUnder(raw, PROMOTIONS_ROOT)) return [];
+        const target = resolveRelative(file, specifier);
+        return target !== null && BILLING_MAY_IMPORT.includes(target)
+          ? []
+          : [`${relative(SRC_ROOT, file)} -> ${specifier}`];
+      }),
+    );
+    expect(targets).toEqual([]);
+    // The edge is in use: the service and the module both reach it.
+    expect(
+      importedFrom(
+        join(billingRoot, 'application/services/invoices.service.ts'),
+        'AppliedDiscountReader',
+      ),
+    ).toBe(DISCOUNT_READER);
   });
 
   it('Promotions→{Core, Laundry, Billing, Catalog}: PromotionsModule imports the four modules and AuditModule', () => {

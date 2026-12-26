@@ -7,6 +7,7 @@ import { CatalogModule } from '../catalog/catalog.module';
 import { CustomersModule } from '../customers/customers.module';
 import { LaundryModule } from '../laundry/laundry.module';
 import { LogisticsCoreModule } from '../logistics/logistics-core.module';
+import { PromotionsCoreModule } from '../promotions/promotions-core.module';
 import { CustomerBalanceService } from './application/services/customer-balance.service';
 import { InvoicePaymentWriter } from './application/services/invoice-payment-writer';
 import { InvoiceVoidWriter } from './application/services/invoice-void-writer';
@@ -36,6 +37,11 @@ import { InvoiceLineType } from './presentation/graphql/invoice-line.type';
 // graph stays acyclic with no `forwardRef`
 // (`logistics/tests/logistics.module-graph.spec.ts`).
 //
+// `PromotionsCoreModule` (Laundry Promotions spec §4.8, §4.12; #40 plan
+// P1, P4) supplies `AppliedDiscountReader.findForInvoicing`. Billing imports
+// the core, never `PromotionsModule` (which imports billing), and nothing
+// else from promotions (`promotions/tests/promotions.module-graph.spec.ts`).
+//
 // `RetainedAmountReader` is exported for `modules/loyalty`, which imports
 // this module; billing never imports loyalty (Customer History & Loyalty
 // spec §4.5, `loyalty/tests/loyalty.import-boundary.spec.ts`).
@@ -52,6 +58,7 @@ import { InvoiceLineType } from './presentation/graphql/invoice-line.type';
     CatalogModule,
     CustomersModule,
     LogisticsCoreModule,
+    PromotionsCoreModule,
   ],
   providers: [
     InvoicesService,
