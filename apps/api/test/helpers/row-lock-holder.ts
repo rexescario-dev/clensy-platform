@@ -103,6 +103,39 @@ export async function holdLaundryOrderRowLock(
   };
 }
 
+// A test-held promotion row lock (#40 plan, concurrency tests K1–K10), the
+// same shape as `holdLaundryOrderRowLock`. Apply and remove take
+// `pessimistic_write` on the promotion row after the order row, and
+// management writes take only the promotion row (Laundry Promotions spec
+// §4.3, §4.7), so the calls under test queue on it in the order they were
+// started.
+export async function holdPromotionRowLock(
+  dataSource: DataSource,
+  promotionId: string,
+): Promise<InvoiceRowLock> {
+  const queryRunner = dataSource.createQueryRunner();
+  await queryRunner.connect();
+  await queryRunner.startTransaction();
+  const rows: unknown[] = await queryRunner.query(
+    'SELECT 1 FROM "promotion_entity" WHERE "id" = $1 FOR UPDATE',
+    [promotionId],
+  );
+  if (rows.length !== 1) {
+    await queryRunner.rollbackTransaction();
+    await queryRunner.release();
+    throw new Error(`holdPromotionRowLock: promotion ${promotionId} not found`);
+  }
+  return {
+    release: async () => {
+      try {
+        await queryRunner.commitTransaction();
+      } finally {
+        await queryRunner.release();
+      }
+    },
+  };
+}
+
 // Backends of this database, other than the poller, waiting on a row lock.
 // Only `transactionid` (waiting for the holder's transaction) and `tuple`
 // (queued behind the head waiter) count; advisory-lock waits, such as the
