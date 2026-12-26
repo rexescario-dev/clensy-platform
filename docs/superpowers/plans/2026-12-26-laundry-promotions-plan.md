@@ -490,3 +490,14 @@ Under `migrations/`, only `1791302400000-CreatePromotions.ts` is added. Of "Must
 **Closeout inventory update:**
 - `slice40_test` was created in Task 0. It also holds the browser-check data from Task 11: two admins and their fixtures.
 - The remote branch has not been created.
+
+**M7 round 1: returned for evidence, 2026-12-26.** A fresh independent reviewer on the most capable model found no code defect. It returned the slice for two characterization tests that had no valid break run. M6 added the evidence below and changed no code: `apps/api/src` at `a3f0f05` equals `959cb50`.
+
+1. **K4b.** The break this plan assigns to K4, "apply skips the order lock", cannot make K4b fail. The composite FK's `FOR KEY SHARE` still runs the apply before generation, and K4a is the test that break catches. So K4b got its own break: generation reads the applied discount before `lockOrderForInvoicing`. That removes the protection K4b exists for.
+   - K4b failed: the invoice had `appliedPromotionId` null and discount 0, where the expected discount was 170 (`promotions.concurrency.e2e-spec.ts:514`).
+   - K7b also failed under the same break, with the removed promotion's discount still on the invoice.
+   - The break was reverted, and `git diff -- apps/api/src` is empty. Evidence: `evidence/task10/k4b-break.txt`.
+   - The plan's characterization table is unchanged. This adds a second break, assigned to K4b only. K4 has two breaks, and each one fails its test.
+2. **C2 against E7.** The C2 break (`?? 1`) was re-run once E7 existed. Both assigned tests failed because of it: `billing.e2e-spec.ts:224` (expected 0, received 1) and E7 (`promotions-billing.e2e-spec.ts:630`). B1 failed as well.
+   - The break was reverted, and `git diff -- apps/api/src` is empty. Evidence: `evidence/task8/c2-break-rerun.txt`.
+3. **Declared extra.** Commit `4ffbd21` refactors `apps/web/lib/graphql-error-message.ts` and `use-generate-laundry-invoice.ts`, which are not in "Files". It moves the #272 reason reader into one shared helper, so the promotion section reads refusal reasons the same way invoice generation does (§4.10). Behavior is unchanged; the Task 11 review confirmed this.
