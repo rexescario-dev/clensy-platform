@@ -583,3 +583,45 @@ Independent review, as `CLAUDE.md` requires for application code, authorization,
 | Branch | `feat/40-promotions` (local only) |
 | PR | None (not yet authorized) |
 | Status | **Ready for push and PR**, pending the owner's approval |
+
+## Post-closeout follow-ups
+
+### Test-only follow-up F11–F15 (2026-12-26)
+
+The owner asked for the parked test findings from the M6–M8 records to be fixed. This takes the **test-only path** in `CLAUDE.md`, "Follow-up work on a shipped slice". Every changed file is a test, a test helper or fixture, or this plan record. No production code, configuration, migration or dependency changed, and no spec requirement or plan task was added, removed or changed. So M2–M5 were not re-run. Evidence is in `evidence/followup/` in the archive.
+
+| Finding | Resolution | Commit | Failing-first evidence |
+| --- | --- | --- | --- |
+| F11. The row-lock holders' not-found path had no test. | New `apps/api/test/row-lock-holder.e2e-spec.ts`. For all four holders it checks the exact not-found message, an unchanged count of checked-out connections, no pooled connection left in a transaction, and no lock waiters. | `dba427f` | Three breaks in `holdRowLock`: skip the throw, skip the release, skip the rollback. Each failed 4/4. |
+| F12. `promotion.resolvers.spec.ts` was written after the code, and three mapper fields could be swapped without failing a test. | Twenty breaks of the input validators, the mappers and `derivedState` each failed their cases. Two new cases assert the full output of each mapper, with a distinct value per field. | `fa0d4fc` | Five field-swap breaks (including `name`↔`code` in both mappers, and `discountMinorUnits`↔`discountBaseMinorUnits`) each fail the new cases. |
+| F13. B3b checked the discount description loosely. | It now asserts the exact `name (CODE)` text. | `56c69f6` | Changing the reader's format to `[code]` fails it. |
+| F14. K4b needed an explanation, and K3's two promotions shared a name. | A comment on K4b explains why the foreign key's `FOR KEY SHARE` lock keeps the apply first; the K3 promotions now have distinct names. | `c66ad3a` | Comment and naming only, so no break run. K3 passes. |
+| F15. The release-gate fixture `appliedPromotion` did not check its promotion, and P1 depended on the caller. | It now throws for an unknown promotion and increments `redemptionCount` itself. The callers no longer pre-set the count, and a new `two-tenant-world` test asserts P1 and the error. | `069e4f0` | Disabling the guard fails the new test, and so does turning the increment into `+ 0`. |
+
+Every break was made outside the commits and reverted.
+
+**Checks on `fa0d4fc`**, all with `slice40_test`:
+- `pnpm --filter api lint` and `tsc --noEmit`, both clean;
+- 2,031 API unit tests;
+- the guard set, 25/25;
+- `promotions.concurrency` three times, 13/13 each;
+- `promotions-billing`, `logistics.concurrency`, `billing-voiding.concurrency` and `row-lock-holder`;
+- the release gate, 12/12.
+
+**M7:** a fresh independent reviewer on the most capable model gave **Approved for merge**, with no blockers. It confirmed that the test-only path applies, read every break run, and re-ran the touched suites on `fa0d4fc`. Its record is `followup-m7-review.md` in the evidence archive.
+
+Non-blocking observations:
+- F11's lock-waiter assertion adds little, because a missing row never takes a lock.
+- `holdRowLock` would leak its connection if the query itself threw. That was true before this follow-up, and it is left open.
+- `f15-revert-check.txt` records the intended diff stat rather than an empty diff. The worktree was clean.
+
+| Gate | Result |
+| --- | --- |
+| M2–M5 | Not re-run (test-only path) |
+| M6 | **Complete** (`069e4f0`..`fa0d4fc`) |
+| M7 | **Approved for merge** (fresh independent reviewer) |
+| M8 | **N/A** |
+| M9 | **Complete** (this record) |
+| M10 | **N/A** (no workflow asset changed) |
+
+These commits are local. PR #291's remote head is still `d5d1df6`. Pushing them needs the owner's approval, re-runs the four required checks, and needs a new readiness preflight.
