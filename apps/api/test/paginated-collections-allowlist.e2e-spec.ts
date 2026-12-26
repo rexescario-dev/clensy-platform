@@ -78,6 +78,12 @@ const ROOT_CONNECTIONS: Array<{
     sortColumns: ['issueDate', 'createdAt', 'id'],
     sortFields: 'InvoiceSortFields',
   },
+  {
+    connection: 'PromotionConnection',
+    field: 'promotions',
+    sortColumns: ['createdAt', 'id'],
+    sortFields: 'PromotionSortFields',
+  },
 ];
 
 const NESTED_CONNECTIONS: Array<{
@@ -132,6 +138,19 @@ const NESTED_CONNECTIONS: Array<{
 
 const GENERATED_CRUD = /^(create|update|delete)(One|Many)[A-Z]/;
 const GENERATED_RELATION = /^(add|set|remove)[A-Z].+(To|On|From)[A-Z]/;
+
+// Hand-written mutations whose names happen to match GENERATED_RELATION.
+// Exact names only: the pattern stays in force for every other mutation.
+const GENERATED_RELATION_EXEMPT: ReadonlySet<string> = new Set([
+  // Laundry Promotions spec §4.9 fixes this name. It is the custom
+  // promotions resolver's mutation (#40), not a nestjs-query relation
+  // mutation: no relation of LaundryOrder is exposed for writing.
+  'removePromotionFromLaundryOrder',
+]);
+
+function looksGeneratedRelation(name: string): boolean {
+  return GENERATED_RELATION.test(name) && !GENERATED_RELATION_EXEMPT.has(name);
+}
 
 function connectionType(
   schema: GraphQLSchema,
@@ -262,7 +281,25 @@ describe('paginated collection schema allowlist (Task 8)', () => {
     const mutationNames = Object.keys(schema.getMutationType()!.getFields());
     for (const name of mutationNames) {
       expect(name).not.toMatch(GENERATED_CRUD);
-      expect(name).not.toMatch(GENERATED_RELATION);
+      expect({ name, generatedRelation: looksGeneratedRelation(name) }).toEqual(
+        { name, generatedRelation: false },
+      );
     }
+    // Every exemption names a live mutation, so a stale entry cannot stay.
+    for (const name of GENERATED_RELATION_EXEMPT) {
+      expect(mutationNames).toContain(name);
+    }
+  });
+
+  it('exempts exactly the listed names from the generated-relation pattern', () => {
+    // The exemption is by exact name: near neighbours still match.
+    expect(looksGeneratedRelation('removePromotionFromLaundryOrder')).toBe(
+      false,
+    );
+    expect(looksGeneratedRelation('removeTagFromLaundryOrder')).toBe(true);
+    expect(looksGeneratedRelation('addPromotionToLaundryOrder')).toBe(true);
+    expect(looksGeneratedRelation('removePromotionsFromLaundryOrder')).toBe(
+      true,
+    );
   });
 });

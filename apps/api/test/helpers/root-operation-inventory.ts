@@ -7,10 +7,11 @@ export type RootClass = 'AUTHENTICATED' | 'PUBLIC' | 'TENANT';
 
 // PUBLIC: RFC §4.2 (only login/logout). AUTHENTICATED: any role
 // (Admin Foundation §4.9). TENANT: tenant business and tenant staff
-// administration — 26 queries and 49 mutations. Keys sorted (lint).
+// administration — 30 queries and 55 mutations. Keys sorted (lint).
 export const ROOT_OPERATION_CLASSIFICATION: Readonly<
   Record<string, RootClass>
 > = {
+  'Mutation.applyPromotionToLaundryOrder': 'TENANT',
   'Mutation.assignCleanerToTeam': 'TENANT',
   'Mutation.assignLaundryLogisticsStaff': 'TENANT',
   'Mutation.assignTeamToJob': 'TENANT',
@@ -29,9 +30,11 @@ export const ROOT_OPERATION_CLASSIFICATION: Readonly<
   'Mutation.createJobFromBooking': 'TENANT',
   'Mutation.createLaundryReturnDeliveryLeg': 'TENANT',
   'Mutation.createPricingRule': 'TENANT',
+  'Mutation.createPromotion': 'TENANT',
   'Mutation.createProperty': 'TENANT',
   'Mutation.createService': 'TENANT',
   'Mutation.createTeam': 'TENANT',
+  'Mutation.deactivatePromotion': 'TENANT',
   'Mutation.disableAdmin': 'TENANT',
   'Mutation.failLaundryLogisticsLeg': 'TENANT',
   'Mutation.generateInvoiceFromOrder': 'TENANT',
@@ -45,12 +48,14 @@ export const ROOT_OPERATION_CLASSIFICATION: Readonly<
   'Mutation.markLaundryOrderPaid': 'TENANT',
   'Mutation.markLaundryOrderReady': 'TENANT',
   'Mutation.priceLaundryOrder': 'TENANT',
+  'Mutation.reactivatePromotion': 'TENANT',
   'Mutation.receiveLaundryOrder': 'TENANT',
   'Mutation.recordInvoicePayment': 'TENANT',
   'Mutation.refundInvoicePayment': 'TENANT',
   'Mutation.refundLaundryOrder': 'TENANT',
   'Mutation.rejectLaundryOrder': 'TENANT',
   'Mutation.removeBooking': 'TENANT',
+  'Mutation.removePromotionFromLaundryOrder': 'TENANT',
   'Mutation.scheduleLaundryLogisticsLeg': 'TENANT',
   'Mutation.startLaundryLogisticsLeg': 'TENANT',
   'Mutation.startLaundryProcessing': 'TENANT',
@@ -58,6 +63,7 @@ export const ROOT_OPERATION_CLASSIFICATION: Readonly<
   'Mutation.updateBooking': 'TENANT',
   'Mutation.updateCleaner': 'TENANT',
   'Mutation.updateCustomer': 'TENANT',
+  'Mutation.updatePromotion': 'TENANT',
   'Mutation.updateProperty': 'TENANT',
   'Mutation.updateService': 'TENANT',
   'Mutation.voidInvoice': 'TENANT',
@@ -82,9 +88,13 @@ export const ROOT_OPERATION_CLASSIFICATION: Readonly<
   'Query.jobs': 'TENANT',
   'Query.laundryLogistics': 'TENANT',
   'Query.laundryOrder': 'TENANT',
+  'Query.laundryOrderAppliedPromotion': 'TENANT',
   'Query.laundryOrders': 'TENANT',
   'Query.previewLaundryOrderPrice': 'TENANT',
+  'Query.promotion': 'TENANT',
+  'Query.promotions': 'TENANT',
   'Query.property': 'TENANT',
+  'Query.selectablePromotionsForLaundryOrder': 'TENANT',
   'Query.service': 'TENANT',
   'Query.services': 'TENANT',
   'Query.team': 'TENANT',

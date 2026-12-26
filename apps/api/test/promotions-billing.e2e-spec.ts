@@ -1,6 +1,8 @@
 import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
+import cookieParser from 'cookie-parser';
 import { randomUUID } from 'crypto';
+import request from 'supertest';
 import { App } from 'supertest/types';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app/app.module';
@@ -39,11 +41,13 @@ import {
   seedTenantAdmin,
 } from './helpers/seed-tenant-admin';
 import { uniqueEmail } from './helpers/unique-email';
+import { dataOf, gql, login } from './helpers/promotion-tenant';
 
 // Invoice generation copies the order's applied discount (#40 Task 8;
 // Laundry Promotions spec §4.8, D1; plan P4, tests B1–B3), against the real
 // database. The GraphQL surface arrives in Task 9, so these call the
-// services directly; their HTTP forms are E7 and E4.
+// services directly; their HTTP forms are E7 and E4 (Task 9, below), over
+// real HTTP GraphQL as the tenant owner.
 //
 // One fresh test tenant; `afterAll`'s `removeTestTenants` deletes every row
 // this suite wrote. Writes invoices and laundry rows, so it holds the
@@ -79,6 +83,7 @@ describe('Promotions on invoices (e2e; B1–B3)', () => {
   let codeSeq = 0;
   let tenantId: string;
   let owner: SeededAdmin;
+  let ownerCookie: string;
   let customerId: string;
   let serviceId: string;
   let otherServiceId: string;
@@ -213,6 +218,7 @@ describe('Promotions on invoices (e2e; B1–B3)', () => {
       imports: [AppModule],
     }).compile();
     app = moduleFixture.createNestApplication();
+    app.use(cookieParser());
     applyPlatformPipes(app);
     await app.init();
     dataSource = moduleFixture.get(DataSource);
@@ -225,6 +231,7 @@ describe('Promotions on invoices (e2e; B1–B3)', () => {
 
     tenantId = await createTestTenant(dataSource);
     owner = await seedTenantAdmin(dataSource, Role.TENANT_OWNER, tenantId);
+    ownerCookie = await login(app, owner);
 
     const services = app.get(ServicesService);
     serviceId = (
@@ -452,6 +459,193 @@ describe('Promotions on invoices (e2e; B1–B3)', () => {
       discountMinorUnits: ORDER_TOTAL,
       subtotalMinorUnits: ORDER_TOTAL + fee,
       totalMinorUnits: fee,
+    });
+  });
+  // ---- over HTTP GraphQL (Task 9) ----------------------------------------
+
+  const INVOICE_FIELDS = `id subtotalMinorUnits discountMinorUnits totalMinorUnits amountDueMinorUnits paymentStatus discountDescription appliedPromotionId`;
+
+  function asOwner(
+    query: string,
+    variables: Record<string, unknown> = {},
+  ): Promise<request.Response> {
+    return gql(app, ownerCookie, query, variables);
+  }
+
+  async function newCustomer(label: string): Promise<string> {
+    const customers = dataSource.getRepository(CustomerEntity);
+    return (
+      await customers.save(
+        customers.create({
+          tenantId,
+          email: uniqueEmail(`promotions-billing-${label}`),
+          fullName: `Promo ${label} ${run}`,
+          notes: null,
+          phone: '555-0401',
+        }),
+      )
+    ).id;
+  }
+
+  async function generateOverHttp(laundryOrderId: string) {
+    return dataOf<{
+      generateInvoiceFromOrder: {
+        amountDueMinorUnits: number;
+        appliedPromotionId: string | null;
+        discountDescription: string | null;
+        discountMinorUnits: number;
+        id: string;
+        paymentStatus: string;
+        subtotalMinorUnits: number;
+        totalMinorUnits: number;
+      };
+    }>(
+      await asOwner(
+        `mutation($i: GenerateInvoiceFromOrderInput!){ generateInvoiceFromOrder(input:$i){ ${INVOICE_FIELDS} } }`,
+        { i: { laundryOrderId, paymentTerms: 'PAY_NOW' } },
+      ),
+    ).generateInvoiceFromOrder;
+  }
+
+  async function figuresOf(customer: string) {
+    const data = dataOf<{
+      customerBalance: {
+        creditMinorUnits: number;
+        outstandingMinorUnits: number;
+      };
+      customerLoyalty: {
+        lifetimeSpendMinorUnits: number;
+        paidTransactionCount: number;
+      };
+    }>(
+      await asOwner(
+        `query($id: ID!){
+          customerBalance(customerId:$id){ creditMinorUnits outstandingMinorUnits }
+          customerLoyalty(customerId:$id){ lifetimeSpendMinorUnits paidTransactionCount }
+        }`,
+        { id: customer },
+      ),
+    );
+    return { ...data.customerBalance, ...data.customerLoyalty };
+  }
+
+  it('E4. figures: a discounted invoice paid in full has amount due 0, and the balance and loyalty figures use the discounted total', async () => {
+    const customer = await newCustomer('e4');
+    const order = await laundryOrders.receive({
+      actorId: owner.id,
+      customerId: customer,
+      tenantId,
+      actorRole: Role.TENANT_OWNER,
+      fulfillmentType: LaundryFulfillmentType.PICKUP,
+      intakeMethod: LaundryIntakeMethod.DROP_OFF,
+    });
+    await laundryOrders.weigh({
+      actorId: owner.id,
+      orderId: order.id,
+      tenantId,
+      weightGrams: 3000,
+    });
+    await laundryOrders.price({
+      actorId: owner.id,
+      baseServiceId: serviceId,
+      orderId: order.id,
+      tenantId,
+      addOns: [{ addOnId }],
+      baseQuantity: 3,
+    });
+    const promotion = dataOf<{ createPromotion: { code: string; id: string } }>(
+      await asOwner(
+        `mutation($i: CreatePromotionInput!){ createPromotion(input:$i){ id code } }`,
+        {
+          i: {
+            code: nextCode(),
+            discountType: 'PERCENTAGE',
+            discountValue: 1000,
+            name: `Figures ${run}`,
+            startsAt: LONG_AGO.toISOString(),
+          },
+        },
+      ),
+    ).createPromotion;
+    const applied = dataOf<{
+      applyPromotionToLaundryOrder: { discountMinorUnits: number; id: string };
+    }>(
+      await asOwner(
+        `mutation($i: ApplyPromotionToLaundryOrderInput!){ applyPromotionToLaundryOrder(input:$i){ id discountMinorUnits } }`,
+        { i: { code: promotion.code, laundryOrderId: order.id } },
+      ),
+    ).applyPromotionToLaundryOrder;
+    expect(applied.discountMinorUnits).toBe(170);
+
+    const invoice = await generateOverHttp(order.id);
+    expect(invoice).toMatchObject({
+      appliedPromotionId: applied.id,
+      amountDueMinorUnits: ORDER_TOTAL - 170,
+      discountDescription: `Figures ${run} (${promotion.code})`,
+      discountMinorUnits: 170,
+      paymentStatus: 'UNPAID',
+      subtotalMinorUnits: ORDER_TOTAL,
+      totalMinorUnits: ORDER_TOTAL - 170,
+    });
+    expect(await figuresOf(customer)).toEqual({
+      creditMinorUnits: 0,
+      lifetimeSpendMinorUnits: 0,
+      outstandingMinorUnits: ORDER_TOTAL - 170,
+      paidTransactionCount: 0,
+    });
+
+    dataOf(
+      await asOwner(
+        `mutation($i: RecordInvoicePaymentInput!){ recordInvoicePayment(input:$i){ id } }`,
+        {
+          i: {
+            invoiceId: invoice.id,
+            amountMinorUnits: ORDER_TOTAL - 170,
+            idempotencyKey: randomUUID(),
+            method: 'CASH',
+          },
+        },
+      ),
+    );
+    const paid = dataOf<{
+      invoice: { amountDueMinorUnits: number; paymentStatus: string };
+    }>(
+      await asOwner(
+        `query($id: ID!){ invoice(id:$id){ amountDueMinorUnits paymentStatus } }`,
+        { id: invoice.id },
+      ),
+    ).invoice;
+    expect(paid).toEqual({ amountDueMinorUnits: 0, paymentStatus: 'PAID' });
+    expect(await figuresOf(customer)).toEqual({
+      creditMinorUnits: 0,
+      lifetimeSpendMinorUnits: ORDER_TOTAL - 170,
+      outstandingMinorUnits: 0,
+      paidTransactionCount: 1,
+    });
+  });
+
+  it('E7. regression: generation over HTTP for an order with no promotion has discount 0 and both new fields null', async () => {
+    const orderId = await pricedOrder();
+    const invoice = await generateOverHttp(orderId);
+    expect(invoice).toMatchObject({
+      appliedPromotionId: null,
+      amountDueMinorUnits: ORDER_TOTAL,
+      discountDescription: null,
+      discountMinorUnits: 0,
+      subtotalMinorUnits: ORDER_TOTAL,
+      totalMinorUnits: ORDER_TOTAL,
+    });
+    const read = dataOf<{
+      invoice: { appliedPromotionId: null; discountDescription: null };
+    }>(
+      await asOwner(
+        `query($id: ID!){ invoice(id:$id){ discountDescription appliedPromotionId } }`,
+        { id: invoice.id },
+      ),
+    ).invoice;
+    expect(read).toEqual({
+      appliedPromotionId: null,
+      discountDescription: null,
     });
   });
 });

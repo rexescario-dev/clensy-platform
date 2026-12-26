@@ -132,6 +132,16 @@ export class InvoiceType {
   @Field(() => Int)
   discountMinorUnits!: number;
 
+  // Promotions (#40; Laundry Promotions spec §4.8, §4.9): the applied
+  // promotion's snapshot name, and its code when present, and a soft
+  // pointer to the applied promotion. Both null when there is no discount.
+  // Plain scalars: no relation is added to `Invoice`.
+  @Field(() => String, { nullable: true })
+  discountDescription!: string | null;
+
+  @Field(() => ID, { nullable: true })
+  appliedPromotionId!: string | null;
+
   @Field(() => Int)
   totalMinorUnits!: number;
 

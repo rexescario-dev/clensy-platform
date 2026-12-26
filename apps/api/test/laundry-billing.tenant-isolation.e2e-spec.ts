@@ -361,7 +361,7 @@ describe('Laundry & Billing tenant isolation (e2e)', () => {
       const checked: string[] = [];
       for (const type of Object.values(schema.getTypeMap())) {
         if (
-          !/^(LaundryOrder|LaundryPricePreview|LaundryLogistics|Invoice|ReceiveLaundry|WeighLaundry|PriceLaundry|GenerateInvoice|CreateLaundryReturnDelivery|ScheduleLaundryLogistics|AssignLaundryLogistics|ChangeLaundryLogistics)/.test(
+          !/^(LaundryOrder|LaundryPricePreview|LaundryLogistics|Invoice|ReceiveLaundry|WeighLaundry|PriceLaundry|GenerateInvoice|CreateLaundryReturnDelivery|ScheduleLaundryLogistics|AssignLaundryLogistics|ChangeLaundryLogistics|Promotion|AppliedPromotion|CreatePromotion|UpdatePromotion|ApplyPromotion)/.test(
             type.name,
           )
         ) {
@@ -415,6 +415,20 @@ describe('Laundry & Billing tenant isolation (e2e)', () => {
           'ScheduleLaundryLogisticsLegInput',
           'AssignLaundryLogisticsStaffInput',
           'ChangeLaundryLogisticsFeeInput',
+          // #40 promotion types, filters, sorts and inputs (spec §4.9:
+          // never `tenantId`).
+          'Promotion',
+          'PromotionFilter',
+          'PromotionSort',
+          'PromotionSortFields',
+          'PromotionConnection',
+          'PromotionDiscountType',
+          'PromotionStatus',
+          'PromotionDerivedState',
+          'AppliedPromotion',
+          'CreatePromotionInput',
+          'UpdatePromotionInput',
+          'ApplyPromotionToLaundryOrderInput',
         ]),
       );
       // The relation filters generated for `customer` / `laundryOrder`.
@@ -497,6 +511,15 @@ describe('Laundry & Billing tenant isolation (e2e)', () => {
         'Mutation.failLaundryLogisticsLeg',
         'Mutation.cancelLaundryLogisticsLeg',
         'Mutation.changeLaundryLogisticsFee',
+        // #40: laundry-named promotion roots return `Promotion` or
+        // `AppliedPromotion`, never a laundry/invoice entity type.
+        // `PromotionApplicationService` scopes each by the principal tenant
+        // (the order by `{ id, tenantId }`), pinned by the release-gate
+        // promotion probes and `promotions.tenant-isolation.e2e-spec.ts`.
+        'Query.selectablePromotionsForLaundryOrder',
+        'Query.laundryOrderAppliedPromotion',
+        'Mutation.applyPromotionToLaundryOrder',
+        'Mutation.removePromotionFromLaundryOrder',
       ];
       // Each exemption must name a live root field, so a renamed or removed
       // root cannot leave a stale entry behind.

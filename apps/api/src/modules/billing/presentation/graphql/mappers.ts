@@ -9,12 +9,14 @@ import { InvoiceType } from './invoice.type';
 export function toInvoiceType(invoice: Invoice): InvoiceType {
   return {
     id: invoice.id,
+    appliedPromotionId: invoice.appliedPromotionId,
     customerId: invoice.customerId,
     laundryOrderId: invoice.laundryOrderId,
     replacesInvoiceId: invoice.replacesInvoiceId,
     voidedByStaffId: invoice.voidedByStaffId,
     amountPaidMinorUnits: invoice.amountPaidMinorUnits,
     createdAt: invoice.createdAt,
+    discountDescription: invoice.discountDescription,
     discountMinorUnits: invoice.discountMinorUnits,
     dueDate: invoice.dueDate,
     invoiceNumber: invoice.invoiceNumber,

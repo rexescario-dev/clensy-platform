@@ -58,6 +58,7 @@ const READ_RESOLVERS = [
   'InvoiceReadResolver->Invoice',
   'JobReadResolver->CleaningJob',
   'LaundryOrderReadResolver->LaundryOrder',
+  'PromotionReadResolver->Promotion',
   'PropertyReadResolver->Property',
   'ServiceReadResolver->Service',
   'TeamReadResolver->Team',
@@ -91,11 +92,6 @@ const CUSTOM_SURFACE_ENTITIES: Record<string, string> = {
     'Read only via Invoice.payments (nested connection, tenantReadAuthorizer on Payment) and Payment.invoice; no read resolver or root query (#39).',
   PricingRuleEntity:
     'Read only via `activePricing` (query and Service.activePricing loader); PricingRulesService scopes by tenant (#84).',
-  // Temporary (#40 plan Task 6): no GraphQL surface yet; PromotionsService
-  // scopes every read and write by the principal tenant. Task 9 removes this
-  // entry when the `promotions` ReadResolver (tenantReadAuthorizer) exists.
-  PromotionEntity:
-    'No GraphQL read yet; PromotionsService scopes by the principal tenant. Leaves this list in #40 Task 9 (promotions ReadResolver)',
 };
 
 const CUSTOM_OBJECT_FIELDS: Record<string, string> = {

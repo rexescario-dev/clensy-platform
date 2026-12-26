@@ -1,3 +1,4 @@
+import { getQueryServiceToken } from '@ptc-org/nestjs-query-core';
 import { Global, Module } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -63,6 +64,9 @@ describe('PromotionsModule — module-internal DI wiring', () => {
       .overrideProvider(getRepositoryToken(PromotionEntity))
       .useValue({})
       .overrideProvider(getRepositoryToken(AppliedPromotionEntity))
+      .useValue({})
+      // The `promotions` list's nestjs-query service (Task 9).
+      .overrideProvider(getQueryServiceToken(PromotionEntity))
       .useValue({})
       .overrideProvider(getRepositoryToken(AuditEventEntity))
       .useValue({ create: jest.fn(), save: jest.fn() })

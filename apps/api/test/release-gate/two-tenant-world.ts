@@ -401,10 +401,16 @@ export class Fixtures {
 
   // #40 (plan Task 4): one promotion, inserted with raw SQL because the
   // promotion entities have no Nest metadata in Task 4. A fresh upper-case
-  // code keeps `uq_promotion_tenant_code` satisfied across calls.
+  // code keeps `uq_promotion_tenant_code` satisfied across calls. Task 9's
+  // probes pass `code: null` for a promotion applied by selection (rule 3),
+  // or their own code, and `INACTIVE` for `reactivatePromotion`.
   async promotion(
     world: TenantWorld,
-    options: { redemptionCount?: number } = {},
+    options: {
+      code?: string | null;
+      redemptionCount?: number;
+      status?: PromotionStatus;
+    } = {},
   ): Promise<string> {
     const id = randomUUID();
     await this.dataSource.query(
@@ -413,10 +419,12 @@ export class Fixtures {
         id,
         world.tenantId,
         `Gate Promotion ${this.label()}`,
-        `GATE-${randomUUID().slice(0, 8).toUpperCase()}`,
+        options.code === undefined
+          ? `GATE-${randomUUID().slice(0, 8).toUpperCase()}`
+          : options.code,
         PromotionDiscountType.PERCENTAGE,
         PAST,
-        PromotionStatus.ACTIVE,
+        options.status ?? PromotionStatus.ACTIVE,
         options.redemptionCount ?? 0,
       ],
     );
