@@ -1,5 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { randomUUID } from 'crypto';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app/app.module';
 import type { GateClient } from './client';
@@ -85,6 +86,39 @@ describe('release-gate two-tenant world (#92)', () => {
         [prepared.jobId],
       );
       expect(job).toEqual({ incomplete: 0, status: 'IN_PROGRESS' });
+    } finally {
+      await destroyGateWorld(dataSource, world);
+    }
+  });
+
+  // #40 follow-up F15: `appliedPromotion` counts its own use, so P1 (the
+  // promotion's `redemptionCount` equals its in-effect applied rows) holds
+  // for the world, and an unknown promotion is an explicit error.
+  it('keeps P1 in the world promotion and refuses an unknown promotion', async () => {
+    const client = {
+      login: () => Promise.resolve('session=gate'),
+    } as unknown as GateClient;
+    const world = await buildGateWorld(dataSource, client);
+    try {
+      for (const tenant of [world.a, world.b]) {
+        const [row] = await dataSource.query<
+          { inEffect: number; redemptionCount: number }[]
+        >(
+          `SELECT p."redemptionCount",
+                  (SELECT count(*)::int FROM "applied_promotion_entity" a
+                    WHERE a."promotionId" = p.id AND a."removedAt" IS NULL) AS "inEffect"
+             FROM "promotion_entity" p WHERE p.id = $1`,
+          [tenant.promotionId],
+        );
+        expect(row).toEqual({ inEffect: 1, redemptionCount: 1 });
+      }
+      await expect(
+        world.fixtures.appliedPromotion(
+          world.a,
+          randomUUID(),
+          world.a.promotionOrderId,
+        ),
+      ).rejects.toThrow(/appliedPromotion: promotion .* not found/);
     } finally {
       await destroyGateWorld(dataSource, world);
     }

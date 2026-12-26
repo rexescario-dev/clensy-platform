@@ -435,8 +435,8 @@ export class Fixtures {
   // `orderId`, applied by the world's `TENANT_OWNER`, snapshotting the
   // promotion. The base is the order's `totalMinorUnits` and the discount is
   // the §4.4 amount on it (A3), so the order must be priced. Raw SQL, as in
-  // `promotion`. The caller keeps `redemptionCount` equal to the number of
-  // in-effect rows (P1).
+  // `promotion`. It also increments the promotion's `redemptionCount`, so the
+  // count equals the number of in-effect rows (P1) whatever the caller does.
   async appliedPromotion(
     world: TenantWorld,
     promotionId: string,
@@ -462,6 +462,9 @@ export class Fixtures {
       `SELECT "name", "code", "discountType", "discountValue" FROM "promotion_entity" WHERE "id" = $1 AND "tenantId" = $2`,
       [promotionId, world.tenantId],
     );
+    if (!promotion) {
+      throw new Error(`appliedPromotion: promotion ${promotionId} not found`);
+    }
     const id = randomUUID();
     await this.dataSource.query(
       `INSERT INTO "applied_promotion_entity" ("id", "tenantId", "laundryOrderId", "customerId", "promotionId", "name", "code", "discountType", "discountValue", "discountBaseMinorUnits", "discountMinorUnits", "appliedAt", "appliedBy", "removedAt", "removedBy") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now(), $12, NULL, NULL)`,
@@ -479,6 +482,10 @@ export class Fixtures {
         calculatePromotionDiscount(promotion, order.totalMinorUnits),
         world.principals[Role.TENANT_OWNER].id,
       ],
+    );
+    await this.dataSource.query(
+      `UPDATE "promotion_entity" SET "redemptionCount" = "redemptionCount" + 1 WHERE "id" = $1 AND "tenantId" = $2`,
+      [promotionId, world.tenantId],
     );
     return id;
   }
@@ -655,11 +662,9 @@ async function buildTenantWorld(
   });
   partial.invoiceId = await fixtures.invoice(partial);
   partial.paymentId = await fixtures.payment(partial);
-  // #40: a promotion used once (P1), applied to a priced order with no
+  // #40: a promotion used once (P1: `appliedPromotion` counts it), applied to a priced order with no
   // invoice, so both promotion tables hold a row of each tenant.
-  partial.promotionId = await fixtures.promotion(partial, {
-    redemptionCount: 1,
-  });
+  partial.promotionId = await fixtures.promotion(partial);
   partial.promotionOrderId = await fixtures.laundryOrder(
     partial,
     LaundryOrderStatus.PRICED,

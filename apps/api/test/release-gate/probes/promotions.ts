@@ -71,7 +71,7 @@ async function prepareApplied(
   fixtures: Fixtures,
   tenant: TenantWorld,
 ): Promise<Prepared> {
-  const promotionId = await fixtures.promotion(tenant, { redemptionCount: 1 });
+  const promotionId = await fixtures.promotion(tenant);
   const orderId = await fixtures.laundryOrder(
     tenant,
     LaundryOrderStatus.PRICED,
