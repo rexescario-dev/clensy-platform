@@ -9,10 +9,10 @@ export interface AppliedPromotion {
   customerId: string;
   // Soft pointer, no foreign key; null only for a future promotion deletion.
   promotionId: string | null;
-  nameSnapshot: string;
-  codeSnapshot: string | null;
-  discountTypeSnapshot: PromotionDiscountType;
-  discountValueSnapshot: number;
+  name: string;
+  code: string | null;
+  discountType: PromotionDiscountType;
+  discountValue: number;
   discountBaseMinorUnits: number;
   // 0 <= discountMinorUnits <= discountBaseMinorUnits (invariant A3).
   discountMinorUnits: number;

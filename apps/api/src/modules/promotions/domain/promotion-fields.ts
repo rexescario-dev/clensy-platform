@@ -6,7 +6,9 @@ import { BASIS_POINTS } from './promotion-discount';
 export const PROMOTION_NAME_MAX_LENGTH = 100;
 export const PROMOTION_CODE_MIN_LENGTH = 3;
 export const PROMOTION_CODE_MAX_LENGTH = 32;
-export const MAX_MINOR_UNITS = 2_147_483_647;
+// Largest int4: the column type and the GraphQL Int.
+export const MAX_INT32 = 2_147_483_647;
+export const MAX_MINOR_UNITS = MAX_INT32;
 
 const CODE_PATTERN = /^[A-Z0-9_-]+$/i;
 
@@ -141,17 +143,13 @@ export function validatePromotionFields(
   const minWeightGrams = optionalInt(
     'minWeightGrams',
     candidate.minWeightGrams,
-    Number.MAX_SAFE_INTEGER,
+    MAX_INT32,
   );
-  const usageLimit = optionalInt(
-    'usageLimit',
-    candidate.usageLimit,
-    Number.MAX_SAFE_INTEGER,
-  );
+  const usageLimit = optionalInt('usageLimit', candidate.usageLimit, MAX_INT32);
   const perCustomerLimit = optionalInt(
     'perCustomerLimit',
     candidate.perCustomerLimit,
-    Number.MAX_SAFE_INTEGER,
+    MAX_INT32,
   );
 
   if (violations.length > 0) return { ok: false, violations };

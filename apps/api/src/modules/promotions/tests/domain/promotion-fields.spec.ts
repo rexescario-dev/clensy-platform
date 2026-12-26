@@ -135,9 +135,9 @@ describe('validatePromotionFields (spec §4.1)', () => {
 
   describe.each([
     ['minOrderAmountMinorUnits', MAX_INT],
-    ['minWeightGrams', undefined],
-    ['usageLimit', undefined],
-    ['perCustomerLimit', undefined],
+    ['minWeightGrams', MAX_INT],
+    ['usageLimit', MAX_INT],
+    ['perCustomerLimit', MAX_INT],
   ] as const)('%s', (field, max) => {
     it('is optional, an integer and at least 1', () => {
       expect(violationsOf({ [field]: null })).toEqual([]);
@@ -147,12 +147,10 @@ describe('validatePromotionFields (spec §4.1)', () => {
       expect(violationsOf({ [field]: -1 })).toEqual([field]);
       expect(violationsOf({ [field]: 1.5 })).toEqual([field]);
     });
-    if (max !== undefined) {
-      it('is at most 2,147,483,647', () => {
-        expect(violationsOf({ [field]: max })).toEqual([]);
-        expect(violationsOf({ [field]: max + 1 })).toEqual([field]);
-      });
-    }
+    it('is at most 2,147,483,647', () => {
+      expect(violationsOf({ [field]: max })).toEqual([]);
+      expect(violationsOf({ [field]: max + 1 })).toEqual([field]);
+    });
   });
 
   it('reports every violation together', () => {
