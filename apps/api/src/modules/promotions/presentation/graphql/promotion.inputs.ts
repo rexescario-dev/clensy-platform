@@ -44,8 +44,9 @@ const trim = ({ value }: { value: unknown }): unknown =>
 
 const CODE_PATTERN = /^[A-Za-z0-9_-]+$/;
 
-// Present in the input: neither absent nor null. A required field of
-// `updatePromotion` may be omitted (it keeps its value) but never null.
+// Not omitted: an explicit null is validated, and so refused. A required
+// field of `updatePromotion` may be omitted (it keeps its value) but never
+// null.
 const isProvided = (_object: object, value: unknown): boolean =>
   value !== undefined;
 

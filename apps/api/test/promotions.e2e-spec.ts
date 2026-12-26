@@ -773,6 +773,45 @@ describe('Laundry promotions over GraphQL (e2e; E1–E3, E5, E6, A1)', () => {
       ]);
     });
 
+    it('sorts by startsAt in both directions, with the id as the tie-break', async () => {
+      const tag = `Starts ${run}`;
+      const latest = await createPromotion({
+        name: `${tag} 1`,
+        startsAt: FAR_FUTURE,
+      });
+      const tiedA = await createPromotion({
+        name: `${tag} 2`,
+        startsAt: ENDED_AT,
+      });
+      const tiedB = await createPromotion({
+        name: `${tag} 3`,
+        startsAt: ENDED_AT,
+      });
+      const earliest = await createPromotion({
+        name: `${tag} 4`,
+        startsAt: LONG_AGO,
+      });
+      const tied = [tiedA.id, tiedB.id].sort();
+
+      const sorted = async (direction: 'ASC' | 'DESC') =>
+        dataOf<{ promotions: { nodes: PromotionNode[] } }>(
+          await call(PROMOTIONS, {
+            f: { name: { like: `${tag}%` } },
+            s: [
+              { direction, field: 'startsAt' },
+              { direction, field: 'id' },
+            ],
+          }),
+        ).promotions.nodes.map((node) => node.id);
+
+      expect(await sorted('ASC')).toEqual([earliest.id, ...tied, latest.id]);
+      expect(await sorted('DESC')).toEqual([
+        latest.id,
+        ...[...tied].reverse(),
+        earliest.id,
+      ]);
+    });
+
     it('a missing promotion and a missing order read as null', async () => {
       expect(
         dataOf<{ promotion: null }>(await call(PROMOTION, { id: randomUUID() }))
