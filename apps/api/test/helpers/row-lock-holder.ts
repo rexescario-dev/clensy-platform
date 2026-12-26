@@ -15,27 +15,12 @@ export async function holdInvoiceRowLock(
   dataSource: DataSource,
   invoiceId: string,
 ): Promise<InvoiceRowLock> {
-  const queryRunner = dataSource.createQueryRunner();
-  await queryRunner.connect();
-  await queryRunner.startTransaction();
-  const rows: unknown[] = await queryRunner.query(
+  return holdRowLock(
+    dataSource,
     'SELECT 1 FROM "invoice_entity" WHERE "id" = $1 FOR UPDATE',
     [invoiceId],
+    `holdInvoiceRowLock: invoice ${invoiceId} not found`,
   );
-  if (rows.length !== 1) {
-    await queryRunner.rollbackTransaction();
-    await queryRunner.release();
-    throw new Error(`holdInvoiceRowLock: invoice ${invoiceId} not found`);
-  }
-  return {
-    release: async () => {
-      try {
-        await queryRunner.commitTransaction();
-      } finally {
-        await queryRunner.release();
-      }
-    },
-  };
 }
 
 // A test-held lock on a tenant's `invoice_number_counter` row (#222 M7
@@ -46,29 +31,12 @@ export async function holdInvoiceNumberCounterLock(
   dataSource: DataSource,
   tenantId: string,
 ): Promise<InvoiceRowLock> {
-  const queryRunner = dataSource.createQueryRunner();
-  await queryRunner.connect();
-  await queryRunner.startTransaction();
-  const rows: unknown[] = await queryRunner.query(
+  return holdRowLock(
+    dataSource,
     'SELECT 1 FROM "invoice_number_counter" WHERE "tenantId" = $1 FOR UPDATE',
     [tenantId],
+    `holdInvoiceNumberCounterLock: no counter row for tenant ${tenantId}`,
   );
-  if (rows.length !== 1) {
-    await queryRunner.rollbackTransaction();
-    await queryRunner.release();
-    throw new Error(
-      `holdInvoiceNumberCounterLock: no counter row for tenant ${tenantId}`,
-    );
-  }
-  return {
-    release: async () => {
-      try {
-        await queryRunner.commitTransaction();
-      } finally {
-        await queryRunner.release();
-      }
-    },
-  };
 }
 
 // A test-held laundry order row lock (#42 plan decision x), the same shape
@@ -80,27 +48,12 @@ export async function holdLaundryOrderRowLock(
   dataSource: DataSource,
   orderId: string,
 ): Promise<InvoiceRowLock> {
-  const queryRunner = dataSource.createQueryRunner();
-  await queryRunner.connect();
-  await queryRunner.startTransaction();
-  const rows: unknown[] = await queryRunner.query(
+  return holdRowLock(
+    dataSource,
     'SELECT 1 FROM "laundry_order_entity" WHERE "id" = $1 FOR UPDATE',
     [orderId],
+    `holdLaundryOrderRowLock: order ${orderId} not found`,
   );
-  if (rows.length !== 1) {
-    await queryRunner.rollbackTransaction();
-    await queryRunner.release();
-    throw new Error(`holdLaundryOrderRowLock: order ${orderId} not found`);
-  }
-  return {
-    release: async () => {
-      try {
-        await queryRunner.commitTransaction();
-      } finally {
-        await queryRunner.release();
-      }
-    },
-  };
 }
 
 // A test-held promotion row lock (#40 plan, concurrency tests K1–K10), the
@@ -113,17 +66,31 @@ export async function holdPromotionRowLock(
   dataSource: DataSource,
   promotionId: string,
 ): Promise<InvoiceRowLock> {
+  return holdRowLock(
+    dataSource,
+    'SELECT 1 FROM "promotion_entity" WHERE "id" = $1 FOR UPDATE',
+    [promotionId],
+    `holdPromotionRowLock: promotion ${promotionId} not found`,
+  );
+}
+
+// The shared body of the holders above: take `FOR UPDATE` on exactly one row
+// in a fresh transaction, or roll back and throw `notFoundMessage` when the
+// query finds no row. `release` commits the transaction.
+async function holdRowLock(
+  dataSource: DataSource,
+  sql: string,
+  params: unknown[],
+  notFoundMessage: string,
+): Promise<InvoiceRowLock> {
   const queryRunner = dataSource.createQueryRunner();
   await queryRunner.connect();
   await queryRunner.startTransaction();
-  const rows: unknown[] = await queryRunner.query(
-    'SELECT 1 FROM "promotion_entity" WHERE "id" = $1 FOR UPDATE',
-    [promotionId],
-  );
+  const rows: unknown[] = await queryRunner.query(sql, params);
   if (rows.length !== 1) {
     await queryRunner.rollbackTransaction();
     await queryRunner.release();
-    throw new Error(`holdPromotionRowLock: promotion ${promotionId} not found`);
+    throw new Error(notFoundMessage);
   }
   return {
     release: async () => {
