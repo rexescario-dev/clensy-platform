@@ -30,6 +30,12 @@ export type AdminScope =
   | 'PLATFORM'
   | 'TENANT';
 
+export type ApplyPromotionToLaundryOrderInput = {
+  code?: string | null | undefined;
+  laundryOrderId: string | number;
+  promotionId?: string | number | null | undefined;
+};
+
 export type AssignLaundryLogisticsStaffInput = {
   assignedStaffId?: string | number | null | undefined;
   legId: string | number;
@@ -249,6 +255,20 @@ export type CreatePricingRuleInput = {
   priceMinorUnits: number;
   serviceId?: string | number | null | undefined;
   unit?: PricingUnit | null | undefined;
+};
+
+export type CreatePromotionInput = {
+  code?: string | null | undefined;
+  discountType: PromotionDiscountType;
+  discountValue: number;
+  endsAt?: unknown;
+  minOrderAmountMinorUnits?: number | null | undefined;
+  minWeightGrams?: number | null | undefined;
+  name: string;
+  perCustomerLimit?: number | null | undefined;
+  serviceId?: string | number | null | undefined;
+  startsAt: unknown;
+  usageLimit?: number | null | undefined;
 };
 
 export type CreatePropertyInput = {
@@ -606,6 +626,63 @@ export type PricingUnit =
   | 'PER_KG'
   | 'PER_SERVICE';
 
+export type PromotionDerivedState =
+  | 'ENDED'
+  | 'INACTIVE'
+  | 'RUNNING'
+  | 'SCHEDULED'
+  | 'USED_UP';
+
+export type PromotionDiscountType =
+  | 'FIXED_AMOUNT'
+  | 'PERCENTAGE';
+
+export type PromotionFilter = {
+  and?: Array<PromotionFilter> | null | undefined;
+  code?: StringFieldComparison | null | undefined;
+  createdAt?: DateFieldComparison | null | undefined;
+  id?: IdFilterComparison | null | undefined;
+  name?: StringFieldComparison | null | undefined;
+  or?: Array<PromotionFilter> | null | undefined;
+  startsAt?: DateFieldComparison | null | undefined;
+  status?: PromotionStatusFilterComparison | null | undefined;
+};
+
+export type PromotionSort = {
+  direction: SortDirection;
+  field: PromotionSortFields;
+  nulls?: SortNulls | null | undefined;
+};
+
+export type PromotionSortFields =
+  | 'code'
+  | 'createdAt'
+  | 'id'
+  | 'name'
+  | 'startsAt'
+  | 'status';
+
+export type PromotionStatus =
+  | 'ACTIVE'
+  | 'INACTIVE';
+
+export type PromotionStatusFilterComparison = {
+  eq?: PromotionStatus | null | undefined;
+  gt?: PromotionStatus | null | undefined;
+  gte?: PromotionStatus | null | undefined;
+  iLike?: PromotionStatus | null | undefined;
+  in?: Array<PromotionStatus> | null | undefined;
+  is?: boolean | null | undefined;
+  isNot?: boolean | null | undefined;
+  like?: PromotionStatus | null | undefined;
+  lt?: PromotionStatus | null | undefined;
+  lte?: PromotionStatus | null | undefined;
+  neq?: PromotionStatus | null | undefined;
+  notILike?: PromotionStatus | null | undefined;
+  notIn?: Array<PromotionStatus> | null | undefined;
+  notLike?: PromotionStatus | null | undefined;
+};
+
 export type PropertyFilter = {
   addressLine1?: StringFieldComparison | null | undefined;
   and?: Array<PropertyFilter> | null | undefined;
@@ -750,6 +827,20 @@ export type UpdateCustomerInput = {
   phone?: string | null | undefined;
 };
 
+export type UpdatePromotionInput = {
+  code?: string | null | undefined;
+  discountType?: PromotionDiscountType | null | undefined;
+  discountValue?: number | null | undefined;
+  endsAt?: unknown;
+  minOrderAmountMinorUnits?: number | null | undefined;
+  minWeightGrams?: number | null | undefined;
+  name?: string | null | undefined;
+  perCustomerLimit?: number | null | undefined;
+  serviceId?: string | number | null | undefined;
+  startsAt?: unknown;
+  usageLimit?: number | null | undefined;
+};
+
 export type UpdatePropertyInput = {
   accessNotes?: string | null | undefined;
   addressLine1?: string | null | undefined;
@@ -808,7 +899,7 @@ export type AdminsQuery = { admins: Array<{ id: string, email: string, role: Rol
 
 export type InvoiceRowFragment = { id: string, invoiceNumber: string, totalMinorUnits: number, amountDueMinorUnits: number, paymentStatus: InvoicePaymentStatus, issueDate: unknown, customer: { id: string, fullName: string } };
 
-export type InvoiceDetailFragment = { laundryOrderId: string, customerId: string, subtotalMinorUnits: number, discountMinorUnits: number, amountPaidMinorUnits: number, paymentTerms: InvoicePaymentTerms, dueDate: unknown, createdAt: unknown, voidedAt: unknown, voidedByStaffId: string | null, voidReason: string | null, replacesInvoiceId: string | null, id: string, invoiceNumber: string, totalMinorUnits: number, amountDueMinorUnits: number, paymentStatus: InvoicePaymentStatus, issueDate: unknown, laundryOrder: { id: string }, lines: { nodes: Array<{ id: string, kind: InvoiceLineKind, description: string, unit: PricingUnit, quantity: number, rateMinorUnits: number, amountMinorUnits: number }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } };
+export type InvoiceDetailFragment = { laundryOrderId: string, customerId: string, subtotalMinorUnits: number, discountMinorUnits: number, discountDescription: string | null, appliedPromotionId: string | null, amountPaidMinorUnits: number, paymentTerms: InvoicePaymentTerms, dueDate: unknown, createdAt: unknown, voidedAt: unknown, voidedByStaffId: string | null, voidReason: string | null, replacesInvoiceId: string | null, id: string, invoiceNumber: string, totalMinorUnits: number, amountDueMinorUnits: number, paymentStatus: InvoicePaymentStatus, issueDate: unknown, laundryOrder: { id: string }, lines: { nodes: Array<{ id: string, kind: InvoiceLineKind, description: string, unit: PricingUnit, quantity: number, rateMinorUnits: number, amountMinorUnits: number }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } };
 
 export type InvoicesQueryVariables = Exact<{
   paging?: OffsetPaging | null | undefined;
@@ -823,14 +914,14 @@ export type InvoiceQueryVariables = Exact<{
 }>;
 
 
-export type InvoiceQuery = { invoice: { laundryOrderId: string, customerId: string, subtotalMinorUnits: number, discountMinorUnits: number, amountPaidMinorUnits: number, paymentTerms: InvoicePaymentTerms, dueDate: unknown, createdAt: unknown, voidedAt: unknown, voidedByStaffId: string | null, voidReason: string | null, replacesInvoiceId: string | null, id: string, invoiceNumber: string, totalMinorUnits: number, amountDueMinorUnits: number, paymentStatus: InvoicePaymentStatus, issueDate: unknown, laundryOrder: { id: string }, lines: { nodes: Array<{ id: string, kind: InvoiceLineKind, description: string, unit: PricingUnit, quantity: number, rateMinorUnits: number, amountMinorUnits: number }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } } | null };
+export type InvoiceQuery = { invoice: { laundryOrderId: string, customerId: string, subtotalMinorUnits: number, discountMinorUnits: number, discountDescription: string | null, appliedPromotionId: string | null, amountPaidMinorUnits: number, paymentTerms: InvoicePaymentTerms, dueDate: unknown, createdAt: unknown, voidedAt: unknown, voidedByStaffId: string | null, voidReason: string | null, replacesInvoiceId: string | null, id: string, invoiceNumber: string, totalMinorUnits: number, amountDueMinorUnits: number, paymentStatus: InvoicePaymentStatus, issueDate: unknown, laundryOrder: { id: string }, lines: { nodes: Array<{ id: string, kind: InvoiceLineKind, description: string, unit: PricingUnit, quantity: number, rateMinorUnits: number, amountMinorUnits: number }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } } | null };
 
 export type InvoiceForOrderQueryVariables = Exact<{
   laundryOrderId: string | number;
 }>;
 
 
-export type InvoiceForOrderQuery = { invoices: { nodes: Array<{ id: string, invoiceNumber: string, totalMinorUnits: number, amountPaidMinorUnits: number, amountDueMinorUnits: number, paymentStatus: InvoicePaymentStatus, paymentTerms: InvoicePaymentTerms, issueDate: unknown, voidedAt: unknown, voidedByStaffId: string | null, voidReason: string | null, replacesInvoiceId: string | null }>, pageInfo: { hasNextPage: boolean | null } } };
+export type InvoiceForOrderQuery = { invoices: { nodes: Array<{ id: string, invoiceNumber: string, totalMinorUnits: number, amountPaidMinorUnits: number, amountDueMinorUnits: number, paymentStatus: InvoicePaymentStatus, paymentTerms: InvoicePaymentTerms, issueDate: unknown, voidedAt: unknown, voidedByStaffId: string | null, voidReason: string | null, replacesInvoiceId: string | null, discountMinorUnits: number, discountDescription: string | null }>, pageInfo: { hasNextPage: boolean | null } } };
 
 export type ActiveInvoicesForOrdersQueryVariables = Exact<{
   laundryOrderIds: Array<string | number> | string | number;
@@ -851,7 +942,7 @@ export type VoidInvoiceMutationVariables = Exact<{
 }>;
 
 
-export type VoidInvoiceMutation = { voidInvoice: { laundryOrderId: string, customerId: string, subtotalMinorUnits: number, discountMinorUnits: number, amountPaidMinorUnits: number, paymentTerms: InvoicePaymentTerms, dueDate: unknown, createdAt: unknown, voidedAt: unknown, voidedByStaffId: string | null, voidReason: string | null, replacesInvoiceId: string | null, id: string, invoiceNumber: string, totalMinorUnits: number, amountDueMinorUnits: number, paymentStatus: InvoicePaymentStatus, issueDate: unknown, laundryOrder: { id: string }, lines: { nodes: Array<{ id: string, kind: InvoiceLineKind, description: string, unit: PricingUnit, quantity: number, rateMinorUnits: number, amountMinorUnits: number }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } } };
+export type VoidInvoiceMutation = { voidInvoice: { laundryOrderId: string, customerId: string, subtotalMinorUnits: number, discountMinorUnits: number, discountDescription: string | null, appliedPromotionId: string | null, amountPaidMinorUnits: number, paymentTerms: InvoicePaymentTerms, dueDate: unknown, createdAt: unknown, voidedAt: unknown, voidedByStaffId: string | null, voidReason: string | null, replacesInvoiceId: string | null, id: string, invoiceNumber: string, totalMinorUnits: number, amountDueMinorUnits: number, paymentStatus: InvoicePaymentStatus, issueDate: unknown, laundryOrder: { id: string }, lines: { nodes: Array<{ id: string, kind: InvoiceLineKind, description: string, unit: PricingUnit, quantity: number, rateMinorUnits: number, amountMinorUnits: number }>, pageInfo: { hasNextPage: boolean | null } }, customer: { id: string, fullName: string } } };
 
 export type PaymentRowFragment = { id: string, invoiceId: string, type: PaymentType, method: PaymentMethod, amountMinorUnits: number, reference: string | null, status: PaymentRecordStatus, paidAt: unknown, refundedPaymentId: string | null, recordedByStaffId: string | null, createdAt: unknown, refundableMinorUnits: number | null };
 
@@ -1303,6 +1394,83 @@ export type LogoutMutationVariables = Exact<{ [key: string]: never; }>;
 
 export type LogoutMutation = { logout: boolean };
 
+export type PromotionRowFragment = { id: string, name: string, code: string | null, discountType: PromotionDiscountType, discountValue: number, startsAt: unknown, endsAt: unknown, status: PromotionStatus, derivedState: PromotionDerivedState, minOrderAmountMinorUnits: number | null, minWeightGrams: number | null, serviceId: string | null, usageLimit: number | null, perCustomerLimit: number | null, redemptionCount: number, createdAt: unknown, updatedAt: unknown };
+
+export type AppliedPromotionDetailFragment = { id: string, laundryOrderId: string, promotionId: string | null, name: string, code: string | null, discountType: PromotionDiscountType, discountValue: number, discountBaseMinorUnits: number, discountMinorUnits: number, appliedAt: unknown, removedAt: unknown };
+
+export type PromotionsQueryVariables = Exact<{
+  paging?: OffsetPaging | null | undefined;
+  filter?: PromotionFilter | null | undefined;
+  sorting?: Array<PromotionSort> | PromotionSort | null | undefined;
+}>;
+
+
+export type PromotionsQuery = { promotions: { totalCount: number, pageInfo: { hasNextPage: boolean | null, hasPreviousPage: boolean | null }, nodes: Array<{ id: string, name: string, code: string | null, discountType: PromotionDiscountType, discountValue: number, startsAt: unknown, endsAt: unknown, status: PromotionStatus, derivedState: PromotionDerivedState, minOrderAmountMinorUnits: number | null, minWeightGrams: number | null, serviceId: string | null, usageLimit: number | null, perCustomerLimit: number | null, redemptionCount: number, createdAt: unknown, updatedAt: unknown }> } };
+
+export type PromotionQueryVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type PromotionQuery = { promotion: { id: string, name: string, code: string | null, discountType: PromotionDiscountType, discountValue: number, startsAt: unknown, endsAt: unknown, status: PromotionStatus, derivedState: PromotionDerivedState, minOrderAmountMinorUnits: number | null, minWeightGrams: number | null, serviceId: string | null, usageLimit: number | null, perCustomerLimit: number | null, redemptionCount: number, createdAt: unknown, updatedAt: unknown } | null };
+
+export type CreatePromotionMutationVariables = Exact<{
+  input: CreatePromotionInput;
+}>;
+
+
+export type CreatePromotionMutation = { createPromotion: { id: string, name: string, code: string | null, discountType: PromotionDiscountType, discountValue: number, startsAt: unknown, endsAt: unknown, status: PromotionStatus, derivedState: PromotionDerivedState, minOrderAmountMinorUnits: number | null, minWeightGrams: number | null, serviceId: string | null, usageLimit: number | null, perCustomerLimit: number | null, redemptionCount: number, createdAt: unknown, updatedAt: unknown } };
+
+export type UpdatePromotionMutationVariables = Exact<{
+  id: string | number;
+  input: UpdatePromotionInput;
+}>;
+
+
+export type UpdatePromotionMutation = { updatePromotion: { id: string, name: string, code: string | null, discountType: PromotionDiscountType, discountValue: number, startsAt: unknown, endsAt: unknown, status: PromotionStatus, derivedState: PromotionDerivedState, minOrderAmountMinorUnits: number | null, minWeightGrams: number | null, serviceId: string | null, usageLimit: number | null, perCustomerLimit: number | null, redemptionCount: number, createdAt: unknown, updatedAt: unknown } };
+
+export type DeactivatePromotionMutationVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type DeactivatePromotionMutation = { deactivatePromotion: { id: string, name: string, code: string | null, discountType: PromotionDiscountType, discountValue: number, startsAt: unknown, endsAt: unknown, status: PromotionStatus, derivedState: PromotionDerivedState, minOrderAmountMinorUnits: number | null, minWeightGrams: number | null, serviceId: string | null, usageLimit: number | null, perCustomerLimit: number | null, redemptionCount: number, createdAt: unknown, updatedAt: unknown } };
+
+export type ReactivatePromotionMutationVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type ReactivatePromotionMutation = { reactivatePromotion: { id: string, name: string, code: string | null, discountType: PromotionDiscountType, discountValue: number, startsAt: unknown, endsAt: unknown, status: PromotionStatus, derivedState: PromotionDerivedState, minOrderAmountMinorUnits: number | null, minWeightGrams: number | null, serviceId: string | null, usageLimit: number | null, perCustomerLimit: number | null, redemptionCount: number, createdAt: unknown, updatedAt: unknown } };
+
+export type SelectablePromotionsForLaundryOrderQueryVariables = Exact<{
+  laundryOrderId: string | number;
+}>;
+
+
+export type SelectablePromotionsForLaundryOrderQuery = { selectablePromotionsForLaundryOrder: Array<{ id: string, name: string, code: string | null, discountType: PromotionDiscountType, discountValue: number, startsAt: unknown, endsAt: unknown, status: PromotionStatus, derivedState: PromotionDerivedState, minOrderAmountMinorUnits: number | null, minWeightGrams: number | null, serviceId: string | null, usageLimit: number | null, perCustomerLimit: number | null, redemptionCount: number, createdAt: unknown, updatedAt: unknown }> | null };
+
+export type LaundryOrderAppliedPromotionQueryVariables = Exact<{
+  laundryOrderId: string | number;
+}>;
+
+
+export type LaundryOrderAppliedPromotionQuery = { laundryOrderAppliedPromotion: { id: string, laundryOrderId: string, promotionId: string | null, name: string, code: string | null, discountType: PromotionDiscountType, discountValue: number, discountBaseMinorUnits: number, discountMinorUnits: number, appliedAt: unknown, removedAt: unknown } | null };
+
+export type ApplyPromotionToLaundryOrderMutationVariables = Exact<{
+  input: ApplyPromotionToLaundryOrderInput;
+}>;
+
+
+export type ApplyPromotionToLaundryOrderMutation = { applyPromotionToLaundryOrder: { id: string, laundryOrderId: string, promotionId: string | null, name: string, code: string | null, discountType: PromotionDiscountType, discountValue: number, discountBaseMinorUnits: number, discountMinorUnits: number, appliedAt: unknown, removedAt: unknown } };
+
+export type RemovePromotionFromLaundryOrderMutationVariables = Exact<{
+  laundryOrderId: string | number;
+}>;
+
+
+export type RemovePromotionFromLaundryOrderMutation = { removePromotionFromLaundryOrder: { id: string, laundryOrderId: string, promotionId: string | null, name: string, code: string | null, discountType: PromotionDiscountType, discountValue: number, discountBaseMinorUnits: number, discountMinorUnits: number, appliedAt: unknown, removedAt: unknown } };
+
 export type CustomerPropertiesQueryVariables = Exact<{
   customerId: string | number;
   paging?: OffsetPaging | null | undefined;
@@ -1410,6 +1578,8 @@ export const InvoiceDetailFragmentDoc = gql`
   customerId
   subtotalMinorUnits
   discountMinorUnits
+  discountDescription
+  appliedPromotionId
   amountPaidMinorUnits
   paymentTerms
   dueDate
@@ -1596,6 +1766,42 @@ export const LaundryLogisticsLegFragmentDoc = gql`
   }
 }
     ${LaundryLogisticsStaffFragmentDoc}`;
+export const PromotionRowFragmentDoc = gql`
+    fragment PromotionRow on Promotion {
+  id
+  name
+  code
+  discountType
+  discountValue
+  startsAt
+  endsAt
+  status
+  derivedState
+  minOrderAmountMinorUnits
+  minWeightGrams
+  serviceId
+  usageLimit
+  perCustomerLimit
+  redemptionCount
+  createdAt
+  updatedAt
+}
+    `;
+export const AppliedPromotionDetailFragmentDoc = gql`
+    fragment AppliedPromotionDetail on AppliedPromotion {
+  id
+  laundryOrderId
+  promotionId
+  name
+  code
+  discountType
+  discountValue
+  discountBaseMinorUnits
+  discountMinorUnits
+  appliedAt
+  removedAt
+}
+    `;
 export const AddOnsDocument = gql`
     query AddOns($paging: OffsetPaging, $filter: AddOnFilter, $sorting: [AddOnSort!]) {
   addOns(paging: $paging, filter: $filter, sorting: $sorting) {
@@ -1880,6 +2086,8 @@ export const InvoiceForOrderDocument = gql`
       voidedByStaffId
       voidReason
       replacesInvoiceId
+      discountMinorUnits
+      discountDescription
     }
     pageInfo {
       hasNextPage
@@ -4464,6 +4672,386 @@ export function useLogoutMutation(baseOptions?: Apollo.MutationHookOptions<Logou
 export type LogoutMutationHookResult = ReturnType<typeof useLogoutMutation>;
 export type LogoutMutationResult = Apollo.MutationResult<LogoutMutation>;
 export type LogoutMutationOptions = Apollo.BaseMutationOptions<LogoutMutation, LogoutMutationVariables>;
+export const PromotionsDocument = gql`
+    query Promotions($paging: OffsetPaging, $filter: PromotionFilter, $sorting: [PromotionSort!]) {
+  promotions(paging: $paging, filter: $filter, sorting: $sorting) {
+    totalCount
+    pageInfo {
+      hasNextPage
+      hasPreviousPage
+    }
+    nodes {
+      ...PromotionRow
+    }
+  }
+}
+    ${PromotionRowFragmentDoc}`;
+
+/**
+ * __usePromotionsQuery__
+ *
+ * To run a query within a React component, call `usePromotionsQuery` and pass it any options that fit your needs.
+ * When your component renders, `usePromotionsQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = usePromotionsQuery({
+ *   variables: {
+ *      paging: // value for 'paging'
+ *      filter: // value for 'filter'
+ *      sorting: // value for 'sorting'
+ *   },
+ * });
+ */
+export function usePromotionsQuery(baseOptions?: Apollo.QueryHookOptions<PromotionsQuery, PromotionsQueryVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useQuery<PromotionsQuery, PromotionsQueryVariables>(PromotionsDocument, options);
+      }
+export function usePromotionsLazyQuery(baseOptions?: Apollo.LazyQueryHookOptions<PromotionsQuery, PromotionsQueryVariables>) {
+          const options = {...defaultOptions, ...baseOptions}
+          return Apollo.useLazyQuery<PromotionsQuery, PromotionsQueryVariables>(PromotionsDocument, options);
+        }
+// @ts-ignore
+export function usePromotionsSuspenseQuery(baseOptions?: Apollo.SuspenseQueryHookOptions<PromotionsQuery, PromotionsQueryVariables>): Apollo.UseSuspenseQueryResult<PromotionsQuery, PromotionsQueryVariables>;
+export function usePromotionsSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<PromotionsQuery, PromotionsQueryVariables>): Apollo.UseSuspenseQueryResult<PromotionsQuery | undefined, PromotionsQueryVariables>;
+export function usePromotionsSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<PromotionsQuery, PromotionsQueryVariables>) {
+          const options = baseOptions === Apollo.skipToken ? baseOptions : {...defaultOptions, ...baseOptions}
+          return Apollo.useSuspenseQuery<PromotionsQuery, PromotionsQueryVariables>(PromotionsDocument, options);
+        }
+export type PromotionsQueryHookResult = ReturnType<typeof usePromotionsQuery>;
+export type PromotionsLazyQueryHookResult = ReturnType<typeof usePromotionsLazyQuery>;
+export type PromotionsSuspenseQueryHookResult = ReturnType<typeof usePromotionsSuspenseQuery>;
+export type PromotionsQueryResult = Apollo.QueryResult<PromotionsQuery, PromotionsQueryVariables>;
+export const PromotionDocument = gql`
+    query Promotion($id: ID!) {
+  promotion(id: $id) {
+    ...PromotionRow
+  }
+}
+    ${PromotionRowFragmentDoc}`;
+
+/**
+ * __usePromotionQuery__
+ *
+ * To run a query within a React component, call `usePromotionQuery` and pass it any options that fit your needs.
+ * When your component renders, `usePromotionQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = usePromotionQuery({
+ *   variables: {
+ *      id: // value for 'id'
+ *   },
+ * });
+ */
+export function usePromotionQuery(baseOptions: Apollo.QueryHookOptions<PromotionQuery, PromotionQueryVariables> & ({ variables: PromotionQueryVariables; skip?: boolean; } | { skip: boolean; }) ) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useQuery<PromotionQuery, PromotionQueryVariables>(PromotionDocument, options);
+      }
+export function usePromotionLazyQuery(baseOptions?: Apollo.LazyQueryHookOptions<PromotionQuery, PromotionQueryVariables>) {
+          const options = {...defaultOptions, ...baseOptions}
+          return Apollo.useLazyQuery<PromotionQuery, PromotionQueryVariables>(PromotionDocument, options);
+        }
+// @ts-ignore
+export function usePromotionSuspenseQuery(baseOptions?: Apollo.SuspenseQueryHookOptions<PromotionQuery, PromotionQueryVariables>): Apollo.UseSuspenseQueryResult<PromotionQuery, PromotionQueryVariables>;
+export function usePromotionSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<PromotionQuery, PromotionQueryVariables>): Apollo.UseSuspenseQueryResult<PromotionQuery | undefined, PromotionQueryVariables>;
+export function usePromotionSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<PromotionQuery, PromotionQueryVariables>) {
+          const options = baseOptions === Apollo.skipToken ? baseOptions : {...defaultOptions, ...baseOptions}
+          return Apollo.useSuspenseQuery<PromotionQuery, PromotionQueryVariables>(PromotionDocument, options);
+        }
+export type PromotionQueryHookResult = ReturnType<typeof usePromotionQuery>;
+export type PromotionLazyQueryHookResult = ReturnType<typeof usePromotionLazyQuery>;
+export type PromotionSuspenseQueryHookResult = ReturnType<typeof usePromotionSuspenseQuery>;
+export type PromotionQueryResult = Apollo.QueryResult<PromotionQuery, PromotionQueryVariables>;
+export const CreatePromotionDocument = gql`
+    mutation CreatePromotion($input: CreatePromotionInput!) {
+  createPromotion(input: $input) {
+    ...PromotionRow
+  }
+}
+    ${PromotionRowFragmentDoc}`;
+export type CreatePromotionMutationFn = Apollo.MutationFunction<CreatePromotionMutation, CreatePromotionMutationVariables>;
+
+/**
+ * __useCreatePromotionMutation__
+ *
+ * To run a mutation, you first call `useCreatePromotionMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useCreatePromotionMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [createPromotionMutation, { data, loading, error }] = useCreatePromotionMutation({
+ *   variables: {
+ *      input: // value for 'input'
+ *   },
+ * });
+ */
+export function useCreatePromotionMutation(baseOptions?: Apollo.MutationHookOptions<CreatePromotionMutation, CreatePromotionMutationVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useMutation<CreatePromotionMutation, CreatePromotionMutationVariables>(CreatePromotionDocument, options);
+      }
+export type CreatePromotionMutationHookResult = ReturnType<typeof useCreatePromotionMutation>;
+export type CreatePromotionMutationResult = Apollo.MutationResult<CreatePromotionMutation>;
+export type CreatePromotionMutationOptions = Apollo.BaseMutationOptions<CreatePromotionMutation, CreatePromotionMutationVariables>;
+export const UpdatePromotionDocument = gql`
+    mutation UpdatePromotion($id: ID!, $input: UpdatePromotionInput!) {
+  updatePromotion(id: $id, input: $input) {
+    ...PromotionRow
+  }
+}
+    ${PromotionRowFragmentDoc}`;
+export type UpdatePromotionMutationFn = Apollo.MutationFunction<UpdatePromotionMutation, UpdatePromotionMutationVariables>;
+
+/**
+ * __useUpdatePromotionMutation__
+ *
+ * To run a mutation, you first call `useUpdatePromotionMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useUpdatePromotionMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [updatePromotionMutation, { data, loading, error }] = useUpdatePromotionMutation({
+ *   variables: {
+ *      id: // value for 'id'
+ *      input: // value for 'input'
+ *   },
+ * });
+ */
+export function useUpdatePromotionMutation(baseOptions?: Apollo.MutationHookOptions<UpdatePromotionMutation, UpdatePromotionMutationVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useMutation<UpdatePromotionMutation, UpdatePromotionMutationVariables>(UpdatePromotionDocument, options);
+      }
+export type UpdatePromotionMutationHookResult = ReturnType<typeof useUpdatePromotionMutation>;
+export type UpdatePromotionMutationResult = Apollo.MutationResult<UpdatePromotionMutation>;
+export type UpdatePromotionMutationOptions = Apollo.BaseMutationOptions<UpdatePromotionMutation, UpdatePromotionMutationVariables>;
+export const DeactivatePromotionDocument = gql`
+    mutation DeactivatePromotion($id: ID!) {
+  deactivatePromotion(id: $id) {
+    ...PromotionRow
+  }
+}
+    ${PromotionRowFragmentDoc}`;
+export type DeactivatePromotionMutationFn = Apollo.MutationFunction<DeactivatePromotionMutation, DeactivatePromotionMutationVariables>;
+
+/**
+ * __useDeactivatePromotionMutation__
+ *
+ * To run a mutation, you first call `useDeactivatePromotionMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useDeactivatePromotionMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [deactivatePromotionMutation, { data, loading, error }] = useDeactivatePromotionMutation({
+ *   variables: {
+ *      id: // value for 'id'
+ *   },
+ * });
+ */
+export function useDeactivatePromotionMutation(baseOptions?: Apollo.MutationHookOptions<DeactivatePromotionMutation, DeactivatePromotionMutationVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useMutation<DeactivatePromotionMutation, DeactivatePromotionMutationVariables>(DeactivatePromotionDocument, options);
+      }
+export type DeactivatePromotionMutationHookResult = ReturnType<typeof useDeactivatePromotionMutation>;
+export type DeactivatePromotionMutationResult = Apollo.MutationResult<DeactivatePromotionMutation>;
+export type DeactivatePromotionMutationOptions = Apollo.BaseMutationOptions<DeactivatePromotionMutation, DeactivatePromotionMutationVariables>;
+export const ReactivatePromotionDocument = gql`
+    mutation ReactivatePromotion($id: ID!) {
+  reactivatePromotion(id: $id) {
+    ...PromotionRow
+  }
+}
+    ${PromotionRowFragmentDoc}`;
+export type ReactivatePromotionMutationFn = Apollo.MutationFunction<ReactivatePromotionMutation, ReactivatePromotionMutationVariables>;
+
+/**
+ * __useReactivatePromotionMutation__
+ *
+ * To run a mutation, you first call `useReactivatePromotionMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useReactivatePromotionMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [reactivatePromotionMutation, { data, loading, error }] = useReactivatePromotionMutation({
+ *   variables: {
+ *      id: // value for 'id'
+ *   },
+ * });
+ */
+export function useReactivatePromotionMutation(baseOptions?: Apollo.MutationHookOptions<ReactivatePromotionMutation, ReactivatePromotionMutationVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useMutation<ReactivatePromotionMutation, ReactivatePromotionMutationVariables>(ReactivatePromotionDocument, options);
+      }
+export type ReactivatePromotionMutationHookResult = ReturnType<typeof useReactivatePromotionMutation>;
+export type ReactivatePromotionMutationResult = Apollo.MutationResult<ReactivatePromotionMutation>;
+export type ReactivatePromotionMutationOptions = Apollo.BaseMutationOptions<ReactivatePromotionMutation, ReactivatePromotionMutationVariables>;
+export const SelectablePromotionsForLaundryOrderDocument = gql`
+    query SelectablePromotionsForLaundryOrder($laundryOrderId: ID!) {
+  selectablePromotionsForLaundryOrder(laundryOrderId: $laundryOrderId) {
+    ...PromotionRow
+  }
+}
+    ${PromotionRowFragmentDoc}`;
+
+/**
+ * __useSelectablePromotionsForLaundryOrderQuery__
+ *
+ * To run a query within a React component, call `useSelectablePromotionsForLaundryOrderQuery` and pass it any options that fit your needs.
+ * When your component renders, `useSelectablePromotionsForLaundryOrderQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useSelectablePromotionsForLaundryOrderQuery({
+ *   variables: {
+ *      laundryOrderId: // value for 'laundryOrderId'
+ *   },
+ * });
+ */
+export function useSelectablePromotionsForLaundryOrderQuery(baseOptions: Apollo.QueryHookOptions<SelectablePromotionsForLaundryOrderQuery, SelectablePromotionsForLaundryOrderQueryVariables> & ({ variables: SelectablePromotionsForLaundryOrderQueryVariables; skip?: boolean; } | { skip: boolean; }) ) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useQuery<SelectablePromotionsForLaundryOrderQuery, SelectablePromotionsForLaundryOrderQueryVariables>(SelectablePromotionsForLaundryOrderDocument, options);
+      }
+export function useSelectablePromotionsForLaundryOrderLazyQuery(baseOptions?: Apollo.LazyQueryHookOptions<SelectablePromotionsForLaundryOrderQuery, SelectablePromotionsForLaundryOrderQueryVariables>) {
+          const options = {...defaultOptions, ...baseOptions}
+          return Apollo.useLazyQuery<SelectablePromotionsForLaundryOrderQuery, SelectablePromotionsForLaundryOrderQueryVariables>(SelectablePromotionsForLaundryOrderDocument, options);
+        }
+// @ts-ignore
+export function useSelectablePromotionsForLaundryOrderSuspenseQuery(baseOptions?: Apollo.SuspenseQueryHookOptions<SelectablePromotionsForLaundryOrderQuery, SelectablePromotionsForLaundryOrderQueryVariables>): Apollo.UseSuspenseQueryResult<SelectablePromotionsForLaundryOrderQuery, SelectablePromotionsForLaundryOrderQueryVariables>;
+export function useSelectablePromotionsForLaundryOrderSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<SelectablePromotionsForLaundryOrderQuery, SelectablePromotionsForLaundryOrderQueryVariables>): Apollo.UseSuspenseQueryResult<SelectablePromotionsForLaundryOrderQuery | undefined, SelectablePromotionsForLaundryOrderQueryVariables>;
+export function useSelectablePromotionsForLaundryOrderSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<SelectablePromotionsForLaundryOrderQuery, SelectablePromotionsForLaundryOrderQueryVariables>) {
+          const options = baseOptions === Apollo.skipToken ? baseOptions : {...defaultOptions, ...baseOptions}
+          return Apollo.useSuspenseQuery<SelectablePromotionsForLaundryOrderQuery, SelectablePromotionsForLaundryOrderQueryVariables>(SelectablePromotionsForLaundryOrderDocument, options);
+        }
+export type SelectablePromotionsForLaundryOrderQueryHookResult = ReturnType<typeof useSelectablePromotionsForLaundryOrderQuery>;
+export type SelectablePromotionsForLaundryOrderLazyQueryHookResult = ReturnType<typeof useSelectablePromotionsForLaundryOrderLazyQuery>;
+export type SelectablePromotionsForLaundryOrderSuspenseQueryHookResult = ReturnType<typeof useSelectablePromotionsForLaundryOrderSuspenseQuery>;
+export type SelectablePromotionsForLaundryOrderQueryResult = Apollo.QueryResult<SelectablePromotionsForLaundryOrderQuery, SelectablePromotionsForLaundryOrderQueryVariables>;
+export const LaundryOrderAppliedPromotionDocument = gql`
+    query LaundryOrderAppliedPromotion($laundryOrderId: ID!) {
+  laundryOrderAppliedPromotion(laundryOrderId: $laundryOrderId) {
+    ...AppliedPromotionDetail
+  }
+}
+    ${AppliedPromotionDetailFragmentDoc}`;
+
+/**
+ * __useLaundryOrderAppliedPromotionQuery__
+ *
+ * To run a query within a React component, call `useLaundryOrderAppliedPromotionQuery` and pass it any options that fit your needs.
+ * When your component renders, `useLaundryOrderAppliedPromotionQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useLaundryOrderAppliedPromotionQuery({
+ *   variables: {
+ *      laundryOrderId: // value for 'laundryOrderId'
+ *   },
+ * });
+ */
+export function useLaundryOrderAppliedPromotionQuery(baseOptions: Apollo.QueryHookOptions<LaundryOrderAppliedPromotionQuery, LaundryOrderAppliedPromotionQueryVariables> & ({ variables: LaundryOrderAppliedPromotionQueryVariables; skip?: boolean; } | { skip: boolean; }) ) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useQuery<LaundryOrderAppliedPromotionQuery, LaundryOrderAppliedPromotionQueryVariables>(LaundryOrderAppliedPromotionDocument, options);
+      }
+export function useLaundryOrderAppliedPromotionLazyQuery(baseOptions?: Apollo.LazyQueryHookOptions<LaundryOrderAppliedPromotionQuery, LaundryOrderAppliedPromotionQueryVariables>) {
+          const options = {...defaultOptions, ...baseOptions}
+          return Apollo.useLazyQuery<LaundryOrderAppliedPromotionQuery, LaundryOrderAppliedPromotionQueryVariables>(LaundryOrderAppliedPromotionDocument, options);
+        }
+// @ts-ignore
+export function useLaundryOrderAppliedPromotionSuspenseQuery(baseOptions?: Apollo.SuspenseQueryHookOptions<LaundryOrderAppliedPromotionQuery, LaundryOrderAppliedPromotionQueryVariables>): Apollo.UseSuspenseQueryResult<LaundryOrderAppliedPromotionQuery, LaundryOrderAppliedPromotionQueryVariables>;
+export function useLaundryOrderAppliedPromotionSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<LaundryOrderAppliedPromotionQuery, LaundryOrderAppliedPromotionQueryVariables>): Apollo.UseSuspenseQueryResult<LaundryOrderAppliedPromotionQuery | undefined, LaundryOrderAppliedPromotionQueryVariables>;
+export function useLaundryOrderAppliedPromotionSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<LaundryOrderAppliedPromotionQuery, LaundryOrderAppliedPromotionQueryVariables>) {
+          const options = baseOptions === Apollo.skipToken ? baseOptions : {...defaultOptions, ...baseOptions}
+          return Apollo.useSuspenseQuery<LaundryOrderAppliedPromotionQuery, LaundryOrderAppliedPromotionQueryVariables>(LaundryOrderAppliedPromotionDocument, options);
+        }
+export type LaundryOrderAppliedPromotionQueryHookResult = ReturnType<typeof useLaundryOrderAppliedPromotionQuery>;
+export type LaundryOrderAppliedPromotionLazyQueryHookResult = ReturnType<typeof useLaundryOrderAppliedPromotionLazyQuery>;
+export type LaundryOrderAppliedPromotionSuspenseQueryHookResult = ReturnType<typeof useLaundryOrderAppliedPromotionSuspenseQuery>;
+export type LaundryOrderAppliedPromotionQueryResult = Apollo.QueryResult<LaundryOrderAppliedPromotionQuery, LaundryOrderAppliedPromotionQueryVariables>;
+export const ApplyPromotionToLaundryOrderDocument = gql`
+    mutation ApplyPromotionToLaundryOrder($input: ApplyPromotionToLaundryOrderInput!) {
+  applyPromotionToLaundryOrder(input: $input) {
+    ...AppliedPromotionDetail
+  }
+}
+    ${AppliedPromotionDetailFragmentDoc}`;
+export type ApplyPromotionToLaundryOrderMutationFn = Apollo.MutationFunction<ApplyPromotionToLaundryOrderMutation, ApplyPromotionToLaundryOrderMutationVariables>;
+
+/**
+ * __useApplyPromotionToLaundryOrderMutation__
+ *
+ * To run a mutation, you first call `useApplyPromotionToLaundryOrderMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useApplyPromotionToLaundryOrderMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [applyPromotionToLaundryOrderMutation, { data, loading, error }] = useApplyPromotionToLaundryOrderMutation({
+ *   variables: {
+ *      input: // value for 'input'
+ *   },
+ * });
+ */
+export function useApplyPromotionToLaundryOrderMutation(baseOptions?: Apollo.MutationHookOptions<ApplyPromotionToLaundryOrderMutation, ApplyPromotionToLaundryOrderMutationVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useMutation<ApplyPromotionToLaundryOrderMutation, ApplyPromotionToLaundryOrderMutationVariables>(ApplyPromotionToLaundryOrderDocument, options);
+      }
+export type ApplyPromotionToLaundryOrderMutationHookResult = ReturnType<typeof useApplyPromotionToLaundryOrderMutation>;
+export type ApplyPromotionToLaundryOrderMutationResult = Apollo.MutationResult<ApplyPromotionToLaundryOrderMutation>;
+export type ApplyPromotionToLaundryOrderMutationOptions = Apollo.BaseMutationOptions<ApplyPromotionToLaundryOrderMutation, ApplyPromotionToLaundryOrderMutationVariables>;
+export const RemovePromotionFromLaundryOrderDocument = gql`
+    mutation RemovePromotionFromLaundryOrder($laundryOrderId: ID!) {
+  removePromotionFromLaundryOrder(laundryOrderId: $laundryOrderId) {
+    ...AppliedPromotionDetail
+  }
+}
+    ${AppliedPromotionDetailFragmentDoc}`;
+export type RemovePromotionFromLaundryOrderMutationFn = Apollo.MutationFunction<RemovePromotionFromLaundryOrderMutation, RemovePromotionFromLaundryOrderMutationVariables>;
+
+/**
+ * __useRemovePromotionFromLaundryOrderMutation__
+ *
+ * To run a mutation, you first call `useRemovePromotionFromLaundryOrderMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useRemovePromotionFromLaundryOrderMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [removePromotionFromLaundryOrderMutation, { data, loading, error }] = useRemovePromotionFromLaundryOrderMutation({
+ *   variables: {
+ *      laundryOrderId: // value for 'laundryOrderId'
+ *   },
+ * });
+ */
+export function useRemovePromotionFromLaundryOrderMutation(baseOptions?: Apollo.MutationHookOptions<RemovePromotionFromLaundryOrderMutation, RemovePromotionFromLaundryOrderMutationVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useMutation<RemovePromotionFromLaundryOrderMutation, RemovePromotionFromLaundryOrderMutationVariables>(RemovePromotionFromLaundryOrderDocument, options);
+      }
+export type RemovePromotionFromLaundryOrderMutationHookResult = ReturnType<typeof useRemovePromotionFromLaundryOrderMutation>;
+export type RemovePromotionFromLaundryOrderMutationResult = Apollo.MutationResult<RemovePromotionFromLaundryOrderMutation>;
+export type RemovePromotionFromLaundryOrderMutationOptions = Apollo.BaseMutationOptions<RemovePromotionFromLaundryOrderMutation, RemovePromotionFromLaundryOrderMutationVariables>;
 export const CustomerPropertiesDocument = gql`
     query CustomerProperties($customerId: ID!, $paging: OffsetPaging, $filter: PropertyFilter) {
   customerProperties(customerId: $customerId, paging: $paging, filter: $filter) {

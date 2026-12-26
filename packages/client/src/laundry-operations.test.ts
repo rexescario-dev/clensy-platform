@@ -131,6 +131,8 @@ describe('laundry operations', () => {
         'voidedByStaffId',
         'voidReason',
         'replacesInvoiceId',
+        'discountMinorUnits',
+        'discountDescription',
       ],
     ]);
     expect(selectionsUnder(InvoiceForOrderDocument, 'pageInfo')).toEqual([['hasNextPage']]);
@@ -145,6 +147,16 @@ describe('laundry operations', () => {
   it('selects intakeMethod on the order row and detail', () => {
     expect(fieldNames(LaundryOrderDocument)).toContain('intakeMethod');
     expect(fieldNames(LaundryOrdersDocument)).toContain('intakeMethod');
+  });
+
+  // #40 §4.8, §4.12: the invoice views show the discount row with its
+  // description, so the detail fragment carries both new invoice fields.
+  it('selects the promotion discount fields on the invoice detail', () => {
+    const detail = InvoiceDetailFragmentDoc.definitions.find(
+      (definition) => definition.kind === 'FragmentDefinition' && definition.name.value === 'InvoiceDetail',
+    );
+    const selected = detail?.kind === 'FragmentDefinition' ? detail.selectionSet.selections.map(print) : [];
+    expect(selected).toEqual(expect.arrayContaining(['discountMinorUnits', 'discountDescription', 'appliedPromotionId']));
   });
 
   it('selects kind on every invoice line', () => {
