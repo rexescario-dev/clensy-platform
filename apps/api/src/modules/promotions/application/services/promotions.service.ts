@@ -1,6 +1,5 @@
 import {
   BadRequestException,
-  ConflictException,
   Inject,
   Injectable,
   NotFoundException,
@@ -13,6 +12,7 @@ import type { JsonValue } from '../../../../platform/audit/domain/json-value';
 import { runAuditInTransaction } from '../../../../platform/audit/infrastructure/audit-logger.service';
 import { isPostgresUniqueViolation } from '../../../../platform/database/unique-violation';
 import { badRequestWithReason } from '../../../../platform/errors/bad-request-with-reason';
+import { conflictWithReason } from '../../../../platform/errors/conflict-with-reason';
 import { ServicesService } from '../../../catalog/application/services/services.service';
 import { Promotion } from '../../domain/promotion';
 import {
@@ -252,7 +252,12 @@ export class PromotionsService {
       return await write();
     } catch (error) {
       if (isPostgresUniqueViolation(error, UQ_PROMOTION_TENANT_CODE)) {
-        throw conflictWithReason(PromotionRefusalReason.PROMOTION_CODE_TAKEN);
+        throw conflictWithReason(
+          PROMOTION_REFUSAL_MESSAGES[
+            PromotionRefusalReason.PROMOTION_CODE_TAKEN
+          ],
+          PromotionRefusalReason.PROMOTION_CODE_TAKEN,
+        );
       }
       throw error;
     }
@@ -287,18 +292,6 @@ function auditFields(promotion: Promotion): Record<string, JsonValue> {
 // Dates are ISO strings in audit metadata (plan P12).
 function auditValue(value: Date | number | string | null): JsonValue {
   return value instanceof Date ? value.toISOString() : value;
-}
-
-// The 409 counterpart of `badRequestWithReason` (#272 §5.2): Nest's usual
-// ConflictException body plus `reason`, so GraphQL clients read it at
-// `extensions.originalError.reason`.
-function conflictWithReason(reason: PromotionRefusalReason): ConflictException {
-  return new ConflictException({
-    error: 'Conflict',
-    message: PROMOTION_REFUSAL_MESSAGES[reason],
-    reason,
-    statusCode: 409,
-  });
 }
 
 function refusal(reason: PromotionRefusalReason): BadRequestException {
