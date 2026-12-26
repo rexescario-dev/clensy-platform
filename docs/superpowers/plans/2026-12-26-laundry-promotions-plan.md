@@ -430,3 +430,63 @@ Pre-start checks, 2026-12-26:
 2. **Spec.** Revision 3, SHA-256 `e13f67a4cb4cdaec656194670eee720e424696deb266469303bbd8a28f5ef58c`, unchanged.
 3. **Branch and worktree.** `feat/40-promotions` in `.worktrees/40`. Its merge base is `d808d95`, which is still `origin/main`. The tree was clean, and the only commits were the four spec commits ending at `df20287`.
 4. **Authority.** This plan governs execution; the spec governs product semantics.
+
+Execution, 2026-12-26: subagent-driven. Each task had a fresh implementer, then a separate task reviewer that read the brief, the report and the diff; a fix round followed where a review found something worth fixing. Every task review approved; none found a Critical or Important issue. Rulings and parked Minor findings are in the ledger, archived with the evidence.
+
+| Task | Commits | Task review | Notes |
+| --- | --- | --- | --- |
+| 0 Baseline | none | n/a | All nine full checks exit 0 on `c9ad429`: e2e 905 passed, 1 skipped; release gate 12/12. |
+| 1 Domain | `e722d86`, `81fce8c` | Approved; fix round for 2 Minor | Snapshot fields use the spec's names; the optional integers are capped at int4. |
+| 2 Eligibility | `5fa8c79`, `0936d4d` | Approved; fix round for 3 Minor | Every adjacent rule pair is pinned. A swap of rules 13 and 14 fails 1 test, and the swap is not committed. |
+| 3 Billable rule | `cba1a7f` | Approved | Break run C1 below. |
+| 4 Persistence | `0ea213c` | Approved | Ruling: the world's applied promotion is on a new priced order, `world.promotionOrderId`. `world.laundryOrderId` is unpriced and cannot satisfy A3. |
+| 5 Laundry reads | `afb2b86` | Approved | An order has one base-service line, by construction. |
+| 6 Management | `24b8dee` | Approved | The 409 with a reason uses a private `conflictWithReason`; the repository had no existing helper. |
+| 7 Apply and remove | `d99a85d`, `890874b` | Approved; fix round for 3 Minor | Every path locks the order, then the promotion, so none can deadlock. The count changes only by SQL ±1. |
+| 8 Invoicing | `3eae79d` | Approved | Break run C2 below. Repricing after apply cannot happen, because `price()` runs once per order. |
+| 9 GraphQL and guards | `e92354c`, `6fae5d9` | Approved; fix round for 2 Minor | Counts are 88, 30/55 and 90. A role break that adds `CUSTOMER_SUPPORT` to the apply roles fails the gate, A1 and the unit role spec. |
+| 10 Concurrency | `ed96863` | Approved | Break runs K1–K10 below. |
+| 11 Client and web | `e3897c0`, `43f3b12`, `4ffbd21`, `56f6af3`, `dd2c155` | Approved; fix round for 6 Minor | Checked in a real browser: Playwright, America/New_York, `slice40_test` only, desktop 1280 and phone 390. 23:30 Manila shows back as 23:30. |
+| 12 Docs | `959cb50` | Part of M7 | Seven docs updated, as listed in "Files". |
+
+**Full checks on `959cb50`**, all exit 0, with evidence in `evidence/task12/`:
+- `pnpm lint`, which left the tree clean;
+- `pnpm test`: 10 of 10 tasks, including 2,027 API unit tests and 87 web files;
+- `tsc --noEmit` for the API and for the web;
+- the packages build;
+- `build:graphiql`;
+- API e2e without the release gate: 997 passed and 1 skipped, of 83 suites;
+- the release gate: 12/12;
+- `pnpm --filter web build`.
+
+Under `migrations/`, only `1791302400000-CreatePromotions.ts` is added. Of "Must stay untouched", only `loyalty/tests/loyalty.import-boundary.spec.ts` changed. It is test code that G1 requires, and the Task 6 review accepted it. No production code in those areas changed.
+
+**Characterization break runs.** None of the breaks is committed. Each was reverted, and the revert was checked with `git diff`.
+- **C1:** `orderBillability` treats CANCELLED as billable. Both assigned tests failed: R5's CANCELLED case (expected `EXCLUDED_STATUS`, received `BILLABLE`), and the e2e "rejects generation for a cancelled order and creates no invoice" (`billing.e2e-spec.ts:381`).
+- **C2:** generation writes a discount of 1 when no promotion is applied. `billing.e2e-spec.ts:224` failed (expected 0, received 1). E7 did not exist yet when this ran; it was added in Task 9.
+- **K1–K10:** all six breaks in the table were run against their assigned tests, and each made its test fail. Three failed by the expected failure route this plan lists, rather than at the named assertion:
+  - K5a and K7 failed at the waiter count.
+  - K10 failed on the database CHECK with a `QueryFailedError`.
+  - K5b failed at `waitForLockWaiters(1)`, where it saw 0, not at `(2)`. The cause is the one the table names: the apply is refused without queuing. Only the point of failure differs.
+- **K4b** still passes under "apply skips the order lock". The composite FK takes `FOR KEY SHARE` on the order, so the apply still runs before generation. K4a fails as the table names.
+- **The K6 and K10 breaks were adapted, and each removes the same protection:**
+  - K6 increments in a separate transaction after the rollback; inside the transaction it would deadlock on its own lock.
+  - K10 merges the input onto a row read before the lock.
+
+**Test-first exceptions:**
+- `promotion.resolvers.spec.ts` (Task 9) was written after the implementation. Its role cases are proved by the role break run.
+- Three tests pin behavior that was already correct, so they passed on their first run:
+  - the `startsAt` sort test (Task 9);
+  - the null-`promotionId` test (Task 7);
+  - the capped-fixed-amount test (Task 11).
+
+**Remaining risks and parked findings:**
+- The database has no CHECK for the code's 3-character minimum or a non-empty name; the application enforces both.
+- The pg `DeprecationWarning` and the `42883` noise in the e2e output are in the baseline too, so they are not from this slice.
+- If an invoice is generated in another tab, the order page keeps showing the apply form until it refetches. The refusal message is still correct.
+- Candidates for M8: the fourth copy of the lock-holder body in `row-lock-holder.ts`, the module-private `conflictWithReason`, and the placement of laundry's promotion reads in the service.
+- `docs/superpowers/README.md` already miscounted plans before this slice.
+
+**Closeout inventory update:**
+- `slice40_test` was created in Task 0. It also holds the browser-check data from Task 11: two admins and their fixtures.
+- The remote branch has not been created.
