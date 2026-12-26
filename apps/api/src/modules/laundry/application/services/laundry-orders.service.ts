@@ -122,7 +122,10 @@ export class LaundryOrdersService {
     return this.orderRepository.findOneBy({ id, tenantId });
   }
 
-  // ---- weigh -----------------------------------------------------------
+  // ---- narrow reads for other modules (promotions, billing, logistics) ---
+  // `function-order` sorts public methods by name, so the promotion reads
+  // (`getOrderForPromotion`, `lockOrderForPromotion`) share this section with
+  // the billing and logistics reads between them.
 
   // The same projection without a lock, for the selection list (#40 P3).
   async getOrderForPromotion(
