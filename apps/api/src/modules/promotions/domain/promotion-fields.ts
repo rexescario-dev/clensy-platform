@@ -6,6 +6,9 @@ import { BASIS_POINTS } from './promotion-discount';
 export const PROMOTION_NAME_MAX_LENGTH = 100;
 export const PROMOTION_CODE_MIN_LENGTH = 3;
 export const PROMOTION_CODE_MAX_LENGTH = 32;
+// The apply-by-code input (plan P10): 1-64 characters after trimming, with
+// no format check, so an unknown code of any shape is a lookup miss.
+export const PROMOTION_APPLY_CODE_MAX_LENGTH = 64;
 // Largest int4: the column type and the GraphQL Int.
 export const MAX_INT32 = 2_147_483_647;
 export const MAX_MINOR_UNITS = MAX_INT32;

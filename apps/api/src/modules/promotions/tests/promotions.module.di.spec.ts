@@ -10,6 +10,7 @@ import { ServicesService } from '../../catalog/application/services/services.ser
 import { CatalogModule } from '../../catalog/catalog.module';
 import { LaundryOrdersService } from '../../laundry/application/services/laundry-orders.service';
 import { LaundryModule } from '../../laundry/laundry.module';
+import { PromotionApplicationService } from '../application/services/promotion-application.service';
 import { PromotionsService } from '../application/services/promotions.service';
 import { AppliedPromotionEntity } from '../infrastructure/persistence/applied-promotion.entity';
 import { PromotionEntity } from '../infrastructure/persistence/promotion.entity';
@@ -72,6 +73,14 @@ describe('PromotionsModule — module-internal DI wiring', () => {
     expect(service).toBeInstanceOf(PromotionsService);
     // Element access reaches the private constructor parameters.
     expect(service['services']).toBe(moduleRef.get(ServicesService));
+    expect(service['auditLogger']).toBe(moduleRef.get(AUDIT_LOGGER));
+  });
+
+  it('resolves PromotionApplicationService with laundry, billing and AUDIT_LOGGER', () => {
+    const service = moduleRef.get(PromotionApplicationService);
+    expect(service).toBeInstanceOf(PromotionApplicationService);
+    expect(service['laundryOrders']).toBe(moduleRef.get(LaundryOrdersService));
+    expect(service['invoices']).toBe(moduleRef.get(InvoicesService));
     expect(service['auditLogger']).toBe(moduleRef.get(AUDIT_LOGGER));
   });
 
