@@ -501,3 +501,24 @@ Under `migrations/`, only `1791302400000-CreatePromotions.ts` is added. Of "Must
 2. **C2 against E7.** The C2 break (`?? 1`) was re-run once E7 existed. Both assigned tests failed because of it: `billing.e2e-spec.ts:224` (expected 0, received 1) and E7 (`promotions-billing.e2e-spec.ts:630`). B1 failed as well.
    - The break was reverted, and `git diff -- apps/api/src` is empty. Evidence: `evidence/task8/c2-break-rerun.txt`.
 3. **Declared extra.** Commit `4ffbd21` refactors `apps/web/lib/graphql-error-message.ts` and `use-generate-laundry-invoice.ts`, which are not in "Files". It moves the #272 reason reader into one shared helper, so the promotion section reads refusal reasons the same way invoice generation does (§4.10). Behavior is unchanged; the Task 11 review confirmed this.
+
+## M7 record
+
+Independent review, as `CLAUDE.md` requires for application code, authorization, tenant isolation and schema. A fresh agent on the most capable model that implemented none of this change reviewed it read-only against the Accepted spec (revision 3, SHA-256 verified), this Accepted plan and the branch diff `d808d95..`. Its full record, with the outcome templates and Slice Completion Reports, is `m7-review.md` in the evidence archive.
+
+- **Round 1**, on `a3f0f05`: **Returned for Revision**. Its only blocking finding was verification: K4b had no valid break run, and the C2 break had never run against E7. It found no code defect. It verified:
+  - the financial invariants (P1, A1–A3, D1–D4);
+  - the lock order, with no deadlock cycle;
+  - roles that match §4.9 exactly;
+  - tenant isolation and the guard counts;
+  - the migration;
+  - the module edges;
+  - Tasks 0–12, all covered.
+- **M6 fix**, evidence only: see "M7 round 1" in the M6 record. The code is unchanged.
+- **Round 2**, on `d426390`: **Approved for merge**, with no merge blockers. `959cb50..d426390` touches only this plan. The K4b and C2 break runs are valid, and the declared extra `4ffbd21` closes that round 1 observation. The reviewer recommends that the M6 record suffices for the added K4b break, with no M4/M5 amendment. That is for the owner to confirm.
+- **Non-blocking observations:**
+  - `PromotionType` also makes `id`, `startsAt` and `createdAt` filterable, a side effect of nestjs-query sorting.
+  - `promotion.resolvers.spec.ts` was written after the implementation.
+  - Remove and `AppliedDiscountReader` read the single in-effect row with `findOne`, which a future stacking slice must revisit.
+  - The parked items and M8 candidates in the M6 record remain open.
+- **Gate:** approval authorizes no push, PR or merge. Those wait for the owner, and then the merge preflight.
