@@ -54,6 +54,8 @@ const INVOICE = {
   voidedByStaffId: null,
   amountDueMinorUnits: 45000,
   amountPaidMinorUnits: 0,
+  discountDescription: null,
+  discountMinorUnits: 0,
   invoiceNumber: 'INV-2026-000001',
   issueDate: '2026-12-01T00:00:00Z',
   paymentStatus: 'UNPAID',
@@ -79,6 +81,13 @@ const REFUNDABLE_PAYMENT = {
   type: 'PAYMENT',
 } as const;
 
+// #40: an invoice that carries an applied promotion's discount.
+type CardInvoice = Omit<typeof INVOICE, 'discountDescription' | 'discountMinorUnits' | 'totalMinorUnits'> & {
+  discountDescription: string | null;
+  discountMinorUnits: number;
+  totalMinorUnits: number;
+};
+
 const EXPLANATION =
   'The order must be marked paid before processing starts. That is separate from the invoice payment status.';
 
@@ -97,7 +106,7 @@ function invoiceCard(
     failure?: 'generic' | 'totalTooLarge' | null;
     generating?: boolean;
     hasMoreInvoices?: boolean;
-    invoice?: typeof INVOICE;
+    invoice?: CardInvoice;
     lock?: LaundryMutationLock;
     payments?: unknown[];
     role?: Role;
@@ -292,6 +301,20 @@ describe('LaundryInvoiceCard', () => {
     // ANALYST may read payments but neither record nor refund.
     expect(html).not.toContain('Record payment');
     expect(refundButtonNames(html)).toEqual([]);
+  });
+
+  // #40 W7 (spec §4.12): the invoice's discount row, with its description,
+  // only above 0.
+  it('shows the discount row with its description only when the invoice has a discount', () => {
+    const plain = invoiceCard('invoice', { invoice: INVOICE });
+    expect(plain).not.toContain('Discount');
+    const html = invoiceCard('invoice', {
+      invoice: { ...INVOICE, discountDescription: 'Welcome 10% (WELCOME10)', discountMinorUnits: 4500, totalMinorUnits: 40500 },
+    });
+    const facts = html.slice(0, html.search(/<h4[^>]*>Payments<\/h4>/));
+    expect(facts).toMatch(/<dt[^>]*>Discount<\/dt>/);
+    expect(facts).toMatch(/<span data-discount-amount="[^"]*">₱45.00<\/span>/);
+    expect(facts).toMatch(/<span[^>]*data-discount-description="[^"]*"[^>]*>Welcome 10% \(WELCOME10\)<\/span>/);
   });
 
   it('FINANCE may refund the same refundable payment (positive control for case 5, #232)', () => {

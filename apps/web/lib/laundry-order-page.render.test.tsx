@@ -117,6 +117,8 @@ vi.mock('@clensy/client', () => ({
     return { data: undefined, error: undefined, loading: false };
   },
   useAdminsQuery: () => ({ data: undefined }),
+  // #40: the Promotion section; no promotion is applied or selectable.
+  useApplyPromotionToLaundryOrderMutation: () => [vi.fn(), { loading: false }],
   // #42 Task 14: the Logistics section; a static render sends no mutation.
   useAssignableLaundryLogisticsStaffQuery: () => ({ data: undefined, error: undefined, loading: false }),
   useAssignLaundryLogisticsStaffMutation: () => [vi.fn(), { loading: false }],
@@ -182,6 +184,12 @@ vi.mock('@clensy/client', () => ({
       refetch: () => Promise.resolve(),
     };
   },
+  useLaundryOrderAppliedPromotionQuery: () => ({
+    data: { laundryOrderAppliedPromotion: null },
+    error: undefined,
+    loading: false,
+    refetch: () => Promise.resolve(),
+  }),
   useLaundryOrderQuery: (options: { fetchPolicy?: string; skip?: boolean; variables?: unknown }) => {
     page.orderOptions.push(options);
     if (options.skip) return { data: undefined, error: undefined, loading: false, refetch: () => Promise.resolve() };
@@ -211,7 +219,14 @@ vi.mock('@clensy/client', () => ({
   useRefundInvoicePaymentMutation: () => [vi.fn(), { loading: false }],
   useRefundLaundryOrderMutation: () => [() => Promise.resolve({ data: {} }), { loading: false }],
   useRejectLaundryOrderMutation: () => [() => Promise.resolve({ data: {} }), { loading: false }],
+  useRemovePromotionFromLaundryOrderMutation: () => [vi.fn(), { loading: false }],
   useScheduleLaundryLogisticsLegMutation: () => [vi.fn(), { loading: false }],
+  useSelectablePromotionsForLaundryOrderQuery: () => ({
+    data: { selectablePromotionsForLaundryOrder: [] },
+    error: undefined,
+    loading: false,
+    refetch: () => Promise.resolve(),
+  }),
   useServicesQuery: (options: unknown) => {
     page.servicesCalls.push(options);
     return { data: undefined, error: undefined, loading: false };
@@ -326,28 +341,29 @@ describe('laundry order page', () => {
     expect(html).toContain('₱450.00');
   });
 
-  it('renders the section nav and eight sections in order, Logistics after Overview for a DELIVERY order', async () => {
+  // #40 plan P13: Promotion follows Price once the order is priced.
+  it('renders the section nav and nine sections in order, Logistics after Overview for a priced DELIVERY order', async () => {
     const html = await renderPage();
     expect(html).toContain('<nav aria-label="Order sections">');
     expect(html).toContain('<ul class="flex gap-3 overflow-x-auto">');
-    const names = ['overview', 'logistics', 'weighing', 'services', 'price', 'invoice', 'actions', 'activity'];
+    const names = ['overview', 'logistics', 'weighing', 'services', 'price', 'promotion', 'invoice', 'actions', 'activity'];
     const positions = names.map((name) => html.indexOf(`href="#laundry-order-${name}"`));
     expect(positions.every((position) => position > -1)).toBe(true);
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);
-    expect(count(html, '<h2')).toBe(8);
-    for (const heading of ['Overview', 'Logistics', 'Weighing', 'Services', 'Price', 'Invoice and payment', 'Actions', 'Activity']) {
+    expect(count(html, '<h2')).toBe(9);
+    for (const heading of ['Overview', 'Logistics', 'Weighing', 'Services', 'Price', 'Promotion', 'Invoice and payment', 'Actions', 'Activity']) {
       expect(html).toContain(`<h2 class="text-base font-semibold text-slate-900">${heading}</h2>`);
     }
-    expect(count(html, 'class="scroll-mt-6"')).toBe(8);
+    expect(count(html, 'class="scroll-mt-6"')).toBe(9);
     expect(page.legsOptions[0]).toMatchObject({ skip: false, variables: { laundryOrderId: ID } });
   });
 
-  it('renders seven sections, with no Logistics link or request, for a drop-off PICKUP order', async () => {
+  it('renders eight sections, with no Logistics link or request, for a priced drop-off PICKUP order', async () => {
     page.order = order({ fulfillmentType: 'PICKUP', intakeMethod: 'DROP_OFF' });
     const html = await renderPage();
     expect(html).not.toContain('href="#laundry-order-logistics"');
     expect(html).not.toContain('id="laundry-order-logistics"');
-    expect(count(html, '<h2')).toBe(7);
+    expect(count(html, '<h2')).toBe(8);
     expect(page.legsOptions.every((options) => options.skip === true)).toBe(true);
   });
 
@@ -383,6 +399,9 @@ describe('laundry order page', () => {
     expect(section(html, 'services')).not.toContain('No services selected yet.');
     expect(section(html, 'price')).toContain('Price is available after the order is weighed and services are chosen.');
     expect(section(html, 'price')).not.toContain('<button');
+    // #40 spec §4.12: no Promotion section or link before pricing.
+    expect(html).not.toContain('href="#laundry-order-promotion"');
+    expect(html).not.toContain('id="laundry-order-promotion"');
   });
 
   it('shows the recorded weight, and the Final price breakdown in Price only, once priced', async () => {
@@ -727,9 +746,9 @@ describe('laundry order page', () => {
     expect(count(html, 'aria-current="true"')).toBe(1);
     expect(html).toMatch(new RegExp(`<a[^>]*href="#laundry-order-${current}"[^>]*aria-current="true"|<a[^>]*aria-current="true"[^>]*href="#laundry-order-${current}"`));
     expect(html).toMatch(new RegExp(`<a[^>]*href="#laundry-order-${current}"[^>]*class="[^"]*font-medium text-slate-900|<a[^>]*class="[^"]*font-medium text-slate-900[^"]*"[^>]*href="#laundry-order-${current}"`));
-    // Eight nav links for this DELIVERY order (#165 adds Activity, #42
-    // Logistics), one of them current.
-    expect(count(html, 'text-slate-600 whitespace-nowrap') + count(html, 'whitespace-nowrap text-slate-600')).toBe(7);
+    // Nine nav links for this priced DELIVERY order (#165 adds Activity,
+    // #42 Logistics, #40 Promotion), one of them current.
+    expect(count(html, 'text-slate-600 whitespace-nowrap') + count(html, 'whitespace-nowrap text-slate-600')).toBe(8);
   });
 
   it('marks no section and names no action for ANALYST', async () => {

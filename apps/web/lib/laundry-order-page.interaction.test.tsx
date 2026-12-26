@@ -145,6 +145,8 @@ vi.mock('@clensy/client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@clensy/client')>()),
   useAddOnsQuery: (options: never) => catalogQuery(ADD_ONS, 'addOns')(options),
   useAdminsQuery: () => ({ data: undefined }),
+  // #40: the Promotion section; no promotion is applied or selectable.
+  useApplyPromotionToLaundryOrderMutation: () => [vi.fn(), { loading: false }],
   // #42 Task 14: the Logistics section's reads and writes.
   useAssignableLaundryLogisticsStaffQuery: () => ({ data: { assignableLaundryLogisticsStaff: [] }, error: undefined, loading: false }),
   useAssignLaundryLogisticsStaffMutation: () => [page.logisticsMutation, { loading: false }],
@@ -194,6 +196,12 @@ vi.mock('@clensy/client', async (importOriginal) => ({
     loading: false,
     refetch: page.legsRefetch,
   }),
+  useLaundryOrderAppliedPromotionQuery: () => ({
+    data: { laundryOrderAppliedPromotion: null },
+    error: undefined,
+    loading: false,
+    refetch: () => Promise.resolve(),
+  }),
   useLaundryOrderQuery: () => ({
     data: { laundryOrder: page.order },
     error: page.orderError,
@@ -212,7 +220,14 @@ vi.mock('@clensy/client', async (importOriginal) => ({
   useRefundInvoicePaymentMutation: () => [vi.fn(), { loading: false }],
   useRefundLaundryOrderMutation: () => [page.lifecycle.refundLaundryOrder!.fn, { loading: false }],
   useRejectLaundryOrderMutation: () => [page.lifecycle.rejectLaundryOrder!.fn, { loading: false }],
+  useRemovePromotionFromLaundryOrderMutation: () => [vi.fn(), { loading: false }],
   useScheduleLaundryLogisticsLegMutation: () => [page.logisticsMutation, { loading: false }],
+  useSelectablePromotionsForLaundryOrderQuery: () => ({
+    data: { selectablePromotionsForLaundryOrder: [] },
+    error: undefined,
+    loading: false,
+    refetch: () => Promise.resolve(),
+  }),
   useServicesQuery: (options: never) => catalogQuery(SERVICES, 'services')(options),
   useStartLaundryLogisticsLegMutation: () => [page.logisticsMutation, { loading: false }],
   useStartLaundryProcessingMutation: () => [page.lifecycle.startLaundryProcessing!.fn, { loading: false }],

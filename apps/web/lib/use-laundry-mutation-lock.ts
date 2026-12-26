@@ -5,12 +5,14 @@ import { useRef, useState } from 'react';
 // points traced"). Order payment and lifecycle verbs share `transition`;
 // `payment` is the invoice payments panel's record/refund (#39 decision i);
 // `voidInvoice` is the invoice card's void action (#222 decision j);
-// `logistics` is every leg command of the Logistics section (#42 decision ad).
+// `logistics` is every leg command of the Logistics section (#42 decision ad);
+// `promotion` is the Promotion section's apply and remove (#40 plan P13).
 export type LaundryMutationOwner =
   | 'generateInvoice'
   | 'logistics'
   | 'payment'
   | 'price'
+  | 'promotion'
   | 'transition'
   | 'voidInvoice'
   | 'weigh';

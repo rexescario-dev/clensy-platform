@@ -21,9 +21,12 @@ const CLEANERS = '/app/cleaners';
 const TEAMS = '/app/cleaners/teams';
 const SERVICES = '/app/catalog';
 const ADD_ONS = '/app/catalog/add-ons';
+// #40 spec §4.12: the promotions page, in the Catalog group, for all six
+// tenant roles (promotion.type.ts PROMOTION_VIEW_ROLES).
+const PROMOTIONS = '/app/promotions';
 const STAFF = '/app/admin';
 
-const ALL_TENANT_HREFS = [BOOKINGS, JOBS, LAUNDRY, INVOICES, CUSTOMERS, CLEANERS, TEAMS, SERVICES, ADD_ONS, STAFF];
+const ALL_TENANT_HREFS = [BOOKINGS, JOBS, LAUNDRY, INVOICES, CUSTOMERS, CLEANERS, TEAMS, SERVICES, ADD_ONS, PROMOTIONS, STAFF];
 
 // Pins the approved plan decision 2 matrix. It does NOT independently check
 // the live API VIEW_ROLES constants named in nav-groups.ts; that cross-app
@@ -232,6 +235,7 @@ describe('pageTitleKey', () => {
   it('shares findActiveHref segment matching', () => {
     expect(pageTitleKey(SERVICES)).toBe('items.services');
     expect(pageTitleKey(ADD_ONS)).toBe('items.addOns');
+    expect(pageTitleKey(PROMOTIONS)).toBe('items.promotions');
     expect(pageTitleKey('/app/cleaners/teams-extra')).toBe('items.cleaners');
     expect(pageTitleKey(`${STAFF}/`)).toBe('items.staff');
   });
