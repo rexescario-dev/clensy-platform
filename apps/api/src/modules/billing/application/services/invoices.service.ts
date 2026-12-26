@@ -18,7 +18,6 @@ import type {
   OrderForInvoicing,
   OrderForInvoicingLine,
 } from '../../../laundry/application/services/order-for-invoicing';
-import { LaundryOrderStatus } from '../../../laundry/domain/laundry-order-status';
 import {
   LaundryLogisticsReader,
   LegFeeForInvoicing,
@@ -39,6 +38,7 @@ import { InvoicePaymentTerms } from '../../domain/invoice-payment-terms';
 import { InvoiceEntity } from '../../infrastructure/persistence/invoice.entity';
 import { allocateInvoiceNumber } from '../../infrastructure/persistence/invoice-number-counter';
 import { InvoiceLineEntity } from '../../infrastructure/persistence/invoice-line.entity';
+import { orderBillability } from '../../domain/invoice-billability';
 import { normalizeVoidReason, voidRejection } from '../../domain/invoice-void';
 import { GenerateInvoiceFromOrderCommand } from '../commands/generate-invoice-from-order.command';
 import { VoidInvoiceCommand } from '../commands/void-invoice.command';
@@ -48,26 +48,6 @@ import { isInvoiceGenerationConflict } from './invoice-generation-conflict';
 import { tenantAuditTags } from '../../../../platform/audit/application/audit-tags';
 
 const ENTITY_TYPE = 'invoice';
-
-// spec §4.3: an order is billable iff its pricing is frozen
-// (`totalMinorUnits !== null`, the authoritative #37 signal for "passed
-// PRICED") AND its status is not one of the exceptional exits. Those two
-// conditions together admit exactly the ordinary-fulfilment range
-// PRICED..COMPLETED. The excluded set is explicit so a new #37 exceptional
-// state forces this spec to be revisited rather than silently becoming
-// billable.
-//
-// `AWAITING_COLLECTION` (Amendment #42, §11.1 item 5) is unpriced, so the
-// `totalMinorUnits` check already refuses it; it is listed so the refusal
-// does not rest on the null total alone (Laundry Logistics spec §4.8).
-const EXCLUDED_STATUSES: ReadonlySet<LaundryOrderStatus> = new Set([
-  LaundryOrderStatus.AWAITING_COLLECTION,
-  LaundryOrderStatus.CANCELLED,
-  LaundryOrderStatus.REJECTED,
-  LaundryOrderStatus.LOST,
-  LaundryOrderStatus.DAMAGED,
-  LaundryOrderStatus.REFUNDED,
-]);
 
 // One invoice line per logistics leg with a fee above zero (Laundry
 // Logistics spec §4.8; Amendment #42, §11.1 item 2). The description is
@@ -385,12 +365,13 @@ export class InvoicesService {
   }
 
   private assertEligible(order: OrderForInvoicing): void {
-    if (order.totalMinorUnits === null) {
+    const billability = orderBillability(order.status, order.totalMinorUnits);
+    if (billability === 'NOT_PRICED') {
       throw new BadRequestException(
         'Laundry order is not priced — no invoice can be generated',
       );
     }
-    if (EXCLUDED_STATUSES.has(order.status)) {
+    if (billability === 'EXCLUDED_STATUS') {
       throw new BadRequestException(
         `Cannot generate an invoice for a laundry order in status ${order.status}`,
       );
