@@ -446,7 +446,10 @@ describe('Promotions on invoices (e2e; B1–B3)', () => {
   it('B3. with a return-delivery fee the discount ignores the fee, and the total is subtotal minus discount', async () => {
     const fee = 7500;
     const orderId = await pricedOrder(fee);
-    const promotion = await createPromotion({ discountValue: 10_000 });
+    const promotion = await createPromotion({
+      discountValue: 10_000,
+      name: `Fee ${run}`,
+    });
     const applied = await apply(orderId, promotion);
     // D1: the base is the order's own total, never the fee.
     expect(applied.discountBaseMinorUnits).toBe(ORDER_TOTAL);
@@ -455,7 +458,7 @@ describe('Promotions on invoices (e2e; B1–B3)', () => {
     const invoice = await generate(orderId);
     expect(await figures(invoice.id)).toEqual({
       appliedPromotionId: applied.id,
-      discountDescription: expect.any(String),
+      discountDescription: `Fee ${run} (${promotion.code})`,
       discountMinorUnits: ORDER_TOTAL,
       subtotalMinorUnits: ORDER_TOTAL + fee,
       totalMinorUnits: fee,
