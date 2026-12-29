@@ -5,6 +5,7 @@ import { AdminsModule } from '../admins/admins.module';
 import { CustomersModule } from '../customers/customers.module';
 import { LaundryLogisticsLegWriter } from './application/services/laundry-logistics-leg-writer';
 import { LaundryLogisticsReader } from './application/services/laundry-logistics-reader';
+import { LogisticsEventCountsReader } from './application/services/logistics-event-counts-reader';
 import { LaundryLogisticsEventEntity } from './infrastructure/persistence/laundry-logistics-event.entity';
 import { LaundryLogisticsEntity } from './infrastructure/persistence/laundry-logistics.entity';
 
@@ -19,7 +20,11 @@ import { LaundryLogisticsEntity } from './infrastructure/persistence/laundry-log
 // (`tests/logistics.module-graph.spec.ts`). `AppModule` reaches it only
 // through those imports.
 @Module({
-  exports: [LaundryLogisticsLegWriter, LaundryLogisticsReader],
+  exports: [
+    LaundryLogisticsLegWriter,
+    LaundryLogisticsReader,
+    LogisticsEventCountsReader,
+  ],
   imports: [
     TypeOrmModule.forFeature([
       LaundryLogisticsEntity,
@@ -29,6 +34,10 @@ import { LaundryLogisticsEntity } from './infrastructure/persistence/laundry-log
     CustomersModule,
     AdminsModule,
   ],
-  providers: [LaundryLogisticsLegWriter, LaundryLogisticsReader],
+  providers: [
+    LaundryLogisticsLegWriter,
+    LaundryLogisticsReader,
+    LogisticsEventCountsReader,
+  ],
 })
 export class LogisticsCoreModule {}

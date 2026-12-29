@@ -6,6 +6,7 @@ import { AuditModule } from '../../platform/audit/audit.module';
 import { CatalogModule } from '../catalog/catalog.module';
 import { CustomersModule } from '../customers/customers.module';
 import { LogisticsCoreModule } from '../logistics/logistics-core.module';
+import { LaundryActivityReader } from './application/services/laundry-activity-reader';
 import { LaundryOrdersService } from './application/services/laundry-orders.service';
 import { LaundryOrderStatusTransitionPolicy } from './domain/laundry-order-status-transition-policy';
 import { LaundryOrderEntity } from './infrastructure/persistence/laundry-order.entity';
@@ -26,7 +27,7 @@ import { LaundryOrderLineType } from './presentation/graphql/laundry-order-line.
 // Laundry→Core edge. The core imports nothing from laundry, so the graph
 // stays acyclic with no `forwardRef`.
 @Module({
-  exports: [LaundryOrdersService],
+  exports: [LaundryOrdersService, LaundryActivityReader],
   imports: [
     TypeOrmModule.forFeature([LaundryOrderEntity, LaundryOrderLineEntity]),
     NestjsQueryTypeOrmModule.forFeature([
@@ -46,6 +47,7 @@ import { LaundryOrderLineType } from './presentation/graphql/laundry-order-line.
   ],
   providers: [
     LaundryOrdersService,
+    LaundryActivityReader,
     LaundryOrderStatusTransitionPolicy,
     LaundryOrderReadResolver,
     LaundryOrderResolver,

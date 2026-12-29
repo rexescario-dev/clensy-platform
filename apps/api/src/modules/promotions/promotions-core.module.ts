@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppliedDiscountReader } from './application/services/applied-discount-reader';
+import { AppliedPromotionReader } from './application/services/applied-promotion-reader';
 import { AppliedPromotionEntity } from './infrastructure/persistence/applied-promotion.entity';
 import { PromotionEntity } from './infrastructure/persistence/promotion.entity';
 
@@ -13,10 +14,10 @@ import { PromotionEntity } from './infrastructure/persistence/promotion.entity';
 // (`tests/promotions.module-graph.spec.ts`). `AppModule` reaches it only
 // through `PromotionsModule` and `BillingModule`.
 @Module({
-  exports: [AppliedDiscountReader],
+  exports: [AppliedDiscountReader, AppliedPromotionReader],
   imports: [
     TypeOrmModule.forFeature([PromotionEntity, AppliedPromotionEntity]),
   ],
-  providers: [AppliedDiscountReader],
+  providers: [AppliedDiscountReader, AppliedPromotionReader],
 })
 export class PromotionsCoreModule {}
