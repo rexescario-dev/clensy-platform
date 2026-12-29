@@ -399,3 +399,14 @@ Same independent reviewer as revision 2.
 
 - **Round 1: Returned for Revision**, on SHA-256 `e86150bb85a953e025b147273fb528e88db9f05a927f156fccaadf5f6913eec5`. Two findings, both fixed: six S13 cases already passed (now C13), and the inventory named scratch files by pattern. A throwaway prototype of A-P1 to A-P5 met the planned tests, and the check in A-P3 ran in every real-Apollo case tried.
 - **Round 2: Accepted**, on SHA-256 `685a4dee26d66253952f0f497ef75e6c94870ccb4f771cbf18a6759ee89ae337`, with no findings. One note for closeout: remove `breaks/` without following its `node_modules` links, and before the worktree.
+
+### M6 record (A1)
+
+Tasks 4 and 5 are done, as planned. Output is in the evidence folder, as `a1-*`.
+
+- **Fails first:** 135 cases failed on the code before A1, for the planned reasons: S6 (2), S11 (3), S12 (24), S13 (30), S14 (18), S15 (48), R6 (8), R7 (2). C10 to C13 passed on that code.
+- **Breaks,** each in a throwaway copy: C3 and C5 to C13 each failed under their named break, and an unbroken control passed all 321 cases. Three extra breaks were also caught: announcing a removal at once (S14), using the invoice state from before the refresh as the baseline (S4, S5, S7, S9, S10), and not remembering that the message is over (S9, S12).
+- **Beyond the listed assertions:** S2's "every button is disabled" now looks only at the section's own buttons, because the test page gained a button outside the section for C7.
+- **Final checks:** web lint, type-check and build passed; 3,539 web tests passed (88 files). API lint passed; 2,031 API unit tests passed (126 suites).
+- **Not run:** API e2e (it runs on the pull request), a browser, and a screen reader. What a screen reader says is **NOT RUN** unless the owner authorizes the Orca pass.
+- **Scratch files created:** `a1-tests.py`, `a1-code.py`, `a1-chars.py`, `a1-breaks.py`, `a1-run.log`, `a1-static.log` and the directory `a1-copies/`, whose `node_modules` entries are links.
