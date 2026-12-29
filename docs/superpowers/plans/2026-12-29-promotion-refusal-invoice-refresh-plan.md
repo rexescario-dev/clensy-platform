@@ -436,3 +436,19 @@ Commits after the approved head change this plan only.
 | M8 | **N/A** (nothing proposed) |
 | M9 | **Complete** (Task 5 and these records) |
 | M10 | **N/A** for A1 (no workflow asset changed); the record above stands |
+
+### Screen reader check (A1, 2026-12-29)
+
+Authorized by the owner, before the merge. It replaces "NOT RUN" above. Orca 45.0 and Google Chrome ran the production web build of the approved code, on the real order page. **Every API response was simulated in the browser**, so no container was rebuilt and no database was touched. Input was automated. NVDA, VoiceOver and JAWS were not tested. Output is in the evidence folder, under `orca/`.
+
+| Case | What Orca spoke | Focus at the end |
+| --- | --- | --- |
+| Apply by code, active invoice | The message, **twice** within 0.2 s. The hint was **not** spoken, in any run | The hint |
+| Apply by code, refresh fails | The message, **twice**; then "No promotion applied." in most runs | "No promotion applied." |
+| Apply by code, no active invoice | The message, **twice** | The code field |
+| Removal, active invoice | The hint, after the confirmation closed. Silent in one run | The hint |
+| Removal, refresh fails | "Welcome", then the message once, after the confirmation closed | The promotion's name |
+
+- **The double reading is not new.** The page raises one alert, as §5.2 item 6 requires. Orca then also speaks the focused code field's new description, which has the same text. An unknown code, whose path this slice does not change, is spoken twice in the same way. It affects every refusal shown at the code field (#40), so it is left as separate work.
+- **The silent hint after an apply** loses no reason: the message has just been spoken.
+- **Not covered:** apply by selection. In the first run the owner's other windows interfered, so the later runs used a separate display. One early run ended with focus on the page body in the "no active invoice" case. That was not seen again in the later runs, which included three with a probe for it.
