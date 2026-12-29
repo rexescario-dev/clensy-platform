@@ -198,6 +198,10 @@ const PROMOTION_VIEW = [
   FINANCE,
   ANALYST,
 ];
+const REPORT_VIEW: RoleMatrixEntry = {
+  allowed: [TENANT_OWNER, OPS_MANAGER, FINANCE, ANALYST],
+  source: `Laundry Reporting §4.9 "the four of D4, for every query" (#43, M3 Accepted 2026-12-29); ${RFC}`,
+};
 const REST_BOOKING_WRITE: RoleMatrixEntry = {
   allowed: [TENANT_OWNER, OPS_MANAGER, SCHEDULER, CUSTOMER_SUPPORT],
   source:
@@ -216,7 +220,7 @@ const REST_BOOKING_VIEW: RoleMatrixEntry = {
     'REST: Booking tenant isolation plan #85 (Accepted) — BookingController per-route @Roles(...VIEW_ROLES); RFC §4.5; #91 slice decision 1',
 };
 
-// Keys sorted (lint). 85 GraphQL + 5 REST = 90.
+// Keys sorted (lint). 93 GraphQL + 5 REST = 98.
 export const ROLE_MATRIX: Readonly<Record<string, RoleMatrixEntry>> = {
   'DELETE /bookings/:id': REST_BOOKING_WRITE,
   'GET /bookings': REST_BOOKING_VIEW,
@@ -397,6 +401,9 @@ export const ROLE_MATRIX: Readonly<Record<string, RoleMatrixEntry>> = {
   'Query.invoices': INVOICE_VIEW,
   'Query.job': JOB_VIEW,
   'Query.jobs': JOB_VIEW,
+  'Query.laundryCustomerActivity': REPORT_VIEW,
+  'Query.laundryCustomerRanking': REPORT_VIEW,
+  'Query.laundryDeliveryReport': REPORT_VIEW,
   'Query.laundryLogistics': logisticsOperation('laundryLogistics', [
     TENANT_OWNER,
     OPS_MANAGER,
@@ -411,6 +418,11 @@ export const ROLE_MATRIX: Readonly<Record<string, RoleMatrixEntry>> = {
     PROMOTION_VIEW,
   ),
   'Query.laundryOrders': LAUNDRY_VIEW,
+  'Query.laundryPaymentReport': REPORT_VIEW,
+  'Query.laundryPeriodSummary': REPORT_VIEW,
+  'Query.laundryPromotionUsageReport': REPORT_VIEW,
+  'Query.laundryReceivablesReport': REPORT_VIEW,
+  'Query.laundryServiceUsageReport': REPORT_VIEW,
   'Query.previewLaundryOrderPrice': {
     allowed: [TENANT_OWNER, OPS_MANAGER, SCHEDULER],
     source: `Laundry Orders & Lifecycle Amendment #164 §8.4.5 "Authorization matches priceLaundryOrder" (M3 Accepted 2026-10-10); ${RFC}`,

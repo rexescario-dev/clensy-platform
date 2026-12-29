@@ -1,4 +1,7 @@
 import { classifyGraphql, classifyRest, normalizeOutcome } from './outcome';
+import type { Probe } from './probe';
+import { REPORT_PROBES } from './probes/reports';
+import type { TenantWorld } from './two-tenant-world';
 
 // Pure tests of #92's outcome contract (decision 8). No app, no database.
 describe('release-gate outcome classifier (#92)', () => {
@@ -298,4 +301,113 @@ describe('release-gate outcome classifier (#92)', () => {
       expect(classifyRest(200, figures).kind).toBe('UNEXPECTED');
     },
   );
+
+  // #43: a laundry report has no id either, only figures at any depth, so
+  // the gate reads every number in it by its path.
+  const REPORT = {
+    nodes: [
+      { discountMinorUnits: 100, invoiceCount: 2 },
+      { discountMinorUnits: -50, invoiceCount: 1 },
+    ],
+    totalCount: 2,
+  };
+  const REPORT_FIELDS = [
+    'laundryCustomerActivity',
+    'laundryCustomerRanking',
+    'laundryDeliveryReport',
+    'laundryPaymentReport',
+    'laundryPeriodSummary',
+    'laundryPromotionUsageReport',
+    'laundryReceivablesReport',
+    'laundryServiceUsageReport',
+  ];
+
+  // A9 (#43 plan). Both halves are in one case, because the refusals alone
+  // would pass without the rule.
+  it.each(REPORT_FIELDS)(
+    'reads every numeric leaf of %s, and refuses any other leaf',
+    (field) => {
+      const classify = (value: unknown) =>
+        classifyGraphql({ data: { [field]: value } }, field);
+      expect(classify(REPORT)).toEqual({
+        figures: {
+          'nodes.0.discountMinorUnits': 100,
+          'nodes.0.invoiceCount': 2,
+          'nodes.1.discountMinorUnits': -50,
+          'nodes.1.invoiceCount': 1,
+          totalCount: 2,
+        },
+        ids: [],
+        kind: 'OK',
+        totalCount: null,
+      });
+      expect(classify({ totals: { netMinorUnits: 5 } })).toMatchObject({
+        figures: { 'totals.netMinorUnits': 5 },
+        kind: 'OK',
+      });
+      const [row] = REPORT.nodes;
+      const invalid: unknown[] = [
+        { ...REPORT, nodes: [{ ...row, name: 'Ten off' }] },
+        { ...REPORT, nodes: [{ ...row, id: uuid }] },
+        { ...REPORT, nodes: [{ ...row, invoiceCount: '2' }] },
+        { ...REPORT, nodes: [{ ...row, invoiceCount: null }] },
+        { ...REPORT, nodes: [null] },
+        { ...REPORT, pageInfo: { hasNextPage: false } },
+        { ...REPORT, totalCount: null },
+        'text',
+        true,
+        5,
+      ];
+      for (const value of invalid) {
+        expect({ kind: classify(value).kind, value }).toEqual({
+          kind: 'UNEXPECTED',
+          value,
+        });
+      }
+      // A null report is still a missing result, not figures.
+      expect(classify(null)).toEqual({ kind: 'NULL' });
+    },
+  );
+
+  // A report probe proves isolation only if the other tenant's figures would
+  // fail it.
+  it('expects different figures of tenants A and B for each of the eight reports', () => {
+    const expectedOf = ({ ok }: Probe, name: TenantWorld['name']) => {
+      if (ok.kind !== 'figures' || typeof ok.figures !== 'function') {
+        throw new Error('A report probe needs figures for each tenant');
+      }
+      return ok.figures({
+        own: { name } as TenantWorld,
+        prepared: {},
+        unique: '',
+      });
+    };
+    expect(REPORT_PROBES.map(({ key }) => key).sort()).toEqual(
+      REPORT_FIELDS.map((field) => `Query.${field}`),
+    );
+    for (const probe of REPORT_PROBES) {
+      expect({ figures: expectedOf(probe, 'A'), key: probe.key }).not.toEqual({
+        figures: expectedOf(probe, 'B'),
+        key: probe.key,
+      });
+    }
+  });
+
+  // C2 (#43 plan): every other field still needs an id.
+  it('keeps the report rule scoped: the shape of a report is UNEXPECTED elsewhere', () => {
+    for (const name of [
+      'customers',
+      'invoice',
+      'customerBalance',
+      'previewLaundryOrderPrice',
+      'laundryOrders',
+      'laundryPeriodSummaries',
+    ]) {
+      expect({
+        kind: classifyGraphql({ data: { [name]: REPORT } }, name).kind,
+        name,
+      }).toEqual({ kind: 'UNEXPECTED', name });
+    }
+    expect(classifyRest(200, REPORT).kind).toBe('UNEXPECTED');
+  });
 });

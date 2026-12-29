@@ -1,6 +1,7 @@
 import { randomUUID } from 'crypto';
 import { DataSource } from 'typeorm';
 import { AdminUserEntity } from '../../src/modules/admins/infrastructure/persistence/admin-user.entity';
+import { InvoiceLineKind } from '../../src/modules/billing/domain/invoice-line-kind';
 import { InvoicePaymentStatus } from '../../src/modules/billing/domain/invoice-payment-status';
 import { InvoicePaymentTerms } from '../../src/modules/billing/domain/invoice-payment-terms';
 import { InvoiceLineEntity } from '../../src/modules/billing/infrastructure/persistence/invoice-line.entity';
@@ -58,6 +59,59 @@ const UNPRICED = new Set([
   LaundryOrderStatus.RECEIVED,
   LaundryOrderStatus.WEIGHED,
 ]);
+
+// #43 (plan P11): the one day the report probes read. Nothing else in the
+// gate writes in 2001. `probes/reports.ts` states what the reports must make
+// of these orders, worked out by hand: change the two together.
+export const REPORT_DAY = '2001-03-05';
+
+interface ReportDayOrder {
+  // A number for each customer of the day, so that one can order twice.
+  customer: number;
+  // Absent: priced and never invoiced, so never paid either.
+  invoice?: { discounted: boolean; paidMinorUnits: number };
+  // 2 per gram: PER_KG at 2000.
+  orderMinorUnits: number;
+  // Absent: the customer dropped the laundry off, so there is no trip.
+  tripFeeMinorUnits?: number;
+  weightGrams: number;
+}
+
+const REPORT_DAY_ORDERS: Readonly<
+  Record<TenantWorld['name'], readonly ReportDayOrder[]>
+> = {
+  A: [
+    {
+      customer: 1,
+      invoice: { discounted: true, paidMinorUnits: 4000 },
+      orderMinorUnits: 10_000,
+      tripFeeMinorUnits: 500,
+      weightGrams: 5000,
+    },
+  ],
+  B: [
+    {
+      customer: 1,
+      invoice: { discounted: true, paidMinorUnits: 20_000 },
+      orderMinorUnits: 70_000,
+      tripFeeMinorUnits: 1300,
+      weightGrams: 35_000,
+    },
+    {
+      customer: 2,
+      invoice: { discounted: false, paidMinorUnits: 24_000 },
+      orderMinorUnits: 24_000,
+      weightGrams: 12_000,
+    },
+    { customer: 3, orderMinorUnits: 6000, weightGrams: 3000 },
+    {
+      customer: 1,
+      orderMinorUnits: 2000,
+      tripFeeMinorUnits: 900,
+      weightGrams: 1000,
+    },
+  ],
+};
 
 export interface TenantWorld {
   addOnId: string;
@@ -347,11 +401,13 @@ export class Fixtures {
     world: TenantWorld,
     options: {
       direction: LaundryLogisticsDirection;
+      feeMinorUnits?: number;
+      occurredAt?: Date;
       orderId?: string;
       status: LaundryLogisticsStatus;
     },
   ): Promise<string> {
-    const feeMinorUnits = 5000;
+    const feeMinorUnits = options.feeMinorUnits ?? 5000;
     const legs = this.dataSource.getRepository(LaundryLogisticsEntity);
     const leg = await legs.save(
       legs.create({
@@ -389,6 +445,7 @@ export class Fixtures {
         legId: leg.id,
         tenantId: world.tenantId,
         feeMinorUnits,
+        occurredAt: options.occurredAt,
         reason: null,
         scheduledAt: null,
         sequence: 1,
@@ -533,6 +590,7 @@ export class Fixtures {
     world: TenantWorld,
     invoiceId: string = world.invoiceId,
     amountMinorUnits = 500,
+    paidAt = new Date(),
   ): Promise<string> {
     const payments = this.dataSource.getRepository(PaymentEntity);
     const payment = await payments.save(
@@ -544,7 +602,7 @@ export class Fixtures {
         amountMinorUnits,
         idempotencyKey: randomUUID(),
         method: PaymentMethod.CASH,
-        paidAt: new Date(),
+        paidAt,
         reference: null,
         status: PaymentRecordStatus.COMPLETED,
         type: PaymentType.PAYMENT,
@@ -574,6 +632,125 @@ export class Fixtures {
     const invoiceId = await this.invoice(world);
     const paymentId = await this.payment(world, invoiceId, 1000);
     return { invoiceId, paymentId };
+  }
+
+  // #43 (plan P11): the tenant's `REPORT_DAY_ORDERS`, each created, priced,
+  // invoiced, paid and requested for collection at noon in Manila.
+  async reportDay(world: TenantWorld): Promise<void> {
+    const customerIds = new Map<number, string>();
+    for (const order of REPORT_DAY_ORDERS[world.name]) {
+      const customerId =
+        customerIds.get(order.customer) ??
+        (await this.customer(world.tenantId));
+      customerIds.set(order.customer, customerId);
+      await this.reportDayOrder(world, customerId, order);
+    }
+  }
+
+  private async reportDayOrder(
+    world: TenantWorld,
+    customerId: string,
+    day: ReportDayOrder,
+  ): Promise<void> {
+    const at = new Date(`${REPORT_DAY}T12:00:00+08:00`);
+    const collected = day.tripFeeMinorUnits !== undefined;
+    const orders = this.dataSource.getRepository(LaundryOrderEntity);
+    const { id: orderId } = await orders.save(
+      orders.create({
+        customerId,
+        tenantId: world.tenantId,
+        createdAt: at,
+        fulfillmentType: LaundryFulfillmentType.PICKUP,
+        intakeMethod: collected
+          ? LaundryIntakeMethod.COLLECTION
+          : LaundryIntakeMethod.DROP_OFF,
+        status: LaundryOrderStatus.PRICED,
+        totalMinorUnits: day.orderMinorUnits,
+        weightGrams: day.weightGrams,
+      }),
+    );
+    const orderLines = this.dataSource.getRepository(LaundryOrderLineEntity);
+    await orderLines.save(
+      orderLines.create({
+        addOnId: null,
+        laundryOrderId: orderId,
+        serviceId: world.serviceId,
+        tenantId: world.tenantId,
+        createdAt: at,
+        pricingSnapshot: {
+          pricingRuleId: world.pricingRuleId,
+          amountMinorUnits: day.orderMinorUnits,
+          description: 'Gate service',
+          minimumChargeApplied: false,
+          minimumChargeMinorUnits: null,
+          quantity: day.weightGrams,
+          rateMinorUnits: 2000,
+          unit: PricingUnit.PER_KG,
+        },
+      }),
+    );
+    if (collected) {
+      await this.logisticsLeg(world, {
+        orderId,
+        direction: LaundryLogisticsDirection.COLLECTION,
+        feeMinorUnits: day.tripFeeMinorUnits,
+        occurredAt: at,
+        status: LaundryLogisticsStatus.UNSCHEDULED,
+      });
+    }
+    if (!day.invoice) return;
+
+    // A promotion of its own, so P1 holds for it and the world promotion
+    // keeps its one use. `promotion` gives 10 % off the order.
+    const { discounted, paidMinorUnits } = day.invoice;
+    const discountMinorUnits = discounted ? day.orderMinorUnits / 10 : 0;
+    const feeMinorUnits = day.tripFeeMinorUnits ?? 0;
+    const subtotalMinorUnits = day.orderMinorUnits + feeMinorUnits;
+    const invoices = this.dataSource.getRepository(InvoiceEntity);
+    const invoice = await invoices.save(
+      invoices.create({
+        appliedPromotionId: discounted
+          ? await this.appliedPromotion(
+              world,
+              await this.promotion(world),
+              orderId,
+            )
+          : null,
+        customerId,
+        laundryOrderId: orderId,
+        tenantId: world.tenantId,
+        amountPaidMinorUnits: 0,
+        discountDescription: discounted ? 'Gate discount' : null,
+        discountMinorUnits,
+        dueDate: at,
+        invoiceNumber: `GATE-${this.label()}`,
+        issueDate: at,
+        paymentStatus: InvoicePaymentStatus.UNPAID,
+        paymentTerms: InvoicePaymentTerms.PAY_NOW,
+        subtotalMinorUnits,
+        totalMinorUnits: subtotalMinorUnits - discountMinorUnits,
+      }),
+    );
+    const invoiceLines = this.dataSource.getRepository(InvoiceLineEntity);
+    await invoiceLines.save(
+      [
+        { amount: day.orderMinorUnits, kind: InvoiceLineKind.ORDER_LINE },
+        { amount: feeMinorUnits, kind: InvoiceLineKind.COLLECTION_FEE },
+      ]
+        .filter(({ amount }) => amount > 0)
+        .map(({ amount, kind }) =>
+          invoiceLines.create({
+            invoiceId: invoice.id,
+            amountMinorUnits: amount,
+            description: `Gate ${kind}`,
+            kind,
+            quantity: 1,
+            rateMinorUnits: amount,
+            unit: PricingUnit.FLAT,
+          }),
+        ),
+    );
+    await this.payment(world, invoice.id, paidMinorUnits, at);
   }
 
   async staffAdmin(tenantId: string): Promise<string> {
@@ -674,6 +851,7 @@ async function buildTenantWorld(
     partial.promotionId,
     partial.promotionOrderId,
   );
+  await fixtures.reportDay(partial);
   return partial;
 }
 

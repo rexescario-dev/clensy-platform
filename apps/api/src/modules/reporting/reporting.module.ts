@@ -9,6 +9,8 @@ import { LaundryListReportsService } from './application/services/laundry-list-r
 import { LaundrySummaryReportsService } from './application/services/laundry-summary-reports.service';
 import { ReportRequestBatch } from './application/services/report-request-batch';
 import { ReportSnapshot } from './application/services/report-snapshot';
+import { LaundryReportsResolver } from './presentation/graphql/laundry-reports.resolver';
+import { ReportBatchPlugin } from './presentation/graphql/report-batch.plugin';
 
 // `modules/reporting` (Laundry reporting spec §4.10). It has no table: it
 // reads each owning module's exported reader, and never their tables. It
@@ -25,7 +27,9 @@ import { ReportSnapshot } from './application/services/report-snapshot';
   ],
   providers: [
     LaundryListReportsService,
+    LaundryReportsResolver,
     LaundrySummaryReportsService,
+    ReportBatchPlugin,
     ReportRequestBatch,
     ReportSnapshot,
   ],

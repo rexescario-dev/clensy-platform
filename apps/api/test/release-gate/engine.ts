@@ -96,12 +96,14 @@ async function checkAllowed(
   const { ok } = probe;
   if (ok.kind === 'figures') {
     const { figures } = outcome;
-    const keys = Object.keys(ok.figures);
+    const expected =
+      typeof ok.figures === 'function' ? ok.figures(args) : ok.figures;
+    const keys = Object.keys(expected);
     return figures !== undefined &&
       Object.keys(figures).length === keys.length &&
-      keys.every((key) => figures[key] === ok.figures[key])
+      keys.every((key) => figures[key] === expected[key])
       ? null
-      : `expected figures ${JSON.stringify(ok.figures)}, got ${describeOutcome(outcome)}`;
+      : `expected figures ${JSON.stringify(expected)}, got ${describeOutcome(outcome)}`;
   }
   if (ok.kind === 'returnsId') {
     return outcome.ids.length === 1 && outcome.ids[0] === ok.id(args)

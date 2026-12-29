@@ -17,6 +17,8 @@ import { LaundryListReportsService } from '../application/services/laundry-list-
 import { LaundrySummaryReportsService } from '../application/services/laundry-summary-reports.service';
 import { ReportRequestBatch } from '../application/services/report-request-batch';
 import { ReportSnapshot } from '../application/services/report-snapshot';
+import { LaundryReportsResolver } from '../presentation/graphql/laundry-reports.resolver';
+import { ReportBatchPlugin } from '../presentation/graphql/report-batch.plugin';
 import { ReportingModule } from '../reporting.module';
 
 function fakeModule(...tokens: Type[]): Type {
@@ -58,7 +60,9 @@ describe('ReportingModule — module-internal DI wiring', () => {
       .compile();
     for (const service of [
       LaundryListReportsService,
+      LaundryReportsResolver,
       LaundrySummaryReportsService,
+      ReportBatchPlugin,
       ReportRequestBatch,
       ReportSnapshot,
     ]) {

@@ -361,7 +361,7 @@ describe('Laundry & Billing tenant isolation (e2e)', () => {
       const checked: string[] = [];
       for (const type of Object.values(schema.getTypeMap())) {
         if (
-          !/^(LaundryOrder|LaundryPricePreview|LaundryLogistics|Invoice|ReceiveLaundry|WeighLaundry|PriceLaundry|GenerateInvoice|CreateLaundryReturnDelivery|ScheduleLaundryLogistics|AssignLaundryLogistics|ChangeLaundryLogistics|Promotion|AppliedPromotion|CreatePromotion|UpdatePromotion|ApplyPromotion)/.test(
+          !/^(LaundryOrder|LaundryPricePreview|LaundryLogistics|LaundryReport|LaundryPeriod|LaundryPayment|LaundryReceivables|LaundryDelivery|LaundryCustomer|LaundryServiceUsage|LaundryPromotionUsage|Invoice|ReceiveLaundry|WeighLaundry|PriceLaundry|GenerateInvoice|CreateLaundryReturnDelivery|ScheduleLaundryLogistics|AssignLaundryLogistics|ChangeLaundryLogistics|Promotion|AppliedPromotion|CreatePromotion|UpdatePromotion|ApplyPromotion)/.test(
             type.name,
           )
         ) {
@@ -429,6 +429,25 @@ describe('Laundry & Billing tenant isolation (e2e)', () => {
           'CreatePromotionInput',
           'UpdatePromotionInput',
           'ApplyPromotionToLaundryOrderInput',
+          // #43 report types and enums (no type exposes `tenantId`).
+          'LaundryCustomerActivity',
+          'LaundryCustomerRankingConnection',
+          'LaundryCustomerRankingOrder',
+          'LaundryCustomerRankingRow',
+          'LaundryDeliveryDirectionFigures',
+          'LaundryDeliveryReport',
+          'LaundryPaymentMethodFigures',
+          'LaundryPaymentReport',
+          'LaundryPeriodBucket',
+          'LaundryPeriodFigures',
+          'LaundryPeriodSummary',
+          'LaundryPromotionUsageConnection',
+          'LaundryPromotionUsageRow',
+          'LaundryReceivablesReport',
+          'LaundryReceivablesStatusFigures',
+          'LaundryReportGranularity',
+          'LaundryServiceUsageConnection',
+          'LaundryServiceUsageRow',
         ]),
       );
       // The relation filters generated for `customer` / `laundryOrder`.
@@ -520,6 +539,18 @@ describe('Laundry & Billing tenant isolation (e2e)', () => {
         'Query.laundryOrderAppliedPromotion',
         'Mutation.applyPromotionToLaundryOrder',
         'Mutation.removePromotionFromLaundryOrder',
+        // #43: the laundry reports return calculated figures, never a
+        // laundry/invoice entity type. Each owning module's reader filters
+        // by the principal tenant, pinned by the release-gate report probes
+        // and `laundry-reporting.graphql.e2e-spec.ts`.
+        'Query.laundryCustomerActivity',
+        'Query.laundryCustomerRanking',
+        'Query.laundryDeliveryReport',
+        'Query.laundryPaymentReport',
+        'Query.laundryPeriodSummary',
+        'Query.laundryPromotionUsageReport',
+        'Query.laundryReceivablesReport',
+        'Query.laundryServiceUsageReport',
       ];
       // Each exemption must name a live root field, so a renamed or removed
       // root cannot leave a stale entry behind.
