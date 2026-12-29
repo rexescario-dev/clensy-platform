@@ -411,6 +411,10 @@ export type JobStatusFilterComparison = {
   notLike?: JobStatus | null | undefined;
 };
 
+export type LaundryCustomerRankingOrder =
+  | 'MONEY_KEPT'
+  | 'ORDERS';
+
 export type LaundryFulfillmentType =
   | 'DELIVERY'
   | 'PICKUP';
@@ -583,6 +587,11 @@ export type LaundryOrderStatusFilterComparison = {
   notIn?: Array<LaundryOrderStatus> | null | undefined;
   notLike?: LaundryOrderStatus | null | undefined;
 };
+
+export type LaundryReportGranularity =
+  | 'DAY'
+  | 'MONTH'
+  | 'WEEK';
 
 export type LoginInput = {
   email: string;
@@ -1496,6 +1505,77 @@ export type UpdatePropertyMutationVariables = Exact<{
 
 export type UpdatePropertyMutation = { updateProperty: { id: string } };
 
+export type LaundryPeriodFiguresFieldsFragment = { invoiceCount: number, grossMinorUnits: number, feesMinorUnits: number, subtotalMinorUnits: number, discountMinorUnits: number, netMinorUnits: number, receivedMinorUnits: number, refundedMinorUnits: number, keptMinorUnits: number, orderCount: number, weightGrams: number };
+
+export type LaundryPeriodSummaryQueryVariables = Exact<{
+  startDate: string;
+  endDate: string;
+  granularity: LaundryReportGranularity;
+}>;
+
+
+export type LaundryPeriodSummaryQuery = { laundryPeriodSummary: { totals: { invoiceCount: number, grossMinorUnits: number, feesMinorUnits: number, subtotalMinorUnits: number, discountMinorUnits: number, netMinorUnits: number, receivedMinorUnits: number, refundedMinorUnits: number, keptMinorUnits: number, orderCount: number, weightGrams: number }, buckets: Array<{ startDate: string, endDate: string, invoiceCount: number, grossMinorUnits: number, feesMinorUnits: number, subtotalMinorUnits: number, discountMinorUnits: number, netMinorUnits: number, receivedMinorUnits: number, refundedMinorUnits: number, keptMinorUnits: number, orderCount: number, weightGrams: number }> } | null };
+
+export type LaundryPaymentReportQueryVariables = Exact<{
+  startDate: string;
+  endDate: string;
+}>;
+
+
+export type LaundryPaymentReportQuery = { laundryPaymentReport: { receivedMinorUnits: number, refundedMinorUnits: number, keptMinorUnits: number, methods: Array<{ method: PaymentMethod, receivedMinorUnits: number, refundedMinorUnits: number, keptMinorUnits: number }> } | null };
+
+export type LaundryReceivablesReportQueryVariables = Exact<{
+  startDate: string;
+  endDate: string;
+}>;
+
+
+export type LaundryReceivablesReportQuery = { laundryReceivablesReport: { outstandingMinorUnits: number, creditMinorUnits: number, statuses: Array<{ paymentStatus: InvoicePaymentStatus, invoiceCount: number, netMinorUnits: number, amountPaidMinorUnits: number }> } | null };
+
+export type LaundryServiceUsageReportQueryVariables = Exact<{
+  startDate: string;
+  endDate: string;
+  paging: OffsetPaging;
+}>;
+
+
+export type LaundryServiceUsageReportQuery = { laundryServiceUsageReport: { totalCount: number, pageInfo: { hasNextPage: boolean | null, hasPreviousPage: boolean | null }, nodes: Array<{ kind: string, itemId: string, name: string, orderCount: number, weightGrams: number, itemCount: number, lineAmountMinorUnits: number }> } | null };
+
+export type LaundryPromotionUsageReportQueryVariables = Exact<{
+  startDate: string;
+  endDate: string;
+  paging: OffsetPaging;
+}>;
+
+
+export type LaundryPromotionUsageReportQuery = { laundryPromotionUsageReport: { totalCount: number, pageInfo: { hasNextPage: boolean | null, hasPreviousPage: boolean | null }, nodes: Array<{ promotionId: string, name: string, code: string | null, invoiceCount: number, customerCount: number, discountMinorUnits: number }> } | null };
+
+export type LaundryCustomerActivityQueryVariables = Exact<{
+  startDate: string;
+  endDate: string;
+}>;
+
+
+export type LaundryCustomerActivityQuery = { laundryCustomerActivity: { customersWithOrdersCount: number, customersWhoPaidCount: number, createdOrderCount: number } | null };
+
+export type LaundryCustomerRankingQueryVariables = Exact<{
+  startDate: string;
+  endDate: string;
+  order: LaundryCustomerRankingOrder;
+  paging: OffsetPaging;
+}>;
+
+
+export type LaundryCustomerRankingQuery = { laundryCustomerRanking: { totalCount: number, pageInfo: { hasNextPage: boolean | null, hasPreviousPage: boolean | null }, nodes: Array<{ customerId: string, customerName: string, receivedMinorUnits: number, refundedMinorUnits: number, keptMinorUnits: number, orderCount: number }> } | null };
+
+export type LaundryDeliveryReportQueryVariables = Exact<{
+  startDate: string;
+  endDate: string;
+}>;
+
+
+export type LaundryDeliveryReportQuery = { laundryDeliveryReport: { directions: Array<{ direction: LaundryLogisticsDirection, requestedCount: number, completedCount: number, failedCount: number, cancelledCount: number, feesBilledMinorUnits: number }> } | null };
+
 export type ServicesQueryVariables = Exact<{
   paging?: OffsetPaging | null | undefined;
   filter?: ServiceFilter | null | undefined;
@@ -1800,6 +1880,21 @@ export const AppliedPromotionDetailFragmentDoc = gql`
   discountMinorUnits
   appliedAt
   removedAt
+}
+    `;
+export const LaundryPeriodFiguresFieldsFragmentDoc = gql`
+    fragment LaundryPeriodFiguresFields on LaundryPeriodFigures {
+  invoiceCount
+  grossMinorUnits
+  feesMinorUnits
+  subtotalMinorUnits
+  discountMinorUnits
+  netMinorUnits
+  receivedMinorUnits
+  refundedMinorUnits
+  keptMinorUnits
+  orderCount
+  weightGrams
 }
     `;
 export const AddOnsDocument = gql`
@@ -5174,6 +5269,458 @@ export function useUpdatePropertyMutation(baseOptions?: Apollo.MutationHookOptio
 export type UpdatePropertyMutationHookResult = ReturnType<typeof useUpdatePropertyMutation>;
 export type UpdatePropertyMutationResult = Apollo.MutationResult<UpdatePropertyMutation>;
 export type UpdatePropertyMutationOptions = Apollo.BaseMutationOptions<UpdatePropertyMutation, UpdatePropertyMutationVariables>;
+export const LaundryPeriodSummaryDocument = gql`
+    query LaundryPeriodSummary($startDate: String!, $endDate: String!, $granularity: LaundryReportGranularity!) {
+  laundryPeriodSummary(
+    startDate: $startDate
+    endDate: $endDate
+    granularity: $granularity
+  ) {
+    totals {
+      ...LaundryPeriodFiguresFields
+    }
+    buckets {
+      startDate
+      endDate
+      invoiceCount
+      grossMinorUnits
+      feesMinorUnits
+      subtotalMinorUnits
+      discountMinorUnits
+      netMinorUnits
+      receivedMinorUnits
+      refundedMinorUnits
+      keptMinorUnits
+      orderCount
+      weightGrams
+    }
+  }
+}
+    ${LaundryPeriodFiguresFieldsFragmentDoc}`;
+
+/**
+ * __useLaundryPeriodSummaryQuery__
+ *
+ * To run a query within a React component, call `useLaundryPeriodSummaryQuery` and pass it any options that fit your needs.
+ * When your component renders, `useLaundryPeriodSummaryQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useLaundryPeriodSummaryQuery({
+ *   variables: {
+ *      startDate: // value for 'startDate'
+ *      endDate: // value for 'endDate'
+ *      granularity: // value for 'granularity'
+ *   },
+ * });
+ */
+export function useLaundryPeriodSummaryQuery(baseOptions: Apollo.QueryHookOptions<LaundryPeriodSummaryQuery, LaundryPeriodSummaryQueryVariables> & ({ variables: LaundryPeriodSummaryQueryVariables; skip?: boolean; } | { skip: boolean; }) ) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useQuery<LaundryPeriodSummaryQuery, LaundryPeriodSummaryQueryVariables>(LaundryPeriodSummaryDocument, options);
+      }
+export function useLaundryPeriodSummaryLazyQuery(baseOptions?: Apollo.LazyQueryHookOptions<LaundryPeriodSummaryQuery, LaundryPeriodSummaryQueryVariables>) {
+          const options = {...defaultOptions, ...baseOptions}
+          return Apollo.useLazyQuery<LaundryPeriodSummaryQuery, LaundryPeriodSummaryQueryVariables>(LaundryPeriodSummaryDocument, options);
+        }
+// @ts-ignore
+export function useLaundryPeriodSummarySuspenseQuery(baseOptions?: Apollo.SuspenseQueryHookOptions<LaundryPeriodSummaryQuery, LaundryPeriodSummaryQueryVariables>): Apollo.UseSuspenseQueryResult<LaundryPeriodSummaryQuery, LaundryPeriodSummaryQueryVariables>;
+export function useLaundryPeriodSummarySuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<LaundryPeriodSummaryQuery, LaundryPeriodSummaryQueryVariables>): Apollo.UseSuspenseQueryResult<LaundryPeriodSummaryQuery | undefined, LaundryPeriodSummaryQueryVariables>;
+export function useLaundryPeriodSummarySuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<LaundryPeriodSummaryQuery, LaundryPeriodSummaryQueryVariables>) {
+          const options = baseOptions === Apollo.skipToken ? baseOptions : {...defaultOptions, ...baseOptions}
+          return Apollo.useSuspenseQuery<LaundryPeriodSummaryQuery, LaundryPeriodSummaryQueryVariables>(LaundryPeriodSummaryDocument, options);
+        }
+export type LaundryPeriodSummaryQueryHookResult = ReturnType<typeof useLaundryPeriodSummaryQuery>;
+export type LaundryPeriodSummaryLazyQueryHookResult = ReturnType<typeof useLaundryPeriodSummaryLazyQuery>;
+export type LaundryPeriodSummarySuspenseQueryHookResult = ReturnType<typeof useLaundryPeriodSummarySuspenseQuery>;
+export type LaundryPeriodSummaryQueryResult = Apollo.QueryResult<LaundryPeriodSummaryQuery, LaundryPeriodSummaryQueryVariables>;
+export const LaundryPaymentReportDocument = gql`
+    query LaundryPaymentReport($startDate: String!, $endDate: String!) {
+  laundryPaymentReport(startDate: $startDate, endDate: $endDate) {
+    receivedMinorUnits
+    refundedMinorUnits
+    keptMinorUnits
+    methods {
+      method
+      receivedMinorUnits
+      refundedMinorUnits
+      keptMinorUnits
+    }
+  }
+}
+    `;
+
+/**
+ * __useLaundryPaymentReportQuery__
+ *
+ * To run a query within a React component, call `useLaundryPaymentReportQuery` and pass it any options that fit your needs.
+ * When your component renders, `useLaundryPaymentReportQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useLaundryPaymentReportQuery({
+ *   variables: {
+ *      startDate: // value for 'startDate'
+ *      endDate: // value for 'endDate'
+ *   },
+ * });
+ */
+export function useLaundryPaymentReportQuery(baseOptions: Apollo.QueryHookOptions<LaundryPaymentReportQuery, LaundryPaymentReportQueryVariables> & ({ variables: LaundryPaymentReportQueryVariables; skip?: boolean; } | { skip: boolean; }) ) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useQuery<LaundryPaymentReportQuery, LaundryPaymentReportQueryVariables>(LaundryPaymentReportDocument, options);
+      }
+export function useLaundryPaymentReportLazyQuery(baseOptions?: Apollo.LazyQueryHookOptions<LaundryPaymentReportQuery, LaundryPaymentReportQueryVariables>) {
+          const options = {...defaultOptions, ...baseOptions}
+          return Apollo.useLazyQuery<LaundryPaymentReportQuery, LaundryPaymentReportQueryVariables>(LaundryPaymentReportDocument, options);
+        }
+// @ts-ignore
+export function useLaundryPaymentReportSuspenseQuery(baseOptions?: Apollo.SuspenseQueryHookOptions<LaundryPaymentReportQuery, LaundryPaymentReportQueryVariables>): Apollo.UseSuspenseQueryResult<LaundryPaymentReportQuery, LaundryPaymentReportQueryVariables>;
+export function useLaundryPaymentReportSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<LaundryPaymentReportQuery, LaundryPaymentReportQueryVariables>): Apollo.UseSuspenseQueryResult<LaundryPaymentReportQuery | undefined, LaundryPaymentReportQueryVariables>;
+export function useLaundryPaymentReportSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<LaundryPaymentReportQuery, LaundryPaymentReportQueryVariables>) {
+          const options = baseOptions === Apollo.skipToken ? baseOptions : {...defaultOptions, ...baseOptions}
+          return Apollo.useSuspenseQuery<LaundryPaymentReportQuery, LaundryPaymentReportQueryVariables>(LaundryPaymentReportDocument, options);
+        }
+export type LaundryPaymentReportQueryHookResult = ReturnType<typeof useLaundryPaymentReportQuery>;
+export type LaundryPaymentReportLazyQueryHookResult = ReturnType<typeof useLaundryPaymentReportLazyQuery>;
+export type LaundryPaymentReportSuspenseQueryHookResult = ReturnType<typeof useLaundryPaymentReportSuspenseQuery>;
+export type LaundryPaymentReportQueryResult = Apollo.QueryResult<LaundryPaymentReportQuery, LaundryPaymentReportQueryVariables>;
+export const LaundryReceivablesReportDocument = gql`
+    query LaundryReceivablesReport($startDate: String!, $endDate: String!) {
+  laundryReceivablesReport(startDate: $startDate, endDate: $endDate) {
+    outstandingMinorUnits
+    creditMinorUnits
+    statuses {
+      paymentStatus
+      invoiceCount
+      netMinorUnits
+      amountPaidMinorUnits
+    }
+  }
+}
+    `;
+
+/**
+ * __useLaundryReceivablesReportQuery__
+ *
+ * To run a query within a React component, call `useLaundryReceivablesReportQuery` and pass it any options that fit your needs.
+ * When your component renders, `useLaundryReceivablesReportQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useLaundryReceivablesReportQuery({
+ *   variables: {
+ *      startDate: // value for 'startDate'
+ *      endDate: // value for 'endDate'
+ *   },
+ * });
+ */
+export function useLaundryReceivablesReportQuery(baseOptions: Apollo.QueryHookOptions<LaundryReceivablesReportQuery, LaundryReceivablesReportQueryVariables> & ({ variables: LaundryReceivablesReportQueryVariables; skip?: boolean; } | { skip: boolean; }) ) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useQuery<LaundryReceivablesReportQuery, LaundryReceivablesReportQueryVariables>(LaundryReceivablesReportDocument, options);
+      }
+export function useLaundryReceivablesReportLazyQuery(baseOptions?: Apollo.LazyQueryHookOptions<LaundryReceivablesReportQuery, LaundryReceivablesReportQueryVariables>) {
+          const options = {...defaultOptions, ...baseOptions}
+          return Apollo.useLazyQuery<LaundryReceivablesReportQuery, LaundryReceivablesReportQueryVariables>(LaundryReceivablesReportDocument, options);
+        }
+// @ts-ignore
+export function useLaundryReceivablesReportSuspenseQuery(baseOptions?: Apollo.SuspenseQueryHookOptions<LaundryReceivablesReportQuery, LaundryReceivablesReportQueryVariables>): Apollo.UseSuspenseQueryResult<LaundryReceivablesReportQuery, LaundryReceivablesReportQueryVariables>;
+export function useLaundryReceivablesReportSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<LaundryReceivablesReportQuery, LaundryReceivablesReportQueryVariables>): Apollo.UseSuspenseQueryResult<LaundryReceivablesReportQuery | undefined, LaundryReceivablesReportQueryVariables>;
+export function useLaundryReceivablesReportSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<LaundryReceivablesReportQuery, LaundryReceivablesReportQueryVariables>) {
+          const options = baseOptions === Apollo.skipToken ? baseOptions : {...defaultOptions, ...baseOptions}
+          return Apollo.useSuspenseQuery<LaundryReceivablesReportQuery, LaundryReceivablesReportQueryVariables>(LaundryReceivablesReportDocument, options);
+        }
+export type LaundryReceivablesReportQueryHookResult = ReturnType<typeof useLaundryReceivablesReportQuery>;
+export type LaundryReceivablesReportLazyQueryHookResult = ReturnType<typeof useLaundryReceivablesReportLazyQuery>;
+export type LaundryReceivablesReportSuspenseQueryHookResult = ReturnType<typeof useLaundryReceivablesReportSuspenseQuery>;
+export type LaundryReceivablesReportQueryResult = Apollo.QueryResult<LaundryReceivablesReportQuery, LaundryReceivablesReportQueryVariables>;
+export const LaundryServiceUsageReportDocument = gql`
+    query LaundryServiceUsageReport($startDate: String!, $endDate: String!, $paging: OffsetPaging!) {
+  laundryServiceUsageReport(
+    startDate: $startDate
+    endDate: $endDate
+    paging: $paging
+  ) {
+    totalCount
+    pageInfo {
+      hasNextPage
+      hasPreviousPage
+    }
+    nodes {
+      kind
+      itemId
+      name
+      orderCount
+      weightGrams
+      itemCount
+      lineAmountMinorUnits
+    }
+  }
+}
+    `;
+
+/**
+ * __useLaundryServiceUsageReportQuery__
+ *
+ * To run a query within a React component, call `useLaundryServiceUsageReportQuery` and pass it any options that fit your needs.
+ * When your component renders, `useLaundryServiceUsageReportQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useLaundryServiceUsageReportQuery({
+ *   variables: {
+ *      startDate: // value for 'startDate'
+ *      endDate: // value for 'endDate'
+ *      paging: // value for 'paging'
+ *   },
+ * });
+ */
+export function useLaundryServiceUsageReportQuery(baseOptions: Apollo.QueryHookOptions<LaundryServiceUsageReportQuery, LaundryServiceUsageReportQueryVariables> & ({ variables: LaundryServiceUsageReportQueryVariables; skip?: boolean; } | { skip: boolean; }) ) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useQuery<LaundryServiceUsageReportQuery, LaundryServiceUsageReportQueryVariables>(LaundryServiceUsageReportDocument, options);
+      }
+export function useLaundryServiceUsageReportLazyQuery(baseOptions?: Apollo.LazyQueryHookOptions<LaundryServiceUsageReportQuery, LaundryServiceUsageReportQueryVariables>) {
+          const options = {...defaultOptions, ...baseOptions}
+          return Apollo.useLazyQuery<LaundryServiceUsageReportQuery, LaundryServiceUsageReportQueryVariables>(LaundryServiceUsageReportDocument, options);
+        }
+// @ts-ignore
+export function useLaundryServiceUsageReportSuspenseQuery(baseOptions?: Apollo.SuspenseQueryHookOptions<LaundryServiceUsageReportQuery, LaundryServiceUsageReportQueryVariables>): Apollo.UseSuspenseQueryResult<LaundryServiceUsageReportQuery, LaundryServiceUsageReportQueryVariables>;
+export function useLaundryServiceUsageReportSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<LaundryServiceUsageReportQuery, LaundryServiceUsageReportQueryVariables>): Apollo.UseSuspenseQueryResult<LaundryServiceUsageReportQuery | undefined, LaundryServiceUsageReportQueryVariables>;
+export function useLaundryServiceUsageReportSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<LaundryServiceUsageReportQuery, LaundryServiceUsageReportQueryVariables>) {
+          const options = baseOptions === Apollo.skipToken ? baseOptions : {...defaultOptions, ...baseOptions}
+          return Apollo.useSuspenseQuery<LaundryServiceUsageReportQuery, LaundryServiceUsageReportQueryVariables>(LaundryServiceUsageReportDocument, options);
+        }
+export type LaundryServiceUsageReportQueryHookResult = ReturnType<typeof useLaundryServiceUsageReportQuery>;
+export type LaundryServiceUsageReportLazyQueryHookResult = ReturnType<typeof useLaundryServiceUsageReportLazyQuery>;
+export type LaundryServiceUsageReportSuspenseQueryHookResult = ReturnType<typeof useLaundryServiceUsageReportSuspenseQuery>;
+export type LaundryServiceUsageReportQueryResult = Apollo.QueryResult<LaundryServiceUsageReportQuery, LaundryServiceUsageReportQueryVariables>;
+export const LaundryPromotionUsageReportDocument = gql`
+    query LaundryPromotionUsageReport($startDate: String!, $endDate: String!, $paging: OffsetPaging!) {
+  laundryPromotionUsageReport(
+    startDate: $startDate
+    endDate: $endDate
+    paging: $paging
+  ) {
+    totalCount
+    pageInfo {
+      hasNextPage
+      hasPreviousPage
+    }
+    nodes {
+      promotionId
+      name
+      code
+      invoiceCount
+      customerCount
+      discountMinorUnits
+    }
+  }
+}
+    `;
+
+/**
+ * __useLaundryPromotionUsageReportQuery__
+ *
+ * To run a query within a React component, call `useLaundryPromotionUsageReportQuery` and pass it any options that fit your needs.
+ * When your component renders, `useLaundryPromotionUsageReportQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useLaundryPromotionUsageReportQuery({
+ *   variables: {
+ *      startDate: // value for 'startDate'
+ *      endDate: // value for 'endDate'
+ *      paging: // value for 'paging'
+ *   },
+ * });
+ */
+export function useLaundryPromotionUsageReportQuery(baseOptions: Apollo.QueryHookOptions<LaundryPromotionUsageReportQuery, LaundryPromotionUsageReportQueryVariables> & ({ variables: LaundryPromotionUsageReportQueryVariables; skip?: boolean; } | { skip: boolean; }) ) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useQuery<LaundryPromotionUsageReportQuery, LaundryPromotionUsageReportQueryVariables>(LaundryPromotionUsageReportDocument, options);
+      }
+export function useLaundryPromotionUsageReportLazyQuery(baseOptions?: Apollo.LazyQueryHookOptions<LaundryPromotionUsageReportQuery, LaundryPromotionUsageReportQueryVariables>) {
+          const options = {...defaultOptions, ...baseOptions}
+          return Apollo.useLazyQuery<LaundryPromotionUsageReportQuery, LaundryPromotionUsageReportQueryVariables>(LaundryPromotionUsageReportDocument, options);
+        }
+// @ts-ignore
+export function useLaundryPromotionUsageReportSuspenseQuery(baseOptions?: Apollo.SuspenseQueryHookOptions<LaundryPromotionUsageReportQuery, LaundryPromotionUsageReportQueryVariables>): Apollo.UseSuspenseQueryResult<LaundryPromotionUsageReportQuery, LaundryPromotionUsageReportQueryVariables>;
+export function useLaundryPromotionUsageReportSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<LaundryPromotionUsageReportQuery, LaundryPromotionUsageReportQueryVariables>): Apollo.UseSuspenseQueryResult<LaundryPromotionUsageReportQuery | undefined, LaundryPromotionUsageReportQueryVariables>;
+export function useLaundryPromotionUsageReportSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<LaundryPromotionUsageReportQuery, LaundryPromotionUsageReportQueryVariables>) {
+          const options = baseOptions === Apollo.skipToken ? baseOptions : {...defaultOptions, ...baseOptions}
+          return Apollo.useSuspenseQuery<LaundryPromotionUsageReportQuery, LaundryPromotionUsageReportQueryVariables>(LaundryPromotionUsageReportDocument, options);
+        }
+export type LaundryPromotionUsageReportQueryHookResult = ReturnType<typeof useLaundryPromotionUsageReportQuery>;
+export type LaundryPromotionUsageReportLazyQueryHookResult = ReturnType<typeof useLaundryPromotionUsageReportLazyQuery>;
+export type LaundryPromotionUsageReportSuspenseQueryHookResult = ReturnType<typeof useLaundryPromotionUsageReportSuspenseQuery>;
+export type LaundryPromotionUsageReportQueryResult = Apollo.QueryResult<LaundryPromotionUsageReportQuery, LaundryPromotionUsageReportQueryVariables>;
+export const LaundryCustomerActivityDocument = gql`
+    query LaundryCustomerActivity($startDate: String!, $endDate: String!) {
+  laundryCustomerActivity(startDate: $startDate, endDate: $endDate) {
+    customersWithOrdersCount
+    customersWhoPaidCount
+    createdOrderCount
+  }
+}
+    `;
+
+/**
+ * __useLaundryCustomerActivityQuery__
+ *
+ * To run a query within a React component, call `useLaundryCustomerActivityQuery` and pass it any options that fit your needs.
+ * When your component renders, `useLaundryCustomerActivityQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useLaundryCustomerActivityQuery({
+ *   variables: {
+ *      startDate: // value for 'startDate'
+ *      endDate: // value for 'endDate'
+ *   },
+ * });
+ */
+export function useLaundryCustomerActivityQuery(baseOptions: Apollo.QueryHookOptions<LaundryCustomerActivityQuery, LaundryCustomerActivityQueryVariables> & ({ variables: LaundryCustomerActivityQueryVariables; skip?: boolean; } | { skip: boolean; }) ) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useQuery<LaundryCustomerActivityQuery, LaundryCustomerActivityQueryVariables>(LaundryCustomerActivityDocument, options);
+      }
+export function useLaundryCustomerActivityLazyQuery(baseOptions?: Apollo.LazyQueryHookOptions<LaundryCustomerActivityQuery, LaundryCustomerActivityQueryVariables>) {
+          const options = {...defaultOptions, ...baseOptions}
+          return Apollo.useLazyQuery<LaundryCustomerActivityQuery, LaundryCustomerActivityQueryVariables>(LaundryCustomerActivityDocument, options);
+        }
+// @ts-ignore
+export function useLaundryCustomerActivitySuspenseQuery(baseOptions?: Apollo.SuspenseQueryHookOptions<LaundryCustomerActivityQuery, LaundryCustomerActivityQueryVariables>): Apollo.UseSuspenseQueryResult<LaundryCustomerActivityQuery, LaundryCustomerActivityQueryVariables>;
+export function useLaundryCustomerActivitySuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<LaundryCustomerActivityQuery, LaundryCustomerActivityQueryVariables>): Apollo.UseSuspenseQueryResult<LaundryCustomerActivityQuery | undefined, LaundryCustomerActivityQueryVariables>;
+export function useLaundryCustomerActivitySuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<LaundryCustomerActivityQuery, LaundryCustomerActivityQueryVariables>) {
+          const options = baseOptions === Apollo.skipToken ? baseOptions : {...defaultOptions, ...baseOptions}
+          return Apollo.useSuspenseQuery<LaundryCustomerActivityQuery, LaundryCustomerActivityQueryVariables>(LaundryCustomerActivityDocument, options);
+        }
+export type LaundryCustomerActivityQueryHookResult = ReturnType<typeof useLaundryCustomerActivityQuery>;
+export type LaundryCustomerActivityLazyQueryHookResult = ReturnType<typeof useLaundryCustomerActivityLazyQuery>;
+export type LaundryCustomerActivitySuspenseQueryHookResult = ReturnType<typeof useLaundryCustomerActivitySuspenseQuery>;
+export type LaundryCustomerActivityQueryResult = Apollo.QueryResult<LaundryCustomerActivityQuery, LaundryCustomerActivityQueryVariables>;
+export const LaundryCustomerRankingDocument = gql`
+    query LaundryCustomerRanking($startDate: String!, $endDate: String!, $order: LaundryCustomerRankingOrder!, $paging: OffsetPaging!) {
+  laundryCustomerRanking(
+    startDate: $startDate
+    endDate: $endDate
+    order: $order
+    paging: $paging
+  ) {
+    totalCount
+    pageInfo {
+      hasNextPage
+      hasPreviousPage
+    }
+    nodes {
+      customerId
+      customerName
+      receivedMinorUnits
+      refundedMinorUnits
+      keptMinorUnits
+      orderCount
+    }
+  }
+}
+    `;
+
+/**
+ * __useLaundryCustomerRankingQuery__
+ *
+ * To run a query within a React component, call `useLaundryCustomerRankingQuery` and pass it any options that fit your needs.
+ * When your component renders, `useLaundryCustomerRankingQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useLaundryCustomerRankingQuery({
+ *   variables: {
+ *      startDate: // value for 'startDate'
+ *      endDate: // value for 'endDate'
+ *      order: // value for 'order'
+ *      paging: // value for 'paging'
+ *   },
+ * });
+ */
+export function useLaundryCustomerRankingQuery(baseOptions: Apollo.QueryHookOptions<LaundryCustomerRankingQuery, LaundryCustomerRankingQueryVariables> & ({ variables: LaundryCustomerRankingQueryVariables; skip?: boolean; } | { skip: boolean; }) ) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useQuery<LaundryCustomerRankingQuery, LaundryCustomerRankingQueryVariables>(LaundryCustomerRankingDocument, options);
+      }
+export function useLaundryCustomerRankingLazyQuery(baseOptions?: Apollo.LazyQueryHookOptions<LaundryCustomerRankingQuery, LaundryCustomerRankingQueryVariables>) {
+          const options = {...defaultOptions, ...baseOptions}
+          return Apollo.useLazyQuery<LaundryCustomerRankingQuery, LaundryCustomerRankingQueryVariables>(LaundryCustomerRankingDocument, options);
+        }
+// @ts-ignore
+export function useLaundryCustomerRankingSuspenseQuery(baseOptions?: Apollo.SuspenseQueryHookOptions<LaundryCustomerRankingQuery, LaundryCustomerRankingQueryVariables>): Apollo.UseSuspenseQueryResult<LaundryCustomerRankingQuery, LaundryCustomerRankingQueryVariables>;
+export function useLaundryCustomerRankingSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<LaundryCustomerRankingQuery, LaundryCustomerRankingQueryVariables>): Apollo.UseSuspenseQueryResult<LaundryCustomerRankingQuery | undefined, LaundryCustomerRankingQueryVariables>;
+export function useLaundryCustomerRankingSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<LaundryCustomerRankingQuery, LaundryCustomerRankingQueryVariables>) {
+          const options = baseOptions === Apollo.skipToken ? baseOptions : {...defaultOptions, ...baseOptions}
+          return Apollo.useSuspenseQuery<LaundryCustomerRankingQuery, LaundryCustomerRankingQueryVariables>(LaundryCustomerRankingDocument, options);
+        }
+export type LaundryCustomerRankingQueryHookResult = ReturnType<typeof useLaundryCustomerRankingQuery>;
+export type LaundryCustomerRankingLazyQueryHookResult = ReturnType<typeof useLaundryCustomerRankingLazyQuery>;
+export type LaundryCustomerRankingSuspenseQueryHookResult = ReturnType<typeof useLaundryCustomerRankingSuspenseQuery>;
+export type LaundryCustomerRankingQueryResult = Apollo.QueryResult<LaundryCustomerRankingQuery, LaundryCustomerRankingQueryVariables>;
+export const LaundryDeliveryReportDocument = gql`
+    query LaundryDeliveryReport($startDate: String!, $endDate: String!) {
+  laundryDeliveryReport(startDate: $startDate, endDate: $endDate) {
+    directions {
+      direction
+      requestedCount
+      completedCount
+      failedCount
+      cancelledCount
+      feesBilledMinorUnits
+    }
+  }
+}
+    `;
+
+/**
+ * __useLaundryDeliveryReportQuery__
+ *
+ * To run a query within a React component, call `useLaundryDeliveryReportQuery` and pass it any options that fit your needs.
+ * When your component renders, `useLaundryDeliveryReportQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useLaundryDeliveryReportQuery({
+ *   variables: {
+ *      startDate: // value for 'startDate'
+ *      endDate: // value for 'endDate'
+ *   },
+ * });
+ */
+export function useLaundryDeliveryReportQuery(baseOptions: Apollo.QueryHookOptions<LaundryDeliveryReportQuery, LaundryDeliveryReportQueryVariables> & ({ variables: LaundryDeliveryReportQueryVariables; skip?: boolean; } | { skip: boolean; }) ) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useQuery<LaundryDeliveryReportQuery, LaundryDeliveryReportQueryVariables>(LaundryDeliveryReportDocument, options);
+      }
+export function useLaundryDeliveryReportLazyQuery(baseOptions?: Apollo.LazyQueryHookOptions<LaundryDeliveryReportQuery, LaundryDeliveryReportQueryVariables>) {
+          const options = {...defaultOptions, ...baseOptions}
+          return Apollo.useLazyQuery<LaundryDeliveryReportQuery, LaundryDeliveryReportQueryVariables>(LaundryDeliveryReportDocument, options);
+        }
+// @ts-ignore
+export function useLaundryDeliveryReportSuspenseQuery(baseOptions?: Apollo.SuspenseQueryHookOptions<LaundryDeliveryReportQuery, LaundryDeliveryReportQueryVariables>): Apollo.UseSuspenseQueryResult<LaundryDeliveryReportQuery, LaundryDeliveryReportQueryVariables>;
+export function useLaundryDeliveryReportSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<LaundryDeliveryReportQuery, LaundryDeliveryReportQueryVariables>): Apollo.UseSuspenseQueryResult<LaundryDeliveryReportQuery | undefined, LaundryDeliveryReportQueryVariables>;
+export function useLaundryDeliveryReportSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<LaundryDeliveryReportQuery, LaundryDeliveryReportQueryVariables>) {
+          const options = baseOptions === Apollo.skipToken ? baseOptions : {...defaultOptions, ...baseOptions}
+          return Apollo.useSuspenseQuery<LaundryDeliveryReportQuery, LaundryDeliveryReportQueryVariables>(LaundryDeliveryReportDocument, options);
+        }
+export type LaundryDeliveryReportQueryHookResult = ReturnType<typeof useLaundryDeliveryReportQuery>;
+export type LaundryDeliveryReportLazyQueryHookResult = ReturnType<typeof useLaundryDeliveryReportLazyQuery>;
+export type LaundryDeliveryReportSuspenseQueryHookResult = ReturnType<typeof useLaundryDeliveryReportSuspenseQuery>;
+export type LaundryDeliveryReportQueryResult = Apollo.QueryResult<LaundryDeliveryReportQuery, LaundryDeliveryReportQueryVariables>;
 export const ServicesDocument = gql`
     query Services($paging: OffsetPaging, $filter: ServiceFilter, $sorting: [ServiceSort!]) {
   services(paging: $paging, filter: $filter, sorting: $sorting) {
