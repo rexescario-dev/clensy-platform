@@ -2,9 +2,9 @@
 
 | Field | Value |
 | --- | --- |
-| Status | **Accepted (revision 2)**, 2026-12-29 (M5 round 2). M6 starts only when the owner asks for it |
+| Status | **Accepted (revision 2)**, 2026-12-29 (M5 round 2). M6 starts only when the owner asks for it. **Amendment A1: Accepted**, 2026-12-29 (its own section below) |
 | Tracking issue | [#292](https://github.com/rexescario-dev/clensy-platform/issues/292) |
-| Implements | [Specification](../specs/2026-12-29-promotion-refusal-invoice-refresh-design.md), **Accepted (revision 4)**, SHA-256 `d36c3cb6ddeb5e2f4043bbc41688940041a0557199dc03bddce7457e7e98b7df` |
+| Implements | [Specification](../specs/2026-12-29-promotion-refusal-invoice-refresh-design.md), **Accepted (revision 4)**, SHA-256 `d36c3cb6ddeb5e2f4043bbc41688940041a0557199dc03bddce7457e7e98b7df`. Amendment A1 implements that specification's **Accepted Amendment A1**, SHA-256 `afe91dbad0bf3951f590628442c96724c12cfe2e28d350a1cacf7f6313a77a08` |
 | Relies on | The specifications and the #165 plan listed in that specification's §8 |
 | Base | `main` at `a6c2263` |
 | Scope | `apps/web` and its documentation |
@@ -301,3 +301,101 @@ Gate: Workflow validated
 - **Gates:** each gate follows from the one before it. Both the process specification (§2.5) and the M6 prompt forbid M6 before M5 acceptance.
 - **Executability:** this slice ran M2 to M9 from these assets.
 - **Configuration changes:** not applicable. The slice has no configuration task.
+
+## Amendment A1 (2026-12-29)
+
+The owner asked for the open M7 observations and two known limits to be resolved in PR #297, before its merge. Production behavior changes, so this is an amendment and not a test-only follow-up (`CLAUDE.md`). The owner's request to do the work authorizes M6 for A1 once M5 accepts it.
+
+Where A1 and the text above differ, A1 applies. In particular, it replaces the "Not in this plan" entries on the order's status and on focus and live regions, P4's "not finished yet" cells, P5's baseline and P6.
+
+### Files (A1)
+
+Only files this plan already lists: the rule, the section, their three test files, and the documentation. The page, `@clensy/ui`, the API and the message texts do not change.
+
+### Planning decisions (A1)
+
+- **A-P1. One lifetime for the message.** Until settled, the message is shown. Once settled, it is over at the first of: the table says no message; the order allows no promotion change (`isBillableLaundryOrder`); or the invoice state changes after A-P3's check. One expression decides both what is shown and when it is over, which removes the overlap M7 noted. "Over" is remembered, so the message cannot return. The rule loses its "not finished yet" cells.
+- **A-P2. The announcement is separate from the visible text.** For the trigger, one screen-reader-only alert is rendered above the views, so a change of view does not recreate it. The visible message is ordinary text everywhere, including the code field and the list. Every other failure is announced as today.
+- **A-P3. One check per trigger.** It runs after a render in which all of these hold: the attempt has settled; the confirmation is closed; the rendered invoice state is the refresh's result; and the rendered applied promotion, or its load error, is the applied reload's result, compared by the applied promotion's id, or by there being none. The section takes both results from the reload promises, for P5's reason. The check moves focus if §5.2 item 7 says so, and then allows a removal's alert.
+- **A-P4. Focus first, then a removal's alert.** The alert is added in the render after the focus move, so that the reason is the later of the two. Which one a screen reader speaks in full is not known without a pass.
+- **A-P5. Focus target.** The hint, the load error, "No promotion applied." or the promotion's name gets `tabIndex={-1}` and the focus ring that the invoice void hint uses.
+
+### Tests (A1), fail first
+
+**Changed assertions:** U1 loses its three "not finished yet" rows. S6 expects the message beside the hint until settled, where it expected none. The section tests' applied reload resolves with its result, as Apollo's does.
+
+- **S11.** Until settled, the message is visible once beside the hint, for an apply and a removal, when the refresh finishes first with an active invoice.
+- **S12.** Once settled with the message shown, each status that allows no promotion change ends it, after a refresh that found no active invoice and after one that failed. It does not return if the status changes back.
+- **S13.** After a refused apply, by code and by selection, exactly one alert with the message is added over the whole attempt, for every settled cell of the table and both settling orders, except the cells in C13. It is there before any reload finishes, and it is the same element while the message lasts.
+- **S14.** After a refused removal, there is no alert while the confirmation is open or before settling, while the message is visible. Then there is exactly one if the message is still shown, and none if not. This includes a promotion that disappears before settling.
+- **S15.** Focus moves to the right target in every settled result where the action is gone: the hint, the load error, "No promotion applied." and the promotion's name. After an apply by code, an apply by selection and a removal, in both render orders. The target cannot be reached with the Tab key and has the focus ring.
+- **R6.** On the real page, R1 and R2 also end with focus on the hint, and R3 and R5 on the promotion's state text.
+- **R7.** On the real page, after a refresh that found no active invoice, cancelling the order in the Actions section ends the message.
+
+### Characterization tests (A1)
+
+The rules above for making, recording and reverting a break apply.
+
+| ID | Pins | Behavior to break | Must fail |
+| --- | --- | --- | --- |
+| C6 | After a failed refresh, a status change that still allows a promotion change keeps the message (Priced to Processing) | Any status change ends the message | C6 |
+| C7 | Focus on another element of the page is not taken | The check moves focus wherever it is | C7 |
+| C8 | Where the action is still offered, focus is not moved | The check moves focus whether or not the action is offered | C8 |
+| C9 | After the check, focus lost later is not moved: a later cancellation, and a click on an empty area | The check runs again after every render | C9 |
+| C10 | Real page: a refresh answered with a **server error** (a GraphQL error) keeps the message with no form or Remove, for an apply and a removal (M7 observation 1) | A refresh answered with a server error counts as "no active invoice" for the page and the section | C10 |
+| C11 | Real page, active invoice (M7 observation 2): with a failed applied reload, the load error and the message show | The message is never shown once there is an active invoice | C11 |
+| C12 | Real page, active invoice (M7 observation 2): a refused apply that finds a promotion in effect, and a refused removal whose promotion is gone, each end read-only with the hint and no message | The message stays beside the hint | C12 |
+| C13 | S13's assertions where today's alert already lasts, after an apply by code and by selection: no promotion and no active invoice, in both settling orders; and a promotion in effect and no active invoice, with the refresh finishing first | The alert is recreated when the refresh finishes | C13 (S13 as well) |
+
+C8's break is judged on the apply cases, because closing the confirmation already returns focus to Remove. C6 to C9 mean nothing before Task 4's code. C10 to C13 pass on today's code. C11 and C12 say nothing about focus.
+
+### Tasks (A1)
+
+**Task 4: Message lifetime, announcement and focus — `code`** (specification §5.2 items 3, 4, 6, 7)
+
+1. Commit the Accepted amendments.
+2. Change the listed assertions, and write S11–S15, R6 and R7. See each fail for its own reason.
+3. Implement A-P1 to A-P5. Everything passes, with no other changed assertion.
+4. Add C6–C13 and see them pass. Make each break in a throwaway copy, record the failing output, and do not commit it. Re-run the breaks for C3 and C5, because Task 4 changes the code they cover.
+5. Commit.
+
+**Task 5: Documentation — `docs/process`** (M9). Update `apps/web/README.md` and `docs/features/laundry.md` for the changed behavior. TDD does not apply; check each statement against the code, and every link.
+
+**Then:** the Verification section's commands on the final commit; M7 by a fresh independent reviewer, on the whole branch; the A1 records in this plan; an ordinary push to PR #297 behind the configuration guard; its description updated; and the four required checks.
+
+**Screen reader:** a pass with Orca runs only if the owner authorizes it. Otherwise it is recorded as NOT RUN.
+
+**M7's remaining note**, the garbled path in the planning prompt, is fixed in the workflow package's own repository, not here.
+
+### Traceability (A1)
+
+| Specification | Tests |
+| --- | --- |
+| §5.2 table | C11, C12 |
+| §5.2 item 3 | S6, S11 |
+| §5.2 item 4 | S9, S12, C6, R7 |
+| §5.2 item 5 | S8, S9, S12 |
+| §5.2 item 6 | S13, S14, C13 |
+| §5.2 item 7 | S15, R6, C7, C8, C9 |
+| §9, server error | C10 |
+
+### Risks (A1)
+
+- **The page may never render the reloads' results**, for example if another reload replaces them first. Then the check does not run: focus stays where it is, a removal's alert is not raised, and a later invoice change does not end the message. M5 found no way to reach this: the page lock is held until the reloads settle, and nothing else reloads these queries then.
+- **jsdom is not a browser.** It does not prove what a screen reader says, or that the focus ring is visible.
+
+### Closeout inventory (A1)
+
+No new branch, worktree, database, container, image or volume in this repository. These files in `/tmp/claude-1000/s/601572976351/scratchpad/` were created by this slice. They are removed as part of the scratch-script item above:
+
+- `pr-body.md`, `breaks.py`, `bin/pnpm` and the directory `breaks/` (throwaway copies; its `node_modules` entries are links and are not followed);
+- `cf-att-schema-change.log`, `cf-b.log`, `cf-build.log`, `cf-lint.log`, `cf-project-orchestration.log`, `cf-repository-runtime.log`, `cf-test.log` and `cf-vpn-tools.log`.
+
+A scratch file created during M6 or M7 is added here by name in the A1 records.
+
+### M5 record (A1)
+
+Same independent reviewer as revision 2.
+
+- **Round 1: Returned for Revision**, on SHA-256 `e86150bb85a953e025b147273fb528e88db9f05a927f156fccaadf5f6913eec5`. Two findings, both fixed: six S13 cases already passed (now C13), and the inventory named scratch files by pattern. A throwaway prototype of A-P1 to A-P5 met the planned tests, and the check in A-P3 ran in every real-Apollo case tried.
+- **Round 2: Accepted**, on SHA-256 `685a4dee26d66253952f0f497ef75e6c94870ccb4f771cbf18a6759ee89ae337`, with no findings. One note for closeout: remove `breaks/` without following its `node_modules` links, and before the worktree.
