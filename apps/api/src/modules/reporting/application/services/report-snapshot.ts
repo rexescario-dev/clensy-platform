@@ -69,7 +69,16 @@ async function runInSavepoint<T>(
     await runner.commitTransaction();
     return { status: 'fulfilled', value };
   } catch (error: unknown) {
-    await runner.rollbackTransaction();
+    try {
+      await runner.rollbackTransaction();
+    } catch (rollbackError: unknown) {
+      // The work's error came first and is usually why the rollback failed,
+      // as when the connection is lost.
+      throw new Error(
+        `A report's savepoint could not be rolled back: ${String(rollbackError)}`,
+        { cause: error },
+      );
+    }
     return { reason: error, status: 'rejected' };
   }
 }

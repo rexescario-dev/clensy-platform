@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { randomUUID } from 'crypto';
-import { DataSource, EntityManager } from 'typeorm';
+import { DataSource, EntityManager, QueryFailedError } from 'typeorm';
 import { AppModule } from '../src/app/app.module';
 import { InvoicesService } from '../src/modules/billing/application/services/invoices.service';
 import { InvoicePaymentStatus } from '../src/modules/billing/domain/invoice-payment-status';
@@ -21,6 +21,7 @@ import { PromotionDiscountType } from '../src/modules/promotions/domain/promotio
 import { LaundrySummaryReportsService } from '../src/modules/reporting/application/services/laundry-summary-reports.service';
 import { ReportRequestBatch } from '../src/modules/reporting/application/services/report-request-batch';
 import { ReportSnapshot } from '../src/modules/reporting/application/services/report-snapshot';
+import type { PeriodSummary } from '../src/modules/reporting/domain/period-summary';
 import {
   LaundryReportGranularity,
   reportBuckets,
@@ -49,7 +50,6 @@ import { e2eConnectionOptions } from './support/e2e-connection';
 // the billing advisory lock: it writes invoices and payments.
 const NOVEMBER = parseReportRange('2026-11-01', '2026-11-30');
 const DECEMBER = parseReportRange('2026-12-01', '2026-12-31');
-const EMPTY_MONTH = parseReportRange('2020-01-01', '2020-01-31');
 
 const { DAY, MONTH, WEEK } = LaundryReportGranularity;
 const { COLLECTION, RETURN_DELIVERY } = LaundryLogisticsDirection;
@@ -114,6 +114,22 @@ function allStatuses(given: Statuses = {}) {
 
 function sumOf<T>(rows: readonly T[], pick: (row: T) => number): number {
   return rows.reduce((sum, row) => sum + pick(row), 0);
+}
+
+// Spec §4.3: each total equals the sum of its buckets.
+function expectTotalsToSumBuckets({ buckets, totals }: PeriodSummary): void {
+  for (const group of ['payments', 'revenue', 'volume'] as const) {
+    for (const [name, total] of Object.entries(totals[group])) {
+      expect([
+        name,
+        sumOf(
+          buckets,
+          (bucket) =>
+            (bucket[group] as unknown as Record<string, number>)[name],
+        ),
+      ]).toEqual([name, total]);
+    }
+  }
 }
 
 // A copy of `reports` with numbers changed by the given amounts, so that one
@@ -446,21 +462,31 @@ describe('Laundry reporting (e2e)', () => {
           },
           later,
         ]),
-      ).rejects.toThrow('refused: ROLLBACK TO SAVEPOINT');
+      ).rejects.toMatchObject({
+        cause: { driverError: { code: '22012' } },
+        message: expect.stringContaining('refused: ROLLBACK TO SAVEPOINT'),
+      });
       expect(later).not.toHaveBeenCalled();
       await expectNothingHeld(0);
     });
 
-    it('rejects every work when the connection is lost', async () => {
-      await expect(
-        ownSnapshot.runAll<unknown>([
+    it('rejects every work when the connection is lost, and keeps the first error', async () => {
+      let lost: unknown;
+      const error: unknown = await ownSnapshot
+        .runAll<unknown>([
           countCustomers,
           async (manager) => {
             (await rawClient(manager)).connection.stream.destroy();
-            return countCustomers(manager);
+            return countCustomers(manager).catch((reason: unknown) => {
+              lost = reason;
+              throw reason;
+            });
           },
-        ]),
-      ).rejects.toThrow();
+        ])
+        .catch((reason: unknown) => reason);
+      expect(lost).toBeInstanceOf(QueryFailedError);
+      expect(error).toBeInstanceOf(Error);
+      expect((error as Error).cause).toBe(lost);
       await expectNothingHeld(0);
       expect((await ownSnapshot.runAll([backendPid]))[0].status).toBe(
         'fulfilled',
@@ -607,18 +633,7 @@ describe('Laundry reporting (e2e)', () => {
           },
           volume: { orderCount: 6, weightGrams: 1260 },
         });
-        for (const group of ['payments', 'revenue', 'volume'] as const) {
-          for (const [name, total] of Object.entries(summary.totals[group])) {
-            expect([
-              name,
-              sumOf(
-                summary.buckets,
-                (bucket) =>
-                  (bucket[group] as unknown as Record<string, number>)[name],
-              ),
-            ]).toEqual([name, total]);
-          }
-        }
+        expectTotalsToSumBuckets(summary);
       },
     );
   });
@@ -800,8 +815,12 @@ describe('Laundry reporting (e2e)', () => {
     });
   });
 
-  it('S6 empty range: every report gives zeros', async () => {
+  it('S6 empty range: every report gives zeros, before and after a month with data', async () => {
     const tenant = await fixture.addTenant();
+    await seedMixedMonth(tenant, {
+      addOnId: await fixture.addAddOn(tenant, 'Softener'),
+      serviceId: await fixture.addService(tenant, 'Wash'),
+    });
     const noTrips = {
       cancelledCount: 0,
       completedCount: 0,
@@ -809,31 +828,36 @@ describe('Laundry reporting (e2e)', () => {
       feesBilledMinorUnits: 0,
       requestedCount: 0,
     };
-    expect(await readReports(tenant, EMPTY_MONTH)).toEqual({
-      activity: {
-        createdOrderCount: 0,
-        customersWhoPaidCount: 0,
-        customersWithOrdersCount: 0,
-      },
-      delivery: {
-        directions: [
-          { ...noTrips, direction: COLLECTION },
-          { ...noTrips, direction: RETURN_DELIVERY },
-        ],
-      },
-      payments: { methods: allMethods(), totals: NO_PAYMENTS },
-      receivables: {
-        creditMinorUnits: 0,
-        outstandingMinorUnits: 0,
-        statuses: allStatuses(),
-      },
-      summary: {
-        buckets: [
-          { ...NO_FIGURES, endDate: '2020-01-31', startDate: '2020-01-01' },
-        ],
-        totals: NO_FIGURES,
-      },
-    });
+    for (const [startDate, endDate] of [
+      ['2026-10-01', '2026-10-31'],
+      ['2026-12-01', '2026-12-31'],
+    ]) {
+      expect(
+        await readReports(tenant, parseReportRange(startDate, endDate)),
+      ).toEqual({
+        activity: {
+          createdOrderCount: 0,
+          customersWhoPaidCount: 0,
+          customersWithOrdersCount: 0,
+        },
+        delivery: {
+          directions: [
+            { ...noTrips, direction: COLLECTION },
+            { ...noTrips, direction: RETURN_DELIVERY },
+          ],
+        },
+        payments: { methods: allMethods(), totals: NO_PAYMENTS },
+        receivables: {
+          creditMinorUnits: 0,
+          outstandingMinorUnits: 0,
+          statuses: allStatuses(),
+        },
+        summary: {
+          buckets: [{ ...NO_FIGURES, endDate, startDate }],
+          totals: NO_FIGURES,
+        },
+      });
+    }
   });
 
   it('counts trips by event, for each direction', async () => {
@@ -1231,6 +1255,7 @@ describe('Laundry reporting (e2e)', () => {
 
     // §3 and §4.3: the invoice groups, against the invoice rows.
     expect(summary.buckets).toHaveLength(30);
+    expectTotalsToSumBuckets(summary);
     expect(revenue.subtotalMinorUnits).toBe(
       revenue.grossMinorUnits + revenue.feesMinorUnits,
     );
