@@ -259,7 +259,7 @@ Independent review, as `CLAUDE.md` requires for application code. A fresh agent 
   2. Some other real-page combinations passed in the review and are not committed as tests.
   3. Clearing a message because it is no longer shown overlaps, in one case, with clearing it on a later change. It is harmless.
 
-This record is the only commit after the approved head, and it changes this plan only.
+The commits after the approved head change this plan only.
 
 | Gate | Result |
 | --- | --- |
@@ -269,4 +269,35 @@ This record is the only commit after the approved head, and it changes this plan
 | M7 | **Approved for merge** (fresh independent reviewer) |
 | M8 | **N/A** (nothing proposed) |
 | M9 | **Complete** (Task 3 and these records) |
-| M10 | **N/A** (no workflow asset changed) |
+| M10 | **Accepted**, run at the owner's request (below). It is not required, because no workflow asset changed |
+
+## M10 record (2026-12-29)
+
+Run by the implementer at the owner's request. Process specification §2.12 does not require it for this slice.
+
+```text
+Decision: Accepted
+Subject: workflow prompt library
+Governing specification: docs/workflows/specs/agent-workflow-design.md
+
+Asset inventory:
+- M1: conventions/prompt-library.md, with reporting-conventions.md and configuration-change.md
+- M2 to M10: one prompt each: specification, design-review, implementation-planning, plan-review,
+  implementation-execution, code-review, refactoring, documentation-execution, workflow-validation
+- README.md and specs/agent-workflow-design.md. No orphan assets
+
+Blocking findings:
+- None
+
+Non-blocking observations:
+- implementation-planning.md, "Outputs", gives a garbled plan path: "docs/ (or project-equivalent
+  plans path)/". The file is installer-managed, so the fix belongs in the workflow package.
+
+Gate: Workflow validated
+```
+
+- **Integrity:** all 27 assets in `workflow.yaml` match their recorded digests. This slice changes nothing under `docs/workflows/` or `.claude/`, nor `workflow.yaml` or `CLAUDE.md`.
+- **References:** all 74 relative links in `docs/workflows/` resolve. Every prompt names its own stage, links the process specification, and has one question and one gate.
+- **Gates:** each gate follows from the one before it. Both the process specification (§2.5) and the M6 prompt forbid M6 before M5 acceptance.
+- **Executability:** this slice ran M2 to M9 from these assets.
+- **Configuration changes:** not applicable. The slice has no configuration task.
