@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
 import { BilledAmountsReader } from '../../billing/application/services/billed-amounts-reader';
 import { BillingModule } from '../../billing/billing.module';
+import { CustomerNamesReader } from '../../customers/application/services/customer-names-reader';
 import { CustomersModule } from '../../customers/customers.module';
 import { LaundryActivityReader } from '../../laundry/application/services/laundry-activity-reader';
 import { LaundryModule } from '../../laundry/laundry.module';
@@ -10,7 +11,9 @@ import { LogisticsEventCountsReader } from '../../logistics/application/services
 import { LogisticsCoreModule } from '../../logistics/logistics-core.module';
 import { PaymentSumsReader } from '../../payments/application/services/payment-sums-reader';
 import { PaymentsModule } from '../../payments/payments.module';
+import { AppliedPromotionReader } from '../../promotions/application/services/applied-promotion-reader';
 import { PromotionsCoreModule } from '../../promotions/promotions-core.module';
+import { LaundryListReportsService } from '../application/services/laundry-list-reports.service';
 import { LaundrySummaryReportsService } from '../application/services/laundry-summary-reports.service';
 import { ReportRequestBatch } from '../application/services/report-request-batch';
 import { ReportSnapshot } from '../application/services/report-snapshot';
@@ -47,13 +50,14 @@ describe('ReportingModule — module-internal DI wiring', () => {
       .overrideModule(LaundryModule)
       .useModule(fakeModule(LaundryActivityReader))
       .overrideModule(CustomersModule)
-      .useModule(fakeModule())
+      .useModule(fakeModule(CustomerNamesReader))
       .overrideModule(PromotionsCoreModule)
-      .useModule(fakeModule())
+      .useModule(fakeModule(AppliedPromotionReader))
       .overrideModule(LogisticsCoreModule)
       .useModule(fakeModule(LogisticsEventCountsReader))
       .compile();
     for (const service of [
+      LaundryListReportsService,
       LaundrySummaryReportsService,
       ReportRequestBatch,
       ReportSnapshot,

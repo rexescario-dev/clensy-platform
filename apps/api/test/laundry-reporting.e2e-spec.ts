@@ -9,7 +9,10 @@ import { AddOnsService } from '../src/modules/catalog/application/services/add-o
 import { PricingRulesService } from '../src/modules/catalog/application/services/pricing-rules.service';
 import { ServicesService } from '../src/modules/catalog/application/services/services.service';
 import { PricingUnit } from '../src/modules/catalog/domain/pricing-unit';
+import { CustomerNamesReader } from '../src/modules/customers/application/services/customer-names-reader';
+import { CustomersService } from '../src/modules/customers/application/services/customers.service';
 import { LaundryOrdersService } from '../src/modules/laundry/application/services/laundry-orders.service';
+import { LaundryOrderStatus } from '../src/modules/laundry/domain/laundry-order-status';
 import { LaundryLogisticsService } from '../src/modules/logistics/application/services/laundry-logistics.service';
 import { LaundryLogisticsDirection } from '../src/modules/logistics/domain/laundry-logistics-direction';
 import { LaundryLogisticsEventType } from '../src/modules/logistics/domain/laundry-logistics-event-type';
@@ -18,14 +21,23 @@ import { PaymentMethod } from '../src/modules/payments/domain/payment-method';
 import { PaymentRecordStatus } from '../src/modules/payments/domain/payment-record-status';
 import { PromotionsService } from '../src/modules/promotions/application/services/promotions.service';
 import { PromotionDiscountType } from '../src/modules/promotions/domain/promotion-discount-type';
+import { LaundryListReportsService } from '../src/modules/reporting/application/services/laundry-list-reports.service';
 import { LaundrySummaryReportsService } from '../src/modules/reporting/application/services/laundry-summary-reports.service';
 import { ReportRequestBatch } from '../src/modules/reporting/application/services/report-request-batch';
-import { ReportSnapshot } from '../src/modules/reporting/application/services/report-snapshot';
+import {
+  ReportSnapshot,
+  type ReportWork,
+} from '../src/modules/reporting/application/services/report-snapshot';
+import { LaundryCustomerRankingOrder } from '../src/modules/reporting/domain/customer-ranking';
 import type { PeriodSummary } from '../src/modules/reporting/domain/period-summary';
 import {
   LaundryReportGranularity,
   reportBuckets,
 } from '../src/modules/reporting/domain/report-buckets';
+import type {
+  ReportList,
+  ReportPage,
+} from '../src/modules/reporting/domain/report-page';
 import {
   parseReportRange,
   ReportRange,
@@ -43,15 +55,20 @@ import {
 } from './helpers/laundry-reporting-fixture';
 import { e2eConnectionOptions } from './support/e2e-connection';
 
-// The laundry reports against the real database (#43 plan Task 4: S1–S6 and
-// the summary parts of X1–X4). Every test has a tenant of its own, and the
+// The laundry reports against the real database (#43 plan Tasks 4 and 5:
+// S1–S6, L2–L5 and X1–X4). Every test has a tenant of its own, and the
 // tenants share the same months, so a figure that leaked from another tenant
 // would change an exact expectation. `afterAll` removes the tenants. Holds
 // the billing advisory lock: it writes invoices and payments.
 const NOVEMBER = parseReportRange('2026-11-01', '2026-11-30');
 const DECEMBER = parseReportRange('2026-12-01', '2026-12-31');
 
+// More rows than any test has, so a page holds a whole list.
+const WHOLE_LIST = { limit: 1000, offset: 0 };
+const EMPTY_LIST = { rows: [], totalCount: 0 };
+
 const { DAY, MONTH, WEEK } = LaundryReportGranularity;
+const { MONEY_KEPT, ORDERS } = LaundryCustomerRankingOrder;
 const { COLLECTION, RETURN_DELIVERY } = LaundryLogisticsDirection;
 const { OVERPAID, PAID, PARTIALLY_PAID, REFUNDED, UNPAID } =
   InvoicePaymentStatus;
@@ -132,6 +149,34 @@ function expectTotalsToSumBuckets({ buckets, totals }: PeriodSummary): void {
   }
 }
 
+// Customers with equal values, who therefore rank by id. Values not given
+// are 0.
+interface RankedGroup {
+  names: string[];
+  orders?: number;
+  received?: number;
+  refunded?: number;
+}
+
+// The whole ranking, first group first. `ids` holds each customer's id by
+// name.
+function rankingOf(ids: Record<string, string>, groups: RankedGroup[]) {
+  const rows = groups.flatMap(
+    ({ names, orders = 0, received = 0, refunded = 0 }) =>
+      names
+        .map((customerName) => ({
+          customerId: ids[customerName],
+          customerName,
+          keptMinorUnits: received - refunded,
+          orderCount: orders,
+          receivedMinorUnits: received,
+          refundedMinorUnits: refunded,
+        }))
+        .sort((a, b) => (a.customerId < b.customerId ? -1 : 1)),
+  );
+  return { rows, totalCount: rows.length };
+}
+
 // A copy of `reports` with numbers changed by the given amounts, so that one
 // `toEqual` states both what moved and that nothing else did. A path names a
 // list's row by any value in it: `payments.methods.CASH.keptMinorUnits`.
@@ -160,11 +205,11 @@ describe('Laundry reporting (e2e)', () => {
   let dataSource: DataSource;
   let dbLock: BillingDbTestLock;
   let fixture: LaundryReportingFixture;
+  let lists: LaundryListReportsService;
   let reports: LaundrySummaryReportsService;
   let snapshot: ReportSnapshot;
 
-  // Every report for one range, from one snapshot. The list reports join
-  // here, and then X3 and X4 cover them as well.
+  // Every report for one range, from one snapshot, with each list whole.
   async function readReports(
     tenant: FixtureTenant,
     range: ReportRange,
@@ -176,12 +221,51 @@ describe('Laundry reporting (e2e)', () => {
         activity: await reports.customerActivity(manager, range, id),
         delivery: await reports.deliveryReport(manager, range, id),
         payments: await reports.paymentReport(manager, range, id),
+        promotions: await lists.promotionUsage(manager, range, WHOLE_LIST, id),
+        rankingByMoney: await lists.customerRanking(
+          manager,
+          range,
+          MONEY_KEPT,
+          WHOLE_LIST,
+          id,
+        ),
+        rankingByOrders: await lists.customerRanking(
+          manager,
+          range,
+          ORDERS,
+          WHOLE_LIST,
+          id,
+        ),
         receivables: await reports.receivablesReport(manager, range, id),
         summary: await reports.periodSummary(manager, range, granularity, id),
+        usage: await lists.serviceUsage(manager, range, WHOLE_LIST, id),
       }),
     ]);
     if (result.status === 'rejected') throw result.reason;
     return result.value;
+  }
+
+  // One report on its own, through the snapshot.
+  async function readOne<T>(work: ReportWork<T>): Promise<T> {
+    const [result] = await snapshot.runAll([work]);
+    if (result.status === 'rejected') throw result.reason;
+    return result.value;
+  }
+
+  // Every page of a list in turn, one after another, as a client reads them.
+  async function readPages<Row>(
+    limit: number,
+    read: (
+      manager: EntityManager,
+      page: ReportPage,
+    ) => Promise<ReportList<Row>>,
+  ): Promise<ReportList<Row>[]> {
+    const pages: ReportList<Row>[] = [];
+    for (let offset = 0; ; offset += limit) {
+      const page = await readOne((manager) => read(manager, { limit, offset }));
+      if (page.rows.length === 0) return [...pages, page];
+      pages.push(page);
+    }
   }
 
   function flatLine(
@@ -227,6 +311,7 @@ describe('Laundry reporting (e2e)', () => {
     dataSource = app.get(DataSource);
     dbLock = await acquireBillingDbTestLock(dataSource);
     fixture = new LaundryReportingFixture(dataSource);
+    lists = app.get(LaundryListReportsService, { strict: false });
     reports = app.get(LaundrySummaryReportsService, { strict: false });
     snapshot = app.get(ReportSnapshot, { strict: false });
   });
@@ -847,6 +932,9 @@ describe('Laundry reporting (e2e)', () => {
           ],
         },
         payments: { methods: allMethods(), totals: NO_PAYMENTS },
+        promotions: EMPTY_LIST,
+        rankingByMoney: EMPTY_LIST,
+        rankingByOrders: EMPTY_LIST,
         receivables: {
           creditMinorUnits: 0,
           outstandingMinorUnits: 0,
@@ -856,6 +944,7 @@ describe('Laundry reporting (e2e)', () => {
           buckets: [{ ...NO_FIGURES, endDate, startDate }],
           totals: NO_FIGURES,
         },
+        usage: EMPTY_LIST,
       });
     }
   });
@@ -910,6 +999,515 @@ describe('Laundry reporting (e2e)', () => {
           requestedCount: 1,
         },
       ],
+    });
+  });
+
+  it('L2 usage: one row per item, named as it was last priced in the range', async () => {
+    const tenant = await fixture.addTenant();
+    const customerId = await fixture.addCustomer(tenant, 'Ana');
+    const wash = await fixture.addService(tenant, 'Live name');
+    const fold = await fixture.addService(tenant, 'Fold');
+    const softener = await fixture.addAddOn(tenant, 'Softener');
+    const price = (
+      day: string,
+      lines: FixtureLine[],
+      status?: LaundryOrderStatus,
+    ) =>
+      fixture.addOrder(tenant, {
+        customerId,
+        createdAt: manilaTime(day),
+        priced: { at: manilaTime(day), lines },
+        status,
+      });
+    const washLine = (
+      description: string,
+      grams: number,
+      amountMinorUnits: number,
+    ): FixtureLine => ({
+      serviceId: wash,
+      amountMinorUnits,
+      description,
+      quantity: grams,
+      unit: PricingUnit.PER_KG,
+    });
+    // Renamed between two orders of the month, and once more after it.
+    await price('2026-11-20', [
+      washLine('Wash and dry', 2500, 500),
+      flatLine(fold, 900, 'Fold'),
+    ]);
+    await price('2026-11-03', [
+      washLine('Wash', 1500, 300),
+      {
+        addOnId: softener,
+        amountMinorUnits: 900,
+        description: 'Softener',
+        quantity: 3,
+        unit: PricingUnit.PER_ITEM,
+      },
+    ]);
+    await price('2026-12-01', [washLine('December name', 9000, 9000)]);
+    await price(
+      '2026-11-25',
+      [washLine('Cancelled name', 9000, 9000)],
+      LaundryOrderStatus.CANCELLED,
+    );
+
+    const rows = [
+      {
+        itemId: wash,
+        itemCount: 0,
+        kind: 'SERVICE',
+        lineAmountMinorUnits: 800,
+        name: 'Wash and dry',
+        orderCount: 2,
+        weightGrams: 4000,
+      },
+      // Equal to the next row but for the kind.
+      {
+        itemId: fold,
+        itemCount: 0,
+        kind: 'SERVICE',
+        lineAmountMinorUnits: 900,
+        name: 'Fold',
+        orderCount: 1,
+        weightGrams: 0,
+      },
+      {
+        itemId: softener,
+        itemCount: 3,
+        kind: 'ADD_ON',
+        lineAmountMinorUnits: 900,
+        name: 'Softener',
+        orderCount: 1,
+        weightGrams: 0,
+      },
+    ];
+    expect((await readReports(tenant, NOVEMBER)).usage).toEqual({
+      rows,
+      totalCount: 3,
+    });
+    // Ordered before it is cut; a page past the end still has the count.
+    const pages = await readPages(2, (manager, page) =>
+      lists.serviceUsage(manager, NOVEMBER, page, tenant.id),
+    );
+    expect(pages).toEqual([
+      { rows: rows.slice(0, 2), totalCount: 3 },
+      { rows: rows.slice(2), totalCount: 3 },
+      { rows: [], totalCount: 3 },
+    ]);
+  });
+
+  describe('L3 promotions', () => {
+    const AT = manilaTime('2026-11-10');
+    let customerId: string;
+    let serviceId: string;
+    let tenant: FixtureTenant;
+
+    interface Applied {
+      id?: string;
+      promotionId: string | null;
+      appliedAt?: Date;
+      code?: string;
+      name: string;
+    }
+
+    function orderFor(customer: string): Promise<FixtureOrder> {
+      return pricedOrder(tenant, { customerId: customer, serviceId, at: AT });
+    }
+
+    // An invoice with a discount from the given snapshot.
+    async function discounted(
+      customer: string,
+      discountMinorUnits: number,
+      applied: Applied,
+    ): Promise<void> {
+      const order = await orderFor(customer);
+      await fixture.addInvoice(tenant, {
+        appliedPromotionId: await fixture.addAppliedPromotion(tenant, {
+          appliedAt: AT,
+          ...applied,
+          discountMinorUnits,
+          order,
+        }),
+        discountMinorUnits,
+        issueDate: AT,
+        order,
+        orderLineAmounts: [1000],
+      });
+    }
+
+    function readPromotions(page: ReportPage = WHOLE_LIST) {
+      return readOne((manager) =>
+        lists.promotionUsage(manager, NOVEMBER, page, tenant.id),
+      );
+    }
+
+    beforeEach(async () => {
+      tenant = await fixture.addTenant();
+      customerId = await fixture.addCustomer(tenant, 'Ana');
+      serviceId = await fixture.addService(tenant, 'Wash');
+    });
+
+    it('gives one row per promotion, with each customer counted once', async () => {
+      const ben = await fixture.addCustomer(tenant, 'Ben');
+      const [rainy, summer, welcome] = [
+        randomUUID(),
+        randomUUID(),
+        randomUUID(),
+      ];
+      // Rainy day: Ana twice and Ben once; its name changed over time.
+      await discounted(customerId, 100, {
+        promotionId: rainy,
+        appliedAt: manilaTime('2026-11-08'),
+        code: 'NEW',
+        name: 'Rainy day, newest',
+      });
+      await discounted(customerId, 50, {
+        promotionId: rainy,
+        appliedAt: manilaTime('2026-11-06'),
+        code: 'OLD',
+        name: 'Rainy day',
+      });
+      await discounted(ben, 30, {
+        promotionId: rainy,
+        appliedAt: manilaTime('2026-11-07'),
+        name: 'Rainy day, no code',
+      });
+      // Summer: as much discount as Rainy day on fewer invoices. Two
+      // snapshots of one time: the highest id names it.
+      const rest = randomUUID().slice(1);
+      await discounted(customerId, 90, {
+        id: `f${rest}`,
+        promotionId: summer,
+        code: 'HIGH',
+        name: 'Summer, highest id',
+      });
+      await discounted(customerId, 90, {
+        id: `0${rest}`,
+        promotionId: summer,
+        name: 'Summer, lowest id',
+      });
+      await discounted(ben, 200, { promotionId: welcome, name: 'Welcome' });
+      // Neither of these is a counted invoice with a discount.
+      await fixture.addInvoice(tenant, {
+        discountMinorUnits: 700,
+        issueDate: AT,
+        order: await orderFor(ben),
+        orderLineAmounts: [1000],
+        voidedAt: AT,
+      });
+      await fixture.addInvoice(tenant, {
+        issueDate: AT,
+        order: await orderFor(ben),
+        orderLineAmounts: [1000],
+      });
+
+      const rows = [
+        {
+          promotionId: welcome,
+          code: null,
+          customerCount: 1,
+          discountMinorUnits: 200,
+          invoiceCount: 1,
+          name: 'Welcome',
+        },
+        {
+          promotionId: rainy,
+          code: 'NEW',
+          customerCount: 2,
+          discountMinorUnits: 180,
+          invoiceCount: 3,
+          name: 'Rainy day, newest',
+        },
+        {
+          promotionId: summer,
+          code: 'HIGH',
+          customerCount: 1,
+          discountMinorUnits: 180,
+          invoiceCount: 2,
+          name: 'Summer, highest id',
+        },
+      ];
+      const { promotions, summary } = await readReports(tenant, NOVEMBER);
+      expect(promotions).toEqual({ rows, totalCount: 3 });
+      expect(summary.totals.revenue.discountMinorUnits).toBe(560);
+
+      expect(await readPromotions({ limit: 1, offset: 1 })).toEqual({
+        rows: [rows[1]],
+        totalCount: 3,
+      });
+      expect(await readPromotions({ limit: 1, offset: 3 })).toEqual({
+        rows: [],
+        totalCount: 3,
+      });
+    });
+
+    it.each([
+      ['no applied promotion', () => Promise.resolve(null)],
+      [
+        'an applied promotion that does not exist',
+        () => Promise.resolve(randomUUID()),
+      ],
+      [
+        'an applied promotion with no promotion id',
+        (order: FixtureOrder) =>
+          fixture.addAppliedPromotion(tenant, {
+            promotionId: null,
+            appliedAt: AT,
+            discountMinorUnits: 40,
+            name: 'Untraceable',
+            order,
+          }),
+      ],
+    ])(
+      'fails when a discounted invoice has %s',
+      async (
+        _case,
+        pointer: (order: FixtureOrder) => Promise<string | null>,
+      ) => {
+        await discounted(customerId, 100, {
+          promotionId: randomUUID(),
+          name: 'Traceable',
+        });
+        expect((await readPromotions()).totalCount).toBe(1);
+
+        const order = await orderFor(customerId);
+        const invoiceId = await fixture.addInvoice(tenant, {
+          appliedPromotionId: await pointer(order),
+          discountMinorUnits: 40,
+          issueDate: AT,
+          order,
+          orderLineAmounts: [1000],
+        });
+        // Whichever page is asked for: the whole report fails.
+        for (const page of [WHOLE_LIST, { limit: 1, offset: 5 }]) {
+          await expect(readPromotions(page)).rejects.toThrow(
+            `The discount of invoice ${invoiceId} cannot be traced`,
+          );
+        }
+      },
+    );
+  });
+
+  describe('L4 ranking', () => {
+    const OCTOBER = manilaTime('2026-10-10');
+    let serviceId: string;
+    let tenant: FixtureTenant;
+
+    beforeEach(async () => {
+      tenant = await fixture.addTenant();
+      serviceId = await fixture.addService(tenant, 'Wash');
+    });
+
+    // An October invoice, so that only its payments fall in November.
+    async function octoberInvoice(
+      customerId: string,
+      voidedAt?: Date,
+    ): Promise<string> {
+      return fixture.addInvoice(tenant, {
+        issueDate: OCTOBER,
+        order: await pricedOrder(tenant, {
+          customerId,
+          serviceId,
+          at: OCTOBER,
+        }),
+        orderLineAmounts: [1000],
+        voidedAt,
+      });
+    }
+
+    // A payment, and a refund of part or all of it.
+    async function pay(
+      invoiceId: string,
+      amountMinorUnits: number,
+      day: string,
+      refund?: { amountMinorUnits: number; day: string },
+    ): Promise<void> {
+      const paymentId = await fixture.addPayment(tenant, {
+        invoiceId,
+        amountMinorUnits,
+        paidAt: manilaTime(day),
+      });
+      if (refund) {
+        await fixture.addPayment(tenant, {
+          invoiceId,
+          refundedPaymentId: paymentId,
+          amountMinorUnits: refund.amountMinorUnits,
+          paidAt: manilaTime(refund.day),
+        });
+      }
+    }
+
+    async function order(
+      customerId: string,
+      count: number,
+      status?: LaundryOrderStatus,
+    ): Promise<void> {
+      for (let index = 0; index < count; index += 1) {
+        await fixture.addOrder(tenant, {
+          customerId,
+          createdAt: manilaTime('2026-11-15'),
+          status,
+        });
+      }
+    }
+
+    it('ranks payments, refunds and orders, in both orders', async () => {
+      const ids: Record<string, string> = {};
+      for (const name of ['Ana', 'Ben', 'Cy', 'Dee', 'Eve', 'Fay', 'Gil']) {
+        ids[name] = await fixture.addCustomer(tenant, name);
+      }
+      // Ana: two invoices, one refunded in part.
+      await order(ids.Ana, 1);
+      await pay(await octoberInvoice(ids.Ana), 600, '2026-11-03', {
+        amountMinorUnits: 300,
+        day: '2026-11-04',
+      });
+      await pay(await octoberInvoice(ids.Ana), 400, '2026-11-05');
+      // Ben: refunded in full.
+      await order(ids.Ben, 2);
+      await pay(await octoberInvoice(ids.Ben), 500, '2026-11-03', {
+        amountMinorUnits: 500,
+        day: '2026-11-04',
+      });
+      // Cy: only a refund of an October payment.
+      await pay(await octoberInvoice(ids.Cy), 1000, '2026-10-20', {
+        amountMinorUnits: 400,
+        day: '2026-11-04',
+      });
+      // Dee: only orders.
+      await order(ids.Dee, 3);
+      // Eve: only a payment, on an invoice refunded and voided in December.
+      await pay(
+        await octoberInvoice(ids.Eve, manilaTime('2026-12-03')),
+        250,
+        '2026-11-06',
+        { amountMinorUnits: 250, day: '2026-12-02' },
+      );
+      // Fay's orders do not count, and Gil's payment is not completed.
+      await order(ids.Fay, 1, LaundryOrderStatus.CANCELLED);
+      await order(ids.Fay, 1, LaundryOrderStatus.REJECTED);
+      await fixture.addPayment(tenant, {
+        invoiceId: await octoberInvoice(ids.Gil),
+        amountMinorUnits: 900,
+        paidAt: manilaTime('2026-11-07'),
+        status: PaymentRecordStatus.PENDING,
+      });
+
+      const ana = { names: ['Ana'], orders: 1, received: 1000, refunded: 300 };
+      const ben = { names: ['Ben'], orders: 2, received: 500, refunded: 500 };
+      const cy = { names: ['Cy'], refunded: 400 };
+      const dee = { names: ['Dee'], orders: 3 };
+      const eve = { names: ['Eve'], received: 250 };
+      const { activity, payments, rankingByMoney, rankingByOrders } =
+        await readReports(tenant, NOVEMBER);
+      expect(rankingByMoney).toEqual(rankingOf(ids, [ana, eve, dee, ben, cy]));
+      expect(rankingByOrders).toEqual(rankingOf(ids, [dee, ben, ana, eve, cy]));
+      expect(sumOf(rankingByMoney.rows, (row) => row.keptMinorUnits)).toBe(
+        payments.totals.keptMinorUnits,
+      );
+      expect(sumOf(rankingByMoney.rows, (row) => row.orderCount)).toBe(
+        activity.createdOrderCount,
+      );
+    });
+
+    it.each([MONEY_KEPT, ORDERS])(
+      '%s: equal customers keep their places over all pages',
+      async (rankingOrder) => {
+        const ids: Record<string, string> = {};
+        const tied = ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+        for (const name of ['First', ...tied, 'Last']) {
+          ids[name] = await fixture.addCustomer(tenant, name);
+        }
+        // The tied customers have only money that came and went, so they
+        // reach the ranking in the order of their random invoice ids.
+        for (const name of tied) {
+          await pay(await octoberInvoice(ids[name]), 80, '2026-11-03', {
+            amountMinorUnits: 80,
+            day: '2026-11-04',
+          });
+        }
+        await order(ids.First, 1);
+        await pay(await octoberInvoice(ids.First), 10, '2026-11-03');
+        await pay(await octoberInvoice(ids.Last), 5, '2026-10-20', {
+          amountMinorUnits: 5,
+          day: '2026-11-04',
+        });
+
+        const names = jest.spyOn(
+          app.get(CustomerNamesReader, { strict: false }),
+          'findNames',
+        );
+        const pages = await readPages(4, (manager, page) =>
+          lists.customerRanking(
+            manager,
+            NOVEMBER,
+            rankingOrder,
+            page,
+            tenant.id,
+          ),
+        );
+        const namesRead = names.mock.calls.map(
+          ([, customerIds]) => customerIds,
+        );
+        names.mockRestore();
+
+        const byId = tied
+          .map((name) => ids[name])
+          .sort((a, b) => (a < b ? -1 : 1));
+        const expected = [ids.First, ...byId, ids.Last];
+        const read = pages.map(({ rows }) => rows.map((row) => row.customerId));
+        expect(read).toEqual([
+          expected.slice(0, 4),
+          expected.slice(4, 8),
+          expected.slice(8),
+          [],
+        ]);
+        expect(pages.map((page) => page.totalCount)).toEqual([9, 9, 9, 9]);
+        // Names are read for the rows of each page and no others.
+        expect(namesRead).toEqual(read);
+      },
+    );
+  });
+
+  it('fails the ranking when a customer’s name cannot be found', async () => {
+    const tenant = await fixture.addTenant();
+    await fixture.addOrder(tenant, {
+      customerId: await fixture.addCustomer(tenant, 'Ana'),
+      createdAt: manilaTime('2026-11-15'),
+    });
+    // The database's foreign keys rule this out, so the reader is made to
+    // miss.
+    const names = jest
+      .spyOn(app.get(CustomerNamesReader, { strict: false }), 'findNames')
+      .mockResolvedValueOnce(new Map());
+    await expect(readReports(tenant, NOVEMBER)).rejects.toThrow(
+      'was not found',
+    );
+    names.mockRestore();
+  });
+
+  it('L5 names: the ranking shows the current name after a rename', async () => {
+    const tenant = await fixture.addTenant();
+    const customerId = await fixture.addCustomer(tenant, 'Ana Cruz');
+    await fixture.addOrder(tenant, {
+      customerId,
+      createdAt: manilaTime('2026-11-15'),
+    });
+    const before = await readReports(tenant, NOVEMBER);
+    const ranking = (name: string) =>
+      rankingOf({ [name]: customerId }, [{ names: [name], orders: 1 }]);
+    expect(before.rankingByMoney).toEqual(ranking('Ana Cruz'));
+
+    await app.get(CustomersService, { strict: false }).update(customerId, {
+      actorId: tenant.owner.id,
+      tenantId: tenant.id,
+      fullName: 'Ana Reyes',
+    });
+    expect(await readReports(tenant, NOVEMBER)).toEqual({
+      ...before,
+      rankingByMoney: ranking('Ana Reyes'),
+      rankingByOrders: ranking('Ana Reyes'),
     });
   });
 
@@ -998,7 +1596,66 @@ describe('Laundry reporting (e2e)', () => {
           orderLineAmounts: [100_000],
         });
       }
-      return tenant;
+      return {
+        addOnId,
+        serviceId,
+        customerIds: { Ana: ana, Ben: ben },
+        tenant,
+      };
+    }
+
+    // The one row of a promotion used on one invoice.
+    const usedOnce = (name: string, discountMinorUnits: number) => ({
+      rows: [
+        {
+          promotionId: expect.any(String),
+          code: null,
+          customerCount: 1,
+          discountMinorUnits,
+          invoiceCount: 1,
+          name,
+        },
+      ],
+      totalCount: 1,
+    });
+
+    // Both orders are of 30 November, whatever happened to the invoices.
+    function expectNovemberLists(
+      november: Awaited<ReturnType<typeof readReports>>,
+      seeded: Awaited<ReturnType<typeof seedExample>>,
+    ): void {
+      const { addOnId, customerIds, serviceId } = seeded;
+      expect(november.promotions).toEqual(usedOnce('X', 10_000));
+      // Ana ₱1,000 (1 order), Ben ₱0 (1 order).
+      const ranking = rankingOf(customerIds, [
+        { names: ['Ana'], orders: 1, received: 100_000 },
+        { names: ['Ben'], orders: 1 },
+      ]);
+      expect(november.rankingByMoney).toEqual(ranking);
+      expect(november.rankingByOrders).toEqual(ranking);
+      expect(november.usage).toEqual({
+        rows: [
+          {
+            itemId: serviceId,
+            itemCount: 0,
+            kind: 'SERVICE',
+            lineAmountMinorUnits: 180_000,
+            name: 'Wash',
+            orderCount: 2,
+            weightGrams: 0,
+          },
+          {
+            itemId: addOnId,
+            itemCount: 0,
+            kind: 'ADD_ON',
+            lineAmountMinorUnits: 20_000,
+            name: 'Softener',
+            orderCount: 1,
+            weightGrams: 0,
+          },
+        ],
+        totalCount: 2,
+      });
     }
 
     const NOVEMBER_PAYMENTS = {
@@ -1008,9 +1665,11 @@ describe('Laundry reporting (e2e)', () => {
     };
 
     it('reads November and December as on 6 December', async () => {
-      const tenant = await seedExample('6 December');
+      const seeded = await seedExample('6 December');
+      const { customerIds, tenant } = seeded;
 
       const november = await readReports(tenant, NOVEMBER);
+      expectNovemberLists(november, seeded);
       expect(november.summary.totals).toEqual({
         payments: NOVEMBER_PAYMENTS,
         revenue: {
@@ -1088,11 +1747,21 @@ describe('Laundry reporting (e2e)', () => {
       expect(
         december.delivery.directions.map((d) => d.feesBilledMinorUnits),
       ).toEqual([0, 0]);
+      expect(december.promotions).toEqual(usedOnce('Y', 20_000));
+      // Ana −₱300 (0 orders), and nobody else.
+      const ranking = rankingOf(customerIds, [
+        { names: ['Ana'], refunded: 30_000 },
+      ]);
+      expect(december.rankingByMoney).toEqual(ranking);
+      expect(december.rankingByOrders).toEqual(ranking);
+      expect(december.usage).toEqual(EMPTY_LIST);
     });
 
     it('reads November as on 4 December, before Ben’s void', async () => {
-      const tenant = await seedExample('4 December');
+      const seeded = await seedExample('4 December');
+      const { tenant } = seeded;
       const november = await readReports(tenant, NOVEMBER);
+      expectNovemberLists(november, seeded);
       expect(november.summary.totals).toEqual({
         payments: NOVEMBER_PAYMENTS,
         revenue: {
@@ -1249,8 +1918,16 @@ describe('Laundry reporting (e2e)', () => {
       addOnId: await fixture.addAddOn(tenant, 'Softener'),
       serviceId: await fixture.addService(tenant, 'Wash'),
     });
-    const { activity, delivery, payments, receivables, summary } =
-      await readReports(tenant, NOVEMBER, DAY);
+    const {
+      activity,
+      delivery,
+      payments,
+      promotions,
+      rankingByMoney,
+      rankingByOrders,
+      receivables,
+      summary,
+    } = await readReports(tenant, NOVEMBER, DAY);
     const { revenue } = summary.totals;
 
     // §3 and §4.3: the invoice groups, against the invoice rows.
@@ -1312,12 +1989,28 @@ describe('Laundry reporting (e2e)', () => {
       outstandingMinorUnits: 2055,
     });
 
+    // §4.7: the promotions make up the discount.
+    expect(sumOf(promotions.rows, (row) => row.discountMinorUnits)).toBe(
+      revenue.discountMinorUnits,
+    );
+    expect(revenue.discountMinorUnits).toBe(150);
+
     // §4.8: three created orders, and Ben paid although his invoice is void.
     expect(activity).toEqual({
       createdOrderCount: 3,
       customersWhoPaidCount: 2,
       customersWithOrdersCount: 2,
     });
+    // Either order of the ranking adds up to the money kept and the orders.
+    for (const { rows, totalCount } of [rankingByMoney, rankingByOrders]) {
+      expect(totalCount).toBe(2);
+      expect(sumOf(rows, (row) => row.keptMinorUnits)).toBe(
+        payments.totals.keptMinorUnits,
+      );
+      expect(sumOf(rows, (row) => row.orderCount)).toBe(
+        activity.createdOrderCount,
+      );
+    }
 
     // §4.9: the two directions make up the fees.
     expect(delivery.directions.map((row) => row.feesBilledMinorUnits)).toEqual([
@@ -1357,6 +2050,14 @@ describe('Laundry reporting (e2e)', () => {
     });
     const before = await readReports(tenant, NOVEMBER, DAY);
     expect(before.summary.totals.revenue.invoiceCount).toBe(2);
+    expect(before.promotions.rows).toMatchObject([
+      { promotionId: promotion.id, name: 'Rainy day' },
+    ]);
+    expect(before.usage.rows.map((row) => row.name)).toEqual([
+      'Wash',
+      'Softener',
+    ]);
+    expect(before.rankingByMoney.totalCount).toBe(2);
 
     const service = await services.updateService(serviceId, {
       ...actor,
@@ -1410,6 +2111,7 @@ describe('Laundry reporting (e2e)', () => {
       unpaidInvoiceId: string;
       actor: { actorId: string; tenantId: string };
       before: Awaited<ReturnType<typeof readReports>>;
+      customerIds: Record<string, string>;
       pricedOrder: FixtureOrder;
       tenant: FixtureTenant;
       unpricedOrder: FixtureOrder;
@@ -1431,12 +2133,22 @@ describe('Laundry reporting (e2e)', () => {
       );
     }
 
+    // `lists` holds the lists that gain, lose or move a row, in full.
     async function expectChanges(
       changes: Record<string, number>,
+      lists: Partial<FinishedMonth['before']> = {},
     ): Promise<void> {
-      expect(await readReports(month.tenant, NOVEMBER)).toEqual(
-        withChanges(month.before, changes),
-      );
+      expect(await readReports(month.tenant, NOVEMBER)).toEqual({
+        ...withChanges(month.before, changes),
+        ...lists,
+      });
+    }
+
+    // Both rankings. Every customer here has at most one order of the month,
+    // so the two orders agree.
+    function rankings(groups: RankedGroup[]) {
+      const ranking = rankingOf(month.customerIds, groups);
+      return { rankingByMoney: ranking, rankingByOrders: ranking };
     }
 
     function recordPayment(
@@ -1551,10 +2263,17 @@ describe('Laundry reporting (e2e)', () => {
         unpaidInvoiceId,
         actor: { actorId: tenant.owner.id, tenantId: tenant.id },
         before: await readReports(tenant, NOVEMBER),
+        customerIds: { Ana: ana, Ben: ben, Cy: cy, Dee: dee },
         pricedOrder: cyOrder,
         tenant,
         unpricedOrder: deeOrder,
       };
+      expect(month.before).toMatchObject(
+        rankings([
+          { names: ['Ben'], orders: 1, received: 2500 },
+          { names: ['Ana', 'Cy', 'Dee'], orders: 1 },
+        ]),
+      );
     });
 
     it('an invoice is voided: everything over counted invoices moves', async () => {
@@ -1563,52 +2282,70 @@ describe('Laundry reporting (e2e)', () => {
         invoiceId: month.unpaidInvoiceId,
         reason: 'Wrong price',
       });
-      await expectChanges({
-        ...summaryChanges({
-          'revenue.discountMinorUnits': -700,
-          'revenue.feesMinorUnits': -400,
-          'revenue.grossMinorUnits': -9000,
-          'revenue.invoiceCount': -1,
-          'revenue.netMinorUnits': -8700,
-          'revenue.subtotalMinorUnits': -9400,
-        }),
-        'delivery.directions.COLLECTION.feesBilledMinorUnits': -400,
-        'receivables.outstandingMinorUnits': -8700,
-        'receivables.statuses.UNPAID.invoiceCount': -1,
-        'receivables.statuses.UNPAID.netMinorUnits': -8700,
-      });
+      expect(month.before.promotions.totalCount).toBe(1);
+      await expectChanges(
+        {
+          ...summaryChanges({
+            'revenue.discountMinorUnits': -700,
+            'revenue.feesMinorUnits': -400,
+            'revenue.grossMinorUnits': -9000,
+            'revenue.invoiceCount': -1,
+            'revenue.netMinorUnits': -8700,
+            'revenue.subtotalMinorUnits': -9400,
+          }),
+          'delivery.directions.COLLECTION.feesBilledMinorUnits': -400,
+          'receivables.outstandingMinorUnits': -8700,
+          'receivables.statuses.UNPAID.invoiceCount': -1,
+          'receivables.statuses.UNPAID.netMinorUnits': -8700,
+        },
+        { promotions: EMPTY_LIST },
+      );
     });
 
-    it('a priced order is cancelled: volume and the created orders move', async () => {
+    it('a priced order is cancelled: volume, usage, the created orders and who is ranked move', async () => {
       await ordersService.cancel({
         ...month.actor,
         orderId: month.pricedOrder.id,
       });
-      await expectChanges({
-        ...summaryChanges({
-          'volume.orderCount': -1,
-          'volume.weightGrams': -1500,
-        }),
-        'activity.createdOrderCount': -1,
-        'activity.customersWithOrdersCount': -1,
-      });
+      await expectChanges(
+        {
+          ...summaryChanges({
+            'volume.orderCount': -1,
+            'volume.weightGrams': -1500,
+          }),
+          'activity.createdOrderCount': -1,
+          'activity.customersWithOrdersCount': -1,
+          'usage.rows.Wash.lineAmountMinorUnits': -1000,
+          'usage.rows.Wash.orderCount': -1,
+        },
+        rankings([
+          { names: ['Ben'], orders: 1, received: 2500 },
+          { names: ['Ana', 'Dee'], orders: 1 },
+        ]),
+      );
     });
 
     it.each(['cancel', 'reject'] as const)(
-      'an unpriced order gets %s: only the created orders move',
+      'an unpriced order gets %s: only the created orders and who is ranked move',
       async (verb) => {
         await ordersService[verb]({
           ...month.actor,
           orderId: month.unpricedOrder.id,
         });
-        await expectChanges({
-          'activity.createdOrderCount': -1,
-          'activity.customersWithOrdersCount': -1,
-        });
+        await expectChanges(
+          {
+            'activity.createdOrderCount': -1,
+            'activity.customersWithOrdersCount': -1,
+          },
+          rankings([
+            { names: ['Ben'], orders: 1, received: 2500 },
+            { names: ['Ana', 'Cy'], orders: 1 },
+          ]),
+        );
       },
     );
 
-    it('a back-dated payment, then refund, on another month’s invoice: money moved and who paid', async () => {
+    it('a back-dated payment, then refund, on another month’s invoice: money moved, who paid and the ranking', async () => {
       const payment = await recordPayment(
         month.octoberInvoiceId,
         3000,
@@ -1626,7 +2363,14 @@ describe('Laundry reporting (e2e)', () => {
         'payments.totals.keptMinorUnits': 3000,
         'payments.totals.receivedMinorUnits': 3000,
       };
-      await expectChanges(paid);
+      await expectChanges(
+        paid,
+        rankings([
+          { names: ['Ana'], orders: 1, received: 3000 },
+          { names: ['Ben'], orders: 1, received: 2500 },
+          { names: ['Cy', 'Dee'], orders: 1 },
+        ]),
+      );
 
       await paymentsService.refund({
         ...month.actor,
@@ -1636,18 +2380,25 @@ describe('Laundry reporting (e2e)', () => {
         method: PaymentMethod.MAYA,
         paidAt: manilaTime('2026-11-21'),
       });
-      await expectChanges({
-        ...paid,
-        ...summaryChanges({
-          'payments.keptMinorUnits': 2000,
-          'payments.receivedMinorUnits': 3000,
-          'payments.refundedMinorUnits': 1000,
-        }),
-        'payments.methods.MAYA.keptMinorUnits': -1000,
-        'payments.methods.MAYA.refundedMinorUnits': 1000,
-        'payments.totals.keptMinorUnits': 2000,
-        'payments.totals.refundedMinorUnits': 1000,
-      });
+      await expectChanges(
+        {
+          ...paid,
+          ...summaryChanges({
+            'payments.keptMinorUnits': 2000,
+            'payments.receivedMinorUnits': 3000,
+            'payments.refundedMinorUnits': 1000,
+          }),
+          'payments.methods.MAYA.keptMinorUnits': -1000,
+          'payments.methods.MAYA.refundedMinorUnits': 1000,
+          'payments.totals.keptMinorUnits': 2000,
+          'payments.totals.refundedMinorUnits': 1000,
+        },
+        rankings([
+          { names: ['Ben'], orders: 1, received: 2500 },
+          { names: ['Ana'], orders: 1, received: 3000, refunded: 1000 },
+          { names: ['Cy', 'Dee'], orders: 1 },
+        ]),
+      );
     });
 
     it('a later payment, then refund, on an invoice of the month: only today’s standing', async () => {
@@ -1689,23 +2440,30 @@ describe('Laundry reporting (e2e)', () => {
         PaymentMethod.CARD,
         manilaTime('2026-11-25'),
       );
-      await expectChanges({
-        ...summaryChanges({
-          'payments.keptMinorUnits': 1700,
-          'payments.receivedMinorUnits': 1700,
-        }),
-        'activity.customersWhoPaidCount': 1,
-        'payments.methods.CARD.keptMinorUnits': 1700,
-        'payments.methods.CARD.receivedMinorUnits': 1700,
-        'payments.totals.keptMinorUnits': 1700,
-        'payments.totals.receivedMinorUnits': 1700,
-        'receivables.outstandingMinorUnits': -1700,
-        'receivables.statuses.PARTIALLY_PAID.amountPaidMinorUnits': 1700,
-        'receivables.statuses.PARTIALLY_PAID.invoiceCount': 1,
-        'receivables.statuses.PARTIALLY_PAID.netMinorUnits': 8700,
-        'receivables.statuses.UNPAID.invoiceCount': -1,
-        'receivables.statuses.UNPAID.netMinorUnits': -8700,
-      });
+      await expectChanges(
+        {
+          ...summaryChanges({
+            'payments.keptMinorUnits': 1700,
+            'payments.receivedMinorUnits': 1700,
+          }),
+          'activity.customersWhoPaidCount': 1,
+          'payments.methods.CARD.keptMinorUnits': 1700,
+          'payments.methods.CARD.receivedMinorUnits': 1700,
+          'payments.totals.keptMinorUnits': 1700,
+          'payments.totals.receivedMinorUnits': 1700,
+          'receivables.outstandingMinorUnits': -1700,
+          'receivables.statuses.PARTIALLY_PAID.amountPaidMinorUnits': 1700,
+          'receivables.statuses.PARTIALLY_PAID.invoiceCount': 1,
+          'receivables.statuses.PARTIALLY_PAID.netMinorUnits': 8700,
+          'receivables.statuses.UNPAID.invoiceCount': -1,
+          'receivables.statuses.UNPAID.netMinorUnits': -8700,
+        },
+        rankings([
+          { names: ['Ben'], orders: 1, received: 2500 },
+          { names: ['Ana'], orders: 1, received: 1700 },
+          { names: ['Cy', 'Dee'], orders: 1 },
+        ]),
+      );
       expect(month.before.delivery.directions).toMatchObject([
         { direction: COLLECTION, requestedCount: 0 },
         { direction: RETURN_DELIVERY, requestedCount: 1 },

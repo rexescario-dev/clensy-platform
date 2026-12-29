@@ -5,6 +5,7 @@ import { LaundryModule } from '../laundry/laundry.module';
 import { LogisticsCoreModule } from '../logistics/logistics-core.module';
 import { PaymentsModule } from '../payments/payments.module';
 import { PromotionsCoreModule } from '../promotions/promotions-core.module';
+import { LaundryListReportsService } from './application/services/laundry-list-reports.service';
 import { LaundrySummaryReportsService } from './application/services/laundry-summary-reports.service';
 import { ReportRequestBatch } from './application/services/report-request-batch';
 import { ReportSnapshot } from './application/services/report-snapshot';
@@ -22,6 +23,11 @@ import { ReportSnapshot } from './application/services/report-snapshot';
     PromotionsCoreModule,
     LogisticsCoreModule,
   ],
-  providers: [LaundrySummaryReportsService, ReportRequestBatch, ReportSnapshot],
+  providers: [
+    LaundryListReportsService,
+    LaundrySummaryReportsService,
+    ReportRequestBatch,
+    ReportSnapshot,
+  ],
 })
 export class ReportingModule {}
