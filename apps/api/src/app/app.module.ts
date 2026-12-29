@@ -10,6 +10,7 @@ import { PaymentsModule } from '../modules/payments/payments.module';
 import { LoyaltyModule } from '../modules/loyalty/loyalty.module';
 import { LogisticsModule } from '../modules/logistics/logistics.module';
 import { PromotionsModule } from '../modules/promotions/promotions.module';
+import { ReportingModule } from '../modules/reporting/reporting.module';
 import { AdminIdentityLookupService } from '../modules/admins/infrastructure/admin-identity-lookup.service';
 import { AdminsModule } from '../modules/admins/admins.module';
 import { AdminResolver } from '../modules/admins/presentation/graphql/admin.resolver';
@@ -60,6 +61,7 @@ import { GraphqlModule } from '../platform/graphql/graphql.module';
     LogisticsModule,
     LoyaltyModule,
     PromotionsModule,
+    ReportingModule,
   ],
   providers: [AdminResolver],
 })

@@ -181,6 +181,8 @@ export class LaundryReportingFixture {
       createdAt: issueDate,
       discountDescription: discountMinorUnits > 0 ? 'Fixture discount' : null,
       discountMinorUnits,
+      // As generation does for PAY_NOW.
+      dueDate: issueDate,
       invoiceNumber: `FIXTURE-${this.invoiceSequence}`,
       issueDate,
       paymentStatus: voidedAt
