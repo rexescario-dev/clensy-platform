@@ -209,3 +209,39 @@ Evidence archive: `/home/rex/Project/ContextForge/repositories/clensy-platform/e
   2. Use the remembered refresh result only for the message. The section's view must keep coming from the page's prop (§5.1 item 4). Say so in a code comment.
   3. In tests, await React's `act(...)` directly. Awaiting `act(...).then(...)` does not wait.
 - This acceptance authorizes no implementation, commit, push or cleanup.
+
+## M6 record (2026-12-29)
+
+The owner approved M6 and M7 on 2026-12-29. Evidence files are in `.superpowers/sdd/2026-12-29-promotion-refusal-invoice-refresh-plan/` in the worktree, to be archived as the closeout inventory says.
+
+| Task | Commit | Result |
+| --- | --- | --- |
+| 0. Workspace | `4ff3b82` | Baseline on that commit: web lint and type-check clean, 3,281 web tests passing |
+| 1. Message rule | `a9d0b82` | U1 failed first in all 12 cells |
+| 2. Refresh and message | `ba0a01e` | All 54 S cases and all 10 R cases (5, in two answer timings) failed first, because no refresh was requested. They pass now. No existing assertion was changed; `mount` in the section tests gained the new prop |
+| 3. Documentation | `d839946` | Links checked. The plan count is now 103, every file in `plans/` |
+
+**Characterization runs.** Each break was made in a throwaway copy outside the repository and never committed. An unbroken control copy passed.
+
+| Test | Break | Failed because of it |
+| --- | --- | --- |
+| C1, C2 | Refresh after every attempt | All 22 C1 cases and both C2 cases; nothing else |
+| C3 | A refused removal treated like a refused apply | C3 and U1's cell for it; nothing else |
+| C4 | Every attempt waits for all reloads | C4; nothing else |
+| C5 | A new attempt leaves the message in place | C5; nothing else |
+
+**Two extra breaks for P5**, following the M5 notes. Using the state from before the refresh as the baseline fails R3 and R5, and many S cases. Skipping "only once it has rendered that result" fails 12 S cases, all with the state rendered after the promise resolves, and no R case, as the M5 reviewer predicted.
+
+**One flaky test, fixed before the commit.** The page test first waited a fixed 60 ms, and one R2 case failed once under load. It now waits until every request is answered. It then passed 12 of 12 runs, six at a time, and its failing-first and break runs were repeated on the final version (`breaks/*-page-final.txt`).
+
+**Final checks**, on the code of `ba0a01e` with the documentation of `d839946`:
+
+| Check | Result |
+| --- | --- |
+| `pnpm --filter web lint`, `exec tsc --noEmit`, `build` | Passed |
+| `pnpm --filter web test` | 3,384 passed |
+| `pnpm --filter api lint` | Passed |
+| `pnpm --filter api test` | 2,031 passed |
+| API e2e, browser, screen reader | Not run (see Verification) |
+
+**Closeout inventory update.** The worktree now exists. Also created in the same scratchpad: `breaks.py`, `bin/pnpm` (a wrapper that runs the pinned pnpm through Corepack) and the `breaks/` copies.
