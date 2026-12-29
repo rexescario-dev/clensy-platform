@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| **Status** | Accepted |
+| **Status** | Accepted. [Amendment #43](#12-amendment-43--calculated-report-rows) Accepted — 2026-12-29 (calculated report rows); where §12 replaces a sentence in §§1–11, §12 governs. |
 | **Kind** | Architecture RFC (product/platform GraphQL-read contracts, not a process specification) |
 | **Date** | 2026-08-28 |
 | **Tracking** | [#33](https://github.com/rexescario-dev/clensy-platform/issues/33) |
@@ -430,3 +430,61 @@ query {
   }
 }
 ```
+
+## 12. Amendment #43 — calculated report rows
+
+| Field | Value |
+| --- | --- |
+| **Status** | **Accepted** — 2026-12-29 (M3 round 2, on revision 2). Only the status and record rows changed afterwards. This decision does not authorize M4 or implementation. |
+| **M3 record** | **Round 1** (fresh independent reviewer, 2026-12-29, reviewed this file at SHA-256 `34228d49ddd971f4ae5d7c5036a5b785104f1193c7324a2b0072e628ddaa774b`): **Returned for Revision**, one blocking finding: the superseded list left out four sentences of §1, §2 and §4.1 that conflict with the exceptions. There were three non-blocking notes, one of them for M4. Revision 2 adds the four sentences and applies the two wording notes. **Round 2** (same reviewer, 2026-12-29, this file at SHA-256 `a967a6611e9089d300c9c3634bfd3aa4f73c181c494639e95252fde90a67b149`): **Accepted**, no design blockers. One non-blocking note, not applied: the read-stack entries for §1 and §4.1 could cite items 2 and 3, as the §3 entry does. No tests were run. |
+| **Date** | 2026-12-29 |
+| **Tracking** | [#43](https://github.com/rexescario-dev/clensy-platform/issues/43) |
+| **Kind** | Slice-local amendment of this architecture RFC. Not a second specification. |
+| **Depends on** | This specification (Accepted). [Laundry reporting](2026-12-29-laundry-reporting-design.md) (Accepted, #43), which owns the reports, their rows and their order. This section records only what #43 §4.9 needs from the collection contract. |
+| **Owner decision** | 2026-12-29: the owner confirmed #43 §5.1 call 11, the two exceptions, and chose to record them in this RFC as well as in #43. |
+
+**Why.** This RFC was written for collections of stored records. A report row is different: it is calculated for a requested date range, has no table, entity or id of its own, and exists only in that response. #43 adds seven fields that return lists of such rows. Some rules here do not fit them.
+
+### 12.1 What this amendment changes
+
+It adds two exceptions. Each covers only the fields named here.
+
+**Exception 1 — paged report lists.** It covers the root queries `laundryServiceUsageReport`, `laundryPromotionUsageReport` and `laundryCustomerRanking`.
+
+1. They MAY omit the `filter` and `sorting` arguments. Each report's order is part of its definition (#43 §4.6–§4.8). A report MAY offer a choice between orders it defines, through its own argument.
+2. They MAY be served by a hand-written resolver over calculated rows, instead of `ReadResolver` over an entity with a `QueryService`.
+
+**Exception 2 — fixed breakdowns.** It covers four lists inside a single report object: the period buckets of `laundryPeriodSummary`, the rows by payment method of `laundryPaymentReport`, the rows by payment status of `laundryReceivablesReport`, and the rows by direction of `laundryDeliveryReport`.
+
+3. They MAY be plain non-null lists instead of offset connections. This is allowed because all of these hold: the request and fixed enums alone decide which rows exist, never the stored data; every such row is always returned; and #43 sets a maximum, which is 366 rows for the buckets.
+
+**Sentences this amendment supersedes**, for the named fields only:
+
+- §1, §2 and §4.1, the platform invariant, and §6 item 2: every new collection is a nestjs-query offset connection, and a small row count is no exception (items 2 and 3).
+- §1 and §4.6: "This RFC MUST NOT add other new unpaginated collections" (item 3).
+- §1: the canonical read architecture for collection fields, `ReadResolver` + `Relatable` → `QueryService` → owning-module `forFeature` (item 2).
+- §2: the connection shape on every root and nested collection (item 3), filter and sorting on collection queries (item 1), and that future modules' specs use this contract rather than re-litigating paging (items 1–3).
+- §4.1: "Collection queries MUST expose `filter` and `sorting`" (item 1), and, in the read stack, `ReadResolver` for collection fields and "GraphQL collection reads go through that module's `QueryService`" (item 2).
+- §4.2 and §4.6: new collections, Dashboard GraphQL included, must be connections (item 3).
+- §3, **Read stack** and **Connection**, as applied to new collection fields (items 2 and 3).
+- §7, "The platform invariant still forbids new unpaginated domain collections" (item 3).
+
+### 12.2 What it does not change
+
+- **The Exception 1 lists keep the rest of the contract:** `OffsetPaging`; the nestjs-query offset connection shape with `nodes`, `pageInfo` and a root `totalCount`, which is not computed unless selected; default 20 and maximum 100 from the one platform source, with a larger `limit` clamped; a deterministic order with a unique tie-breaker; and no unpaginated alternative.
+- **Every other collection**, existing or new, keeps every rule in §§1–11. A list of stored records is never covered, whatever its size, and neither is any list inside a paged report row.
+- **These exceptions are not a pattern to copy.** A later report list, including one for the #44 dashboard, needs its own Accepted amendment. The seven fields above keep their exception wherever they are used.
+- `admins` stays the legacy exception it was.
+- Authentication, roles, tenant isolation, and the ban on generated CRUD and relation mutations.
+
+### 12.3 Acceptance for this amendment
+
+M3 accepts it when:
+
+1. the seven named fields and their rules match #43 §4.3–§4.9;
+2. every sentence in §§1–11 that conflicts with the exceptions is listed as superseded, and no other rule is weakened;
+3. no field outside the seven could reasonably be read as covered.
+
+**Required test.** The collection allowlist test compares every output field that returns a plain list of objects, other than a connection's `nodes`, with an explicit list of `Type.field` names, so a new one fails until it is named. That list holds the four breakdowns, `admins`, and the five earlier fields below. The three Exception 1 queries are checked as root connections, without the `filter` and `sorting` checks.
+
+**Earlier plain lists (informative).** Five fields shipped before this amendment already return plain lists: `assignableLaundryLogisticsStaff`, `laundryLogistics` and its `events` (#42), `selectablePromotionsForLaundryOrder` (#40), and `lines` on `LaundryPricePreview` (#159). This amendment does not cover, approve or change them. The test names them only so that it can pass on today's schema, in a group marked as not covered by any exception. Whether to declare or migrate them is a separate decision.
