@@ -410,3 +410,29 @@ Tasks 4 and 5 are done, as planned. Output is in the evidence folder, as `a1-*`.
 - **Final checks:** web lint, type-check and build passed; 3,539 web tests passed (88 files). API lint passed; 2,031 API unit tests passed (126 suites).
 - **Not run:** API e2e (it runs on the pull request), a browser, and a screen reader. What a screen reader says is **NOT RUN** unless the owner authorizes the Orca pass.
 - **Scratch files created:** `a1-tests.py`, `a1-code.py`, `a1-chars.py`, `a1-breaks.py`, `a1-run.log`, `a1-static.log` and the directory `a1-copies/`, whose `node_modules` entries are links.
+
+### M7 record (A1)
+
+A fresh agent on the most capable model, which implemented none of this change, reviewed the whole branch, `a6c2263..fbba1b7`, read-only.
+
+**Decision: Approved for merge**, on `fbba1b7`. No blocking findings.
+
+- **Re-run by the reviewer:** web lint, type-check and all 3,539 web tests, and the three promotion test files again under React StrictMode. Five extra throwaway tests passed.
+- **Not re-run:** the web build, and API lint and unit tests, which rest on the M6 record.
+- **The three M7 observations on revision 2 are resolved:** C10; C11 and C12; and A-P1.
+- **Non-blocking observations, left open:**
+  1. No committed test covers a reloaded promotion that renders after its promise resolves. The reviewer's own tests showed that the guard for it (A-P3) is needed and works.
+  2. S14 does not prove that a removal's alert waits for the confirmation to close, only that it waits for settling. S15 covers the closing indirectly.
+  3. Three small notes on the code: the lock release is not in a `finally`, which real Apollo results cannot reach; one comment line is too long; and one ref is shared by two element types.
+
+Commits after the approved head change this plan only.
+
+| Gate (A1) | Result |
+| --- | --- |
+| M2–M3 | **Accepted** (specification Amendment A1) |
+| M4–M5 | **Accepted** (plan Amendment A1) |
+| M6 | **Complete** (`818177c`..`fbba1b7`) |
+| M7 | **Approved for merge** (fresh independent reviewer) |
+| M8 | **N/A** (nothing proposed) |
+| M9 | **Complete** (Task 5 and these records) |
+| M10 | **N/A** for A1 (no workflow asset changed); the record above stands |
