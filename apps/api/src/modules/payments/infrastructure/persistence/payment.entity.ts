@@ -54,6 +54,7 @@ import { PaymentType } from '../../domain/payment-type';
 @Unique('uq_payment_tenant_idempotency_key', ['tenantId', 'idempotencyKey'])
 @Index('idx_payment_tenant_invoice_paid', ['tenantId', 'invoiceId', 'paidAt'])
 @Index('idx_payment_refunded_payment', ['refundedPaymentId'])
+@Index('idx_payment_tenant_paid', ['tenantId', 'paidAt'])
 export class PaymentEntity implements Payment {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
