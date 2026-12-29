@@ -1,7 +1,12 @@
 import type { LaundryOrderStatus } from '@clensy/web';
 import { LAUNDRY_ORDER_STATUSES } from '@clensy/web';
 import { describe, expect, it } from 'vitest';
-import { isBillableLaundryOrder, laundryOrderShowsPromotion, laundryPromotionView } from './laundry-promotion';
+import {
+  isBillableLaundryOrder,
+  laundryOrderShowsPromotion,
+  laundryPromotionView,
+  promotionInvoiceRefusalShown,
+} from './laundry-promotion';
 
 const EXCLUDED: LaundryOrderStatus[] = ['AWAITING_COLLECTION', 'CANCELLED', 'DAMAGED', 'LOST', 'REFUNDED', 'REJECTED'];
 
@@ -83,5 +88,27 @@ describe('laundryPromotionView', () => {
   it('offers nothing while the invoices are unresolved', () => {
     expect(view({ activeInvoice: undefined })).toEqual({ invoiceHint: false, kind: 'none' });
     expect(view({ activeInvoice: undefined, applied: APPLIED })).toEqual({ canRemove: false, invoiceHint: false, kind: 'applied' });
+  });
+});
+
+// U1 (#292 spec §5.2): the whole table, for both actions. They differ only
+// in the "no active invoice" row.
+describe('promotionInvoiceRefusalShown', () => {
+  it.each([
+    ['pending', 'none', true, true],
+    ['pending', 'promotion', true, true],
+    ['pending', 'failed', true, true],
+    ['active', 'none', false, false],
+    ['active', 'promotion', false, false],
+    ['active', 'failed', true, true],
+    ['notActive', 'none', true, false],
+    ['notActive', 'promotion', false, true],
+    ['notActive', 'failed', true, true],
+    ['unresolved', 'none', true, true],
+    ['unresolved', 'promotion', true, true],
+    ['unresolved', 'failed', true, true],
+  ] as const)('refresh %s, applied reload %s: apply %s, remove %s', (refresh, applied, apply, remove) => {
+    expect(promotionInvoiceRefusalShown({ action: 'apply', applied, refresh })).toBe(apply);
+    expect(promotionInvoiceRefusalShown({ action: 'remove', applied, refresh })).toBe(remove);
   });
 });

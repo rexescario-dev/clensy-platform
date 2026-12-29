@@ -21,6 +21,20 @@ export type LaundryPromotionView =
   | { kind: 'error' }
   | { kind: 'loading' };
 
+// The order's invoice state (#292 spec §4): `unresolved` while there is no
+// finished, error-free result with an invoice list.
+export type LaundryInvoiceState = 'active' | 'notActive' | 'unresolved';
+
+// An apply or a removal refused with ORDER_HAS_ACTIVE_INVOICE, and what the
+// two reloads after it have returned so far.
+export interface PromotionInvoiceRefusal {
+  action: 'apply' | 'remove';
+  // The applied-promotion reload: failed, or whether one is in effect.
+  applied: 'failed' | 'none' | 'promotion';
+  // The invoice reload.
+  refresh: LaundryInvoiceState | 'pending';
+}
+
 export interface LaundryPromotionViewInput {
   // The order has an active (non-void) invoice; `undefined` while the
   // invoices are unresolved (loading or failed).
@@ -35,6 +49,12 @@ export interface LaundryPromotionViewInput {
 
 export function isBillableLaundryOrder(status: LaundryOrderStatus, totalMinorUnits: number | null): boolean {
   return totalMinorUnits !== null && !NOT_BILLABLE_STATUSES.has(status);
+}
+
+// The state behind the `activeInvoice` flag the order page passes down.
+export function laundryInvoiceState(activeInvoice: boolean | undefined): LaundryInvoiceState {
+  if (activeInvoice === undefined) return 'unresolved';
+  return activeInvoice ? 'active' : 'notActive';
 }
 
 // Shown once the order is priced (spec §4.12).
@@ -56,4 +76,14 @@ export function laundryPromotionView(input: LaundryPromotionViewInput): LaundryP
   if (input.applied) return { canRemove: changeable && mayApply, invoiceHint, kind: 'applied' };
   if (changeable && mayApply) return { kind: 'apply' };
   return { invoiceHint, kind: 'none' };
+}
+
+// Whether that refusal's message is shown (#292 spec §5.2, the table). It
+// goes once the invoice hint explains the view. With no active invoice, it
+// stays only while the user can still do what was refused.
+export function promotionInvoiceRefusalShown({ action, applied, refresh }: PromotionInvoiceRefusal): boolean {
+  if (applied === 'failed') return true;
+  if (refresh === 'active') return false;
+  if (refresh === 'notActive') return action === 'apply' ? applied === 'none' : applied === 'promotion';
+  return true;
 }
