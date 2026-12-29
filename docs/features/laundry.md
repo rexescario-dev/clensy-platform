@@ -171,6 +171,7 @@ Staff take money off a priced laundry order through a promotion. The binding con
   - **In effect:** the promotion's name, code and discount, and the order total after the discount (before fees). Roles that may apply get Remove, confirmed, while the order is changeable.
   - **None, and the order is changeable:** roles that may apply get a code field and a list of the selectable promotions (those without a code that would pass the rules now). A refusal shows a message specific to its reason next to the field; an outcome the page does not recognise shows a generic failure message.
   - **Not changeable:** read-only, with a hint to void the invoice when an active invoice is the reason.
+  - **Refused because of an active invoice the page did not show**, for example one generated in another tab: the page reloads the order's invoices, and the section becomes read-only with that hint. If the reload fails, the section is read-only with the refusal message until the user reloads the page (#292, [spec](../superpowers/specs/2026-12-29-promotion-refusal-invoice-refresh-design.md)).
 
   The invoice card on the order page and the `/app/billing` drawer show a Discount row, with the description, when the discount is above 0.
 - **No cron.** Promotion state (Running, Scheduled, Ended, Used up, Inactive) is derived on read from the stored status, the dates and the counts. The schema is in [database migrations](../development/database-migrations.md#1791302400000-createpromotions).
