@@ -26,13 +26,13 @@ export type LaundryPromotionView =
 export type LaundryInvoiceState = 'active' | 'notActive' | 'unresolved';
 
 // An apply or a removal refused with ORDER_HAS_ACTIVE_INVOICE, and what the
-// two reloads after it have returned so far.
+// two reloads after it returned.
 export interface PromotionInvoiceRefusal {
   action: 'apply' | 'remove';
   // The applied-promotion reload: failed, or whether one is in effect.
   applied: 'failed' | 'none' | 'promotion';
   // The invoice reload.
-  refresh: LaundryInvoiceState | 'pending';
+  refresh: LaundryInvoiceState;
 }
 
 export interface LaundryPromotionViewInput {
@@ -78,8 +78,8 @@ export function laundryPromotionView(input: LaundryPromotionViewInput): LaundryP
   return { invoiceHint, kind: 'none' };
 }
 
-// Whether that refusal's message is shown (#292 spec §5.2, the table). It
-// goes once the invoice hint explains the view. With no active invoice, it
+// Whether that refusal's message is shown once every reload has settled
+// (#292 spec §5.2, the table); until then it always is. It goes once the invoice hint explains the view. With no active invoice, it
 // stays only while the user can still do what was refused.
 export function promotionInvoiceRefusalShown({ action, applied, refresh }: PromotionInvoiceRefusal): boolean {
   if (applied === 'failed') return true;

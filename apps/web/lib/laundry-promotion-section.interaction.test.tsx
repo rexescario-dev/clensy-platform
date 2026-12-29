@@ -4,6 +4,7 @@ import {
   PROMOTION_REFUSAL_MESSAGE_KEYS,
   PROMOTION_REFUSAL_REASONS,
   useClensyTranslations,
+  type LaundryOrderStatus,
   type PromotionRefusalReason,
 } from '@clensy/web';
 import { act, useState } from 'react';
@@ -101,6 +102,11 @@ function selectable(id: string, name: string, discountType = 'FIXED_AMOUNT', dis
   };
 }
 
+// What Apollo's `refetch` of the applied promotion resolves to.
+function appliedResult() {
+  return { data: { laundryOrderAppliedPromotion: api.applied } };
+}
+
 function testLock(held = false): LaundryMutationLock & { owners: LaundryMutationOwner[] } {
   const owners: LaundryMutationOwner[] = [];
   return {
@@ -124,7 +130,7 @@ beforeEach(() => {
   api.appliedError = undefined;
   api.appliedLoading = false;
   api.appliedOptions = [];
-  api.appliedRefetch = vi.fn().mockResolvedValue(undefined);
+  api.appliedRefetch = vi.fn(async () => appliedResult());
   api.applies = [];
   api.removes = [];
   api.selectable = [selectable('p7', 'Rainy day'), selectable('p8', 'Senior', 'PERCENTAGE', 500)];
@@ -423,6 +429,34 @@ type RefreshResult = 'active' | 'failed' | 'notActive' | 'unresolved';
 // promise resolves: Apollo may do either (plan P5).
 type RenderOrder = 'renderedAfter' | 'renderedBefore';
 
+// Which of the two reloads finishes first.
+type SettleOrder = 'appliedFirst' | 'refreshFirst';
+type Cell = readonly [AppliedResult, RefreshResult, SettleOrder];
+
+const NONE_TEXT = 'No promotion applied.';
+
+// Statuses that allow no promotion change (#40 spec §3 "Billable order").
+const CLOSED_STATUSES: [LaundryOrderStatus][] = [
+  ['AWAITING_COLLECTION'],
+  ['CANCELLED'],
+  ['DAMAGED'],
+  ['LOST'],
+  ['REFUNDED'],
+  ['REJECTED'],
+];
+
+// Every settled cell of the #292 spec §5.2 table, in both settling orders.
+const CELLS: Cell[] = (['none', 'promotion', 'failed'] as const).flatMap((applied) =>
+  (['active', 'notActive', 'failed'] as const).flatMap((refresh) =>
+    (['appliedFirst', 'refreshFirst'] as const).map((first): Cell => [applied, refresh, first]),
+  ),
+);
+
+// The cells in which an apply's alert already lasted before Amendment A1.
+function isC13([applied, refresh, first]: Cell): boolean {
+  return refresh === 'notActive' && (applied === 'none' || (applied === 'promotion' && first === 'refreshFirst'));
+}
+
 interface Settleable {
   promise: Promise<unknown>;
   reject: (error: unknown) => void;
@@ -451,23 +485,32 @@ describe('LaundryPromotionSection, refused by an active invoice (#292)', () => {
   let appliedReloads: Settleable[];
   let refreshes: Settleable[];
   let selectableReloads: Settleable[];
-  let host: { lock: LaundryMutationLock; rerender: () => void; setInvoice: (active: boolean | undefined) => void };
+  let host: {
+    lock: LaundryMutationLock;
+    rerender: () => void;
+    setInvoice: (active: boolean | undefined) => void;
+    setStatus: (status: LaundryOrderStatus) => void;
+  };
 
   const refreshInvoices = () => queued(refreshes)() as Promise<boolean | undefined>;
 
   function Page() {
     const lock = useLaundryMutationLock();
     const [activeInvoice, setInvoice] = useState<boolean | undefined>(false);
+    const [status, setStatus] = useState<LaundryOrderStatus>('PRICED');
     const [, setRenders] = useState(0);
-    host = { lock, rerender: () => setRenders((count) => count + 1), setInvoice };
+    host = { lock, rerender: () => setRenders((count) => count + 1), setInvoice, setStatus };
     return (
-      <LaundryPromotionSection
-        activeInvoice={activeInvoice}
-        lock={lock}
-        order={{ id: ORDER, status: 'PRICED', totalMinorUnits: 45000 }}
-        refreshInvoices={refreshInvoices}
-        role="SCHEDULER"
-      />
+      <>
+        <button type="button">Elsewhere</button>
+        <LaundryPromotionSection
+          activeInvoice={activeInvoice}
+          lock={lock}
+          order={{ id: ORDER, status, totalMinorUnits: 45000 }}
+          refreshInvoices={refreshInvoices}
+          role="SCHEDULER"
+        />
+      </>
     );
   }
 
@@ -520,7 +563,7 @@ describe('LaundryPromotionSection, refused by an active invoice (#292)', () => {
       api.appliedError = result === 'failed' ? new Error('boom') : undefined;
       host.rerender();
       if (result === 'failed') appliedReloads.at(-1)!.reject(api.appliedError);
-      else appliedReloads.at(-1)!.resolve();
+      else appliedReloads.at(-1)!.resolve(appliedResult());
     });
   }
 
@@ -564,6 +607,45 @@ describe('LaundryPromotionSection, refused by an active invoice (#292)', () => {
     expect(container.querySelector('[data-selectable-promotion]')).toBeNull();
   }
 
+  // The alerts that announce the message now.
+  function messageAlerts(): Element[] {
+    return [...document.querySelectorAll('[role="alert"]')].filter((node) => node.textContent === INVOICE_MESSAGE);
+  }
+
+  // Counts every alert with the message that is added from now on, even one
+  // that is gone again. A recreated alert is announced again, so it counts.
+  function watchAlerts(): () => number {
+    const added = new Set<Element>();
+    const collect = (records: MutationRecord[]) => {
+      for (const node of records.flatMap((record) => [...record.addedNodes])) {
+        if (!(node instanceof Element)) continue;
+        for (const element of [node, ...node.querySelectorAll('[role="alert"]')]) {
+          if (element.getAttribute('role') === 'alert' && element.textContent === INVOICE_MESSAGE) added.add(element);
+        }
+      }
+    };
+    const observer = new MutationObserver(collect);
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => {
+      collect(observer.takeRecords());
+      return added.size;
+    };
+  }
+
+  // Makes the refused attempt with focus on the control it uses.
+  async function refuseFromControl(action: Action) {
+    open(action);
+    const control =
+      action === 'code'
+        ? codeField()
+        : action === 'selection'
+          ? button('Apply', container.querySelector('[data-selectable-promotion]')!)
+          : button('Remove');
+    act(() => control!.focus());
+    await attempt(action);
+    await fail(action, refusal(TRIGGER));
+  }
+
   const ACTIONS: [Action][] = [['code'], ['selection'], ['removal']];
   const ORDERS: [RenderOrder][] = [['renderedBefore'], ['renderedAfter']];
 
@@ -588,7 +670,7 @@ describe('LaundryPromotionSection, refused by an active invoice (#292)', () => {
       expect(host.lock.isHeld()).toBe(true);
       if (applied === 'none') {
         expect(codeField()).not.toBeNull();
-        expect([...container.querySelectorAll('button')].every((node) => node.disabled)).toBe(true);
+        expect([...container.querySelectorAll('form button, li button')].every((node) => (node as HTMLButtonElement).disabled)).toBe(true);
       }
       await finishRefresh(refresh);
       expect(host.lock.isHeld()).toBe(false);
@@ -669,9 +751,10 @@ describe('LaundryPromotionSection, refused by an active invoice (#292)', () => {
       await refuse('code');
       if (first === 'refresh first') {
         await finishRefresh('active', order);
-        // So far the applied promotion is unchanged, so the hint shows.
+        // So far the applied promotion is unchanged, so the hint shows. The
+        // message stays beside it until every reload has settled.
         expect(container.textContent).toContain(HINT);
-        expect(visibleMessages()).toBe(0);
+        expect(visibleMessages()).toBe(1);
         await finishApplied('failed');
       } else {
         await finishApplied('failed');
@@ -760,6 +843,123 @@ describe('LaundryPromotionSection, refused by an active invoice (#292)', () => {
     expect(visibleMessages()).toBe(1);
   });
 
+  it.each(ACTIONS)('S11: the message stays beside the hint until settled (%s)', async (action) => {
+    await refuse(action);
+    await finishRefresh('active');
+    expect(container.textContent).toContain(HINT);
+    expect(visibleMessages()).toBe(1);
+    await finishApplied(action === 'removal' ? 'promotion' : 'none');
+    await finishSelectable();
+    expect(host.lock.isHeld()).toBe(false);
+    expect(container.textContent).toContain(HINT);
+    expect(visibleMessages()).toBe(0);
+  });
+
+  describe.each(CLOSED_STATUSES)('S12: an order that becomes %s ends the message for good', (status) => {
+    it.each([
+      ['code', 'notActive'],
+      ['code', 'failed'],
+      ['removal', 'notActive'],
+      ['removal', 'failed'],
+    ] as const)('after a refused %s, refresh %s', async (action, refresh) => {
+      await refuse(action);
+      await finishAll(action === 'removal' ? 'promotion' : 'none', refresh);
+      expect(visibleMessages()).toBe(1);
+      act(() => host.setStatus(status));
+      expect(visibleMessages()).toBe(0);
+      expect(messageAlerts()).toHaveLength(0);
+      act(() => host.setStatus('PRICED'));
+      expect(visibleMessages()).toBe(0);
+    });
+  });
+
+  // Settles in the given order, checking after every step.
+  async function settleInOrder(applied: AppliedResult, refresh: RefreshResult, first: SettleOrder, check: () => void) {
+    const steps = [() => finishApplied(applied), () => finishRefresh(refresh)];
+    for (const step of first === 'appliedFirst' ? steps : steps.reverse()) {
+      await step();
+      check();
+    }
+    await finishSelectable();
+    check();
+    expect(host.lock.isHeld()).toBe(false);
+  }
+
+  async function expectOneLastingAlert(action: Action, applied: AppliedResult, refresh: RefreshResult, first: SettleOrder) {
+    const announced = watchAlerts();
+    await refuse(action);
+    const [alert] = messageAlerts();
+    expect(alert, 'announced before any reload finishes').toBeDefined();
+    await settleInOrder(applied, refresh, first, () => {
+      if (visibleMessages() > 0) expect(messageAlerts()).toEqual([alert]);
+    });
+    expect(messageAlerts()).toHaveLength(visibleMessages());
+    expect(announced()).toBe(1);
+  }
+
+  describe.each([['code'], ['selection']] as const)('S13: a refused apply is announced once (%s)', (action) => {
+    it.each(CELLS.filter((cell) => !isC13(cell)))(
+      'applied reload %s, refresh %s, %s',
+      async (applied, refresh, first) => expectOneLastingAlert(action, applied, refresh, first),
+    );
+  });
+
+  it.each(
+    CELLS.map(([applied, refresh, first]) => {
+      const shown = applied === 'failed' || refresh === 'failed' || (refresh === 'notActive' && applied === 'promotion');
+      return [applied, refresh, first, shown ? 1 : 0] as const;
+    }),
+  )(
+    'S14: a refused removal is announced after its confirmation closes: applied reload %s, refresh %s, %s: %i time(s)',
+    async (applied, refresh, first, times) => {
+      const announced = watchAlerts();
+      await refuse('removal');
+      expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+      expect(visibleMessages()).toBe(1);
+      expect(announced()).toBe(0);
+      await settleInOrder(applied, refresh, first, () => {
+        if (host.lock.isHeld()) {
+          expect(visibleMessages()).toBe(1);
+          expect(announced()).toBe(0);
+        }
+      });
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+      expect(visibleMessages()).toBe(times);
+      expect(messageAlerts()).toHaveLength(times);
+      expect(announced()).toBe(times);
+    },
+  );
+
+  describe.each(ORDERS)('S15: focus moves to the explanation when the control is gone (%s)', (order) => {
+    it.each([
+      ...(['code', 'selection'] as const).flatMap((action) => [
+        [action, 'none', 'active', HINT] as const,
+        [action, 'none', 'failed', NONE_TEXT] as const,
+        [action, 'promotion', 'active', HINT] as const,
+        [action, 'promotion', 'failed', 'Welcome'] as const,
+        [action, 'promotion', 'notActive', 'Welcome'] as const,
+        [action, 'failed', 'active', LOAD_ERROR] as const,
+        [action, 'failed', 'notActive', LOAD_ERROR] as const,
+        [action, 'failed', 'failed', LOAD_ERROR] as const,
+      ]),
+      ['removal', 'promotion', 'active', HINT],
+      ['removal', 'promotion', 'failed', 'Welcome'],
+      ['removal', 'none', 'active', HINT],
+      ['removal', 'none', 'failed', NONE_TEXT],
+      ['removal', 'none', 'notActive', NONE_TEXT],
+      ['removal', 'failed', 'active', LOAD_ERROR],
+      ['removal', 'failed', 'notActive', LOAD_ERROR],
+      ['removal', 'failed', 'failed', LOAD_ERROR],
+    ] as const)('after a refused %s: applied reload %s, refresh %s: "%s"', async (action, applied, refresh, target) => {
+      await refuseFromControl(action);
+      await finishAll(applied, refresh, order);
+      const focused = document.activeElement as HTMLElement;
+      expect(focused.textContent).toBe(target);
+      expect(focused.tabIndex).toBe(-1);
+      expect(focused.className).toContain('focus-visible:ring-2');
+    });
+  });
+
   // Characterization tests: already-correct behavior, each proven able to
   // fail by the break its plan entry names.
   describe('characterization', () => {
@@ -836,5 +1036,63 @@ describe('LaundryPromotionSection, refused by an active invoice (#292)', () => {
       expect(api.applies).toHaveLength(2);
       expect(visibleMessages()).toBe(0);
     });
+
+    it.each([['code'], ['removal']] as const)(
+      'C6: after a failed refresh, a status that still allows a change keeps the message (%s)',
+      async (action) => {
+        await refuse(action);
+        await finishAll(action === 'removal' ? 'promotion' : 'none', 'failed');
+        act(() => host.setStatus('PROCESSING'));
+        expect(visibleMessages()).toBe(1);
+      },
+    );
+
+    const elsewhere = () => button('Elsewhere')!;
+
+    it.each([['code'], ['selection']] as const)('C7: focus on another element is not taken (%s)', async (action) => {
+      await refuseFromControl(action);
+      act(() => elsewhere().focus());
+      await finishAll('none', 'active');
+      expectNoApply();
+      expect(document.activeElement).toBe(elsewhere());
+    });
+
+    it.each([['code'], ['selection']] as const)('C8: focus is not moved while apply is still offered (%s)', async (action) => {
+      await refuseFromControl(action);
+      // Through another element: jsdom does not blur a disabled button.
+      act(() => elsewhere().focus());
+      act(() => elsewhere().blur());
+      await finishAll('none', 'notActive');
+      expect(codeField()).not.toBeNull();
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it('C8: focus returns to Remove while it is still offered', async () => {
+      await refuseFromControl('removal');
+      await finishAll('promotion', 'notActive');
+      expect(document.activeElement).toBe(button('Remove'));
+    });
+
+    it('C9: focus lost when the order is cancelled later is not moved', async () => {
+      await refuseFromControl('code');
+      await finishAll('none', 'notActive');
+      act(() => codeField()!.focus());
+      act(() => host.setStatus('CANCELLED'));
+      expectNoApply();
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it('C9: focus is not pulled back after a click on an empty area', async () => {
+      await refuseFromControl('code');
+      await finishAll('none', 'active');
+      act(() => (document.activeElement as HTMLElement).blur());
+      act(() => host.rerender());
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it.each((['code', 'selection'] as const).flatMap((action) => CELLS.filter(isC13).map((cell) => [action, ...cell] as const)))(
+      'C13: a refused %s is announced once: applied reload %s, refresh %s, %s',
+      async (action, applied, refresh, first) => expectOneLastingAlert(action, applied, refresh, first),
+    );
   });
 });

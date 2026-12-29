@@ -302,13 +302,106 @@ describe.each(TIMINGS)('an invoice generated in another tab, answering %s', (_la
     expect(section('promotion').querySelector('[role="alert"]')?.textContent).toBe(INVOICE_MESSAGE);
   });
 
-  // Characterization test: proven able to fail by the break its plan entry
-  // names.
+  it.each([
+    ['active', HINT],
+    ['failed', 'No promotion applied.'],
+  ])('R6: a refused apply, refresh %s, leaves focus on "%s"', async (refresh, target) => {
+    await openPage();
+    answers.InvoiceForOrder = () => (refresh === 'failed' ? new Error('down') : invoices([INVOICE]));
+    act(() => codeField()!.focus());
+    await applyCode();
+    expect(document.activeElement?.textContent).toBe(target);
+  });
+
+  it.each([
+    ['active', HINT],
+    ['failed', 'Welcome'],
+  ])('R6: a refused removal, refresh %s, leaves focus on "%s"', async (refresh, target) => {
+    answers.LaundryOrderAppliedPromotion = () => ({ laundryOrderAppliedPromotion: APPLIED });
+    await openPage();
+    answers.InvoiceForOrder = () => (refresh === 'failed' ? new Error('down') : invoices([INVOICE]));
+    act(() => button('Remove', section('promotion'))!.focus());
+    await removePromotion();
+    expect(document.activeElement?.textContent).toBe(target);
+  });
+
+  it('R7: cancelling the order on the page ends the message', async () => {
+    await openPage();
+    await applyCode();
+    expect(section('promotion').textContent).toContain(INVOICE_MESSAGE);
+    const cancelled = { ...ORDER_ROW, status: 'CANCELLED' };
+    answers.CancelLaundryOrder = () => ({ cancelLaundryOrder: cancelled });
+    answers.LaundryOrder = () => ({ laundryOrder: cancelled });
+    act(() => button('Cancel order', container)!.click());
+    await act(async () => button('Cancel order', document.querySelector('[role="dialog"]')!)!.click());
+    await settle();
+    expect(requests).toContain('CancelLaundryOrder');
+    expect(codeField()).toBeNull();
+    expect(section('promotion').textContent).toContain('No promotion applied.');
+    expect(section('promotion').textContent).not.toContain(INVOICE_MESSAGE);
+  });
+
+  // Characterization tests: each proven able to fail by the break its plan
+  // entry names.
   it('C2: an unknown code does not refresh the invoices', async () => {
     answers.ApplyPromotionToLaundryOrder = () => ({ refusal: 'PROMOTION_CODE_UNKNOWN' });
     await openPage();
     await applyCode();
     expect(refreshes()).toBe(0);
     expect(container.querySelector('#promotion-code-error')?.textContent).toBe('No promotion has this code.');
+  });
+
+  it('C10: a refresh answered with a server error keeps the message after a refused apply', async () => {
+    await openPage();
+    answers.InvoiceForOrder = () => ({ refusal: 'INTERNAL' });
+    await applyCode();
+    expect(refreshes()).toBe(1);
+    expect(codeField()).toBeNull();
+    expect(section('promotion').textContent).toContain(INVOICE_MESSAGE);
+    expect(section('invoice').textContent).toContain('Unable to load invoice.');
+  });
+
+  it('C10: a refresh answered with a server error keeps the message after a refused removal', async () => {
+    answers.LaundryOrderAppliedPromotion = () => ({ laundryOrderAppliedPromotion: APPLIED });
+    await openPage();
+    answers.InvoiceForOrder = () => ({ refusal: 'INTERNAL' });
+    await removePromotion();
+    expect(refreshes()).toBe(1);
+    expect(section('promotion').textContent).toContain('WELCOME10');
+    expect(button('Remove', section('promotion'))).toBeUndefined();
+    expect(section('promotion').textContent).toContain(INVOICE_MESSAGE);
+  });
+
+  it('C11: an active invoice with a failed applied reload shows the load error and the message', async () => {
+    await openPage();
+    answers.InvoiceForOrder = () => invoices([INVOICE]);
+    answers.LaundryOrderAppliedPromotion = () => new Error('down');
+    await applyCode();
+    expect(section('promotion').textContent).toContain('Unable to load the promotion.');
+    expect(section('promotion').textContent).toContain(INVOICE_MESSAGE);
+    expect(section('invoice').textContent).toContain('INV-0042');
+  });
+
+  it('C12: a refused apply that finds a promotion in effect ends read-only with the hint', async () => {
+    await openPage();
+    answers.InvoiceForOrder = () => invoices([INVOICE]);
+    answers.LaundryOrderAppliedPromotion = () => ({ laundryOrderAppliedPromotion: APPLIED });
+    await applyCode();
+    expect(section('promotion').textContent).toContain('WELCOME10');
+    expect(section('promotion').textContent).toContain(HINT);
+    expect(section('promotion').textContent).not.toContain(INVOICE_MESSAGE);
+    expect(button('Remove', section('promotion'))).toBeUndefined();
+  });
+
+  it('C12: a refused removal whose promotion is gone ends read-only with the hint', async () => {
+    answers.LaundryOrderAppliedPromotion = () => ({ laundryOrderAppliedPromotion: APPLIED });
+    await openPage();
+    answers.InvoiceForOrder = () => invoices([INVOICE]);
+    answers.LaundryOrderAppliedPromotion = () => ({ laundryOrderAppliedPromotion: null });
+    await removePromotion();
+    expect(section('promotion').textContent).toContain('No promotion applied.');
+    expect(section('promotion').textContent).toContain(HINT);
+    expect(section('promotion').textContent).not.toContain(INVOICE_MESSAGE);
+    expect(codeField()).toBeNull();
   });
 });

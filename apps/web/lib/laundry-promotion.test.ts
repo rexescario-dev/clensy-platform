@@ -91,13 +91,10 @@ describe('laundryPromotionView', () => {
   });
 });
 
-// U1 (#292 spec §5.2): the whole table, for both actions. They differ only
+// U1 (#292 spec §5.2): every settled cell, for both actions. They differ only
 // in the "no active invoice" row.
 describe('promotionInvoiceRefusalShown', () => {
   it.each([
-    ['pending', 'none', true, true],
-    ['pending', 'promotion', true, true],
-    ['pending', 'failed', true, true],
     ['active', 'none', false, false],
     ['active', 'promotion', false, false],
     ['active', 'failed', true, true],
