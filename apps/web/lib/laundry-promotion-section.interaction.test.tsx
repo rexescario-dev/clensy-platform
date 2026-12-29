@@ -6,11 +6,11 @@ import {
   useClensyTranslations,
   type PromotionRefusalReason,
 } from '@clensy/web';
-import { act } from 'react';
+import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { LaundryMutationLock, LaundryMutationOwner } from './use-laundry-mutation-lock';
+import { useLaundryMutationLock, type LaundryMutationLock, type LaundryMutationOwner } from './use-laundry-mutation-lock';
 
 // W5, W6 (#40 spec §4.12): the order page's Promotion section in jsdom. The
 // real section and its dialog run; only the Apollo hooks are mocked.
@@ -148,6 +148,7 @@ function mount(
     activeInvoice: 'activeInvoice' in overrides ? overrides.activeInvoice : false,
     lock: overrides.lock ?? testLock(),
     order: { id: ORDER, status: overrides.status ?? 'PRICED', totalMinorUnits: overrides.total ?? 45000 },
+    refreshInvoices: () => Promise.resolve(false),
     role: overrides.role ?? 'SCHEDULER',
   };
   act(() =>
@@ -403,5 +404,437 @@ describe('LaundryPromotionSection, not changeable', () => {
     api.appliedError = new Error('boom');
     mount();
     expect(container.textContent).toContain('Unable to load the promotion.');
+  });
+});
+
+// #292: an apply or a removal refused with ORDER_HAS_ACTIVE_INVOICE. `Page`
+// stands in for the order page. It holds the real page lock, and its invoice
+// state starts as not active and changes during an attempt only through
+// `refreshInvoices`, so nothing here passes unless the section asks for it.
+const INVOICE_MESSAGE = 'This order has an active invoice. Void it to change the promotion.';
+const HINT = 'This order has an invoice. Void the invoice to change its promotion.';
+const LOAD_ERROR = 'Unable to load the promotion.';
+const TRIGGER = 'ORDER_HAS_ACTIVE_INVOICE';
+
+type Action = 'code' | 'removal' | 'selection';
+type AppliedResult = 'failed' | 'none' | 'promotion';
+type RefreshResult = 'active' | 'failed' | 'notActive' | 'unresolved';
+// Whether the page renders the new invoice state before or after the refresh
+// promise resolves: Apollo may do either (plan P5).
+type RenderOrder = 'renderedAfter' | 'renderedBefore';
+
+interface Settleable {
+  promise: Promise<unknown>;
+  reject: (error: unknown) => void;
+  resolve: (value?: unknown) => void;
+}
+
+function settleable(): Settleable {
+  let resolve!: (value?: unknown) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  return { promise, reject, resolve };
+}
+
+function queued(list: Settleable[]) {
+  return () => {
+    const next = settleable();
+    list.push(next);
+    return next.promise;
+  };
+}
+
+describe('LaundryPromotionSection, refused by an active invoice (#292)', () => {
+  let appliedReloads: Settleable[];
+  let refreshes: Settleable[];
+  let selectableReloads: Settleable[];
+  let host: { lock: LaundryMutationLock; rerender: () => void; setInvoice: (active: boolean | undefined) => void };
+
+  const refreshInvoices = () => queued(refreshes)() as Promise<boolean | undefined>;
+
+  function Page() {
+    const lock = useLaundryMutationLock();
+    const [activeInvoice, setInvoice] = useState<boolean | undefined>(false);
+    const [, setRenders] = useState(0);
+    host = { lock, rerender: () => setRenders((count) => count + 1), setInvoice };
+    return (
+      <LaundryPromotionSection
+        activeInvoice={activeInvoice}
+        lock={lock}
+        order={{ id: ORDER, status: 'PRICED', totalMinorUnits: 45000 }}
+        refreshInvoices={refreshInvoices}
+        role="SCHEDULER"
+      />
+    );
+  }
+
+  beforeEach(() => {
+    appliedReloads = [];
+    refreshes = [];
+    selectableReloads = [];
+    api.appliedRefetch = vi.fn(queued(appliedReloads));
+    api.selectableRefetch = vi.fn(queued(selectableReloads));
+  });
+
+  function open(action: Action) {
+    api.applied = action === 'removal' ? APPLIED : null;
+    act(() =>
+      root.render(
+        <ToastProvider>
+          <Page />
+        </ToastProvider>,
+      ),
+    );
+  }
+
+  async function attempt(action: Action) {
+    if (action === 'code') return applyCode('WELCOME10');
+    if (action === 'selection') {
+      const item = container.querySelector('[data-selectable-promotion]')!;
+      return act(async () => button('Apply', item)!.click());
+    }
+    act(() => button('Remove')!.click());
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    return act(async () => button('Remove promotion', dialog)!.click());
+  }
+
+  async function fail(action: Action, error: unknown) {
+    const sent = action === 'removal' ? api.removes : api.applies;
+    await act(async () => sent.at(-1)!.reject(error));
+  }
+
+  // Opens the section, makes the attempt and refuses it. Every reload is
+  // left pending.
+  async function refuse(action: Action, reason: string = TRIGGER) {
+    open(action);
+    await attempt(action);
+    await fail(action, refusal(reason));
+  }
+
+  async function finishApplied(result: AppliedResult) {
+    await act(async () => {
+      api.applied = result === 'promotion' ? APPLIED : null;
+      api.appliedError = result === 'failed' ? new Error('boom') : undefined;
+      host.rerender();
+      if (result === 'failed') appliedReloads.at(-1)!.reject(api.appliedError);
+      else appliedReloads.at(-1)!.resolve();
+    });
+  }
+
+  // Only an apply reloads the selectable list.
+  async function finishSelectable() {
+    await act(async () => selectableReloads.at(-1)?.resolve());
+  }
+
+  async function finishRefresh(result: RefreshResult, order: RenderOrder = 'renderedBefore') {
+    expect(refreshes, 'the section asked for one refresh').toHaveLength(1);
+    const state = result === 'active' ? true : result === 'notActive' ? false : undefined;
+    const render = () => act(async () => host.setInvoice(state));
+    const answer = () =>
+      act(async () => (result === 'failed' ? refreshes[0]!.reject(new Error('down')) : refreshes[0]!.resolve(state)));
+    if (order === 'renderedBefore') {
+      await render();
+      await answer();
+    } else {
+      await answer();
+      await render();
+    }
+  }
+
+  async function finishAll(applied: AppliedResult, refresh: RefreshResult, order?: RenderOrder) {
+    await finishApplied(applied);
+    await finishSelectable();
+    await finishRefresh(refresh, order);
+    expect(host.lock.isHeld()).toBe(false);
+  }
+
+  // How many times the message is visible: the code field's error has a
+  // screen-reader copy, which does not count.
+  function visibleMessages(): number {
+    return [...container.querySelectorAll('p, span, div')].filter(
+      (node) => node.children.length === 0 && node.textContent === INVOICE_MESSAGE && !node.classList.contains('sr-only'),
+    ).length;
+  }
+
+  function expectNoApply() {
+    expect(codeField()).toBeNull();
+    expect(container.querySelector('[data-selectable-promotion]')).toBeNull();
+  }
+
+  const ACTIONS: [Action][] = [['code'], ['selection'], ['removal']];
+  const ORDERS: [RenderOrder][] = [['renderedBefore'], ['renderedAfter']];
+
+  it.each(ACTIONS)('S1: a refused %s asks for exactly one refresh', async (action) => {
+    await refuse(action);
+    expect(refreshes).toHaveLength(1);
+    await finishAll(action === 'removal' ? 'promotion' : 'none', 'active');
+    expect(refreshes).toHaveLength(1);
+  });
+
+  describe('S2: the page lock is held until every reload has settled', () => {
+    it.each([
+      ['none', 'active'],
+      ['none', 'failed'],
+      ['failed', 'active'],
+      ['failed', 'failed'],
+    ] as const)('with the refresh last: applied reload %s, refresh %s', async (applied, refresh) => {
+      await refuse('code');
+      await finishApplied(applied);
+      await finishSelectable();
+      expect(refreshes).toHaveLength(1);
+      expect(host.lock.isHeld()).toBe(true);
+      if (applied === 'none') {
+        expect(codeField()).not.toBeNull();
+        expect([...container.querySelectorAll('button')].every((node) => node.disabled)).toBe(true);
+      }
+      await finishRefresh(refresh);
+      expect(host.lock.isHeld()).toBe(false);
+    });
+
+    it.each([['active'], ['failed']] as const)(
+      'with the selectable reload last: applied reload failed, refresh %s',
+      async (refresh) => {
+        await refuse('code');
+        await finishApplied('failed');
+        await finishRefresh(refresh);
+        expect(host.lock.isHeld()).toBe(true);
+        await finishSelectable();
+        expect(host.lock.isHeld()).toBe(false);
+      },
+    );
+
+    it('after a refused removal, with the refresh last', async () => {
+      await refuse('removal');
+      await finishApplied('promotion');
+      expect(refreshes).toHaveLength(1);
+      expect(host.lock.isHeld()).toBe(true);
+      expect(button('Remove')!.disabled).toBe(true);
+      await finishRefresh('active');
+      expect(host.lock.isHeld()).toBe(false);
+    });
+  });
+
+  it.each([
+    ['code', 'renderedBefore'],
+    ['code', 'renderedAfter'],
+    ['selection', 'renderedBefore'],
+    ['selection', 'renderedAfter'],
+  ] as const)('S3: an active invoice replaces the form and the message with the hint (%s, %s)', async (action, order) => {
+    await refuse(action);
+    await finishAll('none', 'active', order);
+    expect(container.textContent).toContain(HINT);
+    expectNoApply();
+    expect(visibleMessages()).toBe(0);
+  });
+
+  describe.each(ORDERS)('S4: a failed refresh keeps the message (%s)', (order) => {
+    it.each([
+      ['code', 'failed'],
+      ['code', 'unresolved'],
+      ['selection', 'failed'],
+      ['removal', 'failed'],
+    ] as const)('after a refused %s, refresh %s', async (action, refresh) => {
+      await refuse(action);
+      await finishAll(action === 'removal' ? 'promotion' : 'none', refresh, order);
+      expect(visibleMessages()).toBe(1);
+      expect(container.querySelector('[role="alert"]')?.textContent).toBe(INVOICE_MESSAGE);
+      expect(container.textContent).not.toContain(HINT);
+      expectNoApply();
+      expect(button('Remove')).toBeUndefined();
+      if (action === 'removal') expect(container.textContent).toContain('Welcome');
+    });
+  });
+
+  describe.each(ORDERS)('S5: a failed applied reload shows its error with the message (%s)', (order) => {
+    it.each([
+      ['code', 'active'],
+      ['code', 'notActive'],
+      ['code', 'failed'],
+      ['removal', 'active'],
+      ['removal', 'notActive'],
+      ['removal', 'failed'],
+    ] as const)('after a refused %s, refresh %s', async (action, refresh) => {
+      await refuse(action);
+      await finishAll('failed', refresh, order);
+      expect(container.textContent).toContain(LOAD_ERROR);
+      expect(visibleMessages()).toBe(1);
+    });
+  });
+
+  describe.each(ORDERS)('S6: an active invoice with a failed applied reload (%s)', (order) => {
+    it.each([['applied reload first'], ['refresh first']])('ends in the same view: %s', async (first) => {
+      await refuse('code');
+      if (first === 'refresh first') {
+        await finishRefresh('active', order);
+        // So far the applied promotion is unchanged, so the hint shows.
+        expect(container.textContent).toContain(HINT);
+        expect(visibleMessages()).toBe(0);
+        await finishApplied('failed');
+      } else {
+        await finishApplied('failed');
+        await finishRefresh('active', order);
+      }
+      await finishSelectable();
+      expect(host.lock.isHeld()).toBe(false);
+      expect(container.textContent).toContain(LOAD_ERROR);
+      expect(visibleMessages()).toBe(1);
+    });
+  });
+
+  describe.each(ORDERS)('S7: a refused apply finds a promotion now in effect (%s)', (order) => {
+    it.each([
+      ['active', 0],
+      ['failed', 1],
+      ['notActive', 0],
+    ] as const)('refresh %s: message shown %i time(s) in the end', async (refresh, messages) => {
+      await refuse('code');
+      await finishApplied('promotion');
+      expect(container.textContent).toContain('Welcome');
+      expect(visibleMessages()).toBe(1);
+      await finishSelectable();
+      await finishRefresh(refresh, order);
+      expect(container.textContent).toContain('Welcome');
+      expect(visibleMessages()).toBe(messages);
+      expect(button('Remove') !== undefined).toBe(refresh === 'notActive');
+    });
+  });
+
+  it.each([
+    ['code', 'none'],
+    ['removal', 'promotion'],
+  ] as const)('S8: voiding the invoice later brings the control back without the message (%s)', async (action, applied) => {
+    await refuse(action);
+    await finishAll(applied, 'active');
+    act(() => host.setInvoice(false));
+    if (action === 'code') expect(codeField()).not.toBeNull();
+    else expect(button('Remove')!.disabled).toBe(false);
+    expect(visibleMessages()).toBe(0);
+  });
+
+  describe.each(ORDERS)('S9: a later change of the invoice state ends the message for good (%s)', (order) => {
+    it('from not active', async () => {
+      await refuse('code');
+      await finishAll('none', 'notActive', order);
+      expect(visibleMessages()).toBe(1);
+      act(() => host.setInvoice(true));
+      expect(visibleMessages()).toBe(0);
+      act(() => host.setInvoice(false));
+      expect(codeField()).not.toBeNull();
+      expect(visibleMessages()).toBe(0);
+    });
+
+    it('from unresolved', async () => {
+      await refuse('removal');
+      await finishAll('promotion', 'failed', order);
+      expect(visibleMessages()).toBe(1);
+      act(() => host.setInvoice(false));
+      expect(button('Remove')).toBeDefined();
+      expect(visibleMessages()).toBe(0);
+      act(() => host.setInvoice(undefined));
+      expect(visibleMessages()).toBe(0);
+    });
+
+    it('from active, with a failed applied reload', async () => {
+      await refuse('code');
+      await finishAll('failed', 'active', order);
+      expect(visibleMessages()).toBe(1);
+      act(() => host.setInvoice(false));
+      expect(container.textContent).toContain(LOAD_ERROR);
+      expect(visibleMessages()).toBe(0);
+    });
+  });
+
+  it.each(ORDERS)('S10: a refused removal whose promotion is gone keeps its message off the code field (%s)', async (order) => {
+    await refuse('removal');
+    await finishApplied('none');
+    expect(refreshes).toHaveLength(1);
+    expect(codeField()).not.toBeNull();
+    expect(button('Apply')!.disabled).toBe(true);
+    expect(visibleMessages()).toBe(1);
+    expect(container.querySelector('#promotion-code-error')).toBeNull();
+    await finishRefresh('failed', order);
+    expectNoApply();
+    expect(visibleMessages()).toBe(1);
+  });
+
+  // Characterization tests: already-correct behavior, each proven able to
+  // fail by the break its plan entry names.
+  describe('characterization', () => {
+    const OTHER_ERRORS: [string, unknown][] = [
+      ...PROMOTION_REFUSAL_REASONS.filter((reason) => reason !== TRIGGER).map((reason): [string, unknown] => [
+        reason,
+        refusal(reason),
+      ]),
+      ['an unrecognized reason', refusal('SOMETHING_NEW')],
+      ['a not-found failure', { graphQLErrors: [{ extensions: { status: 404 }, message: 'x' }] }],
+      ['a network failure', new Error('Failed to fetch')],
+    ];
+
+    async function finishExisting(applied: AppliedResult) {
+      await finishApplied(applied);
+      await finishSelectable();
+    }
+
+    it.each(OTHER_ERRORS)('C1: %s does not refresh the invoices', async (_label, error) => {
+      open('code');
+      await attempt('code');
+      await fail('code', error);
+      await finishExisting('none');
+      expect(codeField()!.getAttribute('aria-invalid')).toBe('true');
+      expect(refreshes).toHaveLength(0);
+    });
+
+    it('C1: a successful apply does not refresh the invoices', async () => {
+      open('code');
+      await attempt('code');
+      await act(async () => api.applies[0]!.resolve({ data: { applyPromotionToLaundryOrder: APPLIED } }));
+      await finishExisting('promotion');
+      expect(refreshes).toHaveLength(0);
+    });
+
+    it('C1: a successful removal does not refresh the invoices', async () => {
+      open('removal');
+      await attempt('removal');
+      await act(async () => api.removes[0]!.resolve({ data: { removePromotionFromLaundryOrder: APPLIED } }));
+      await finishExisting('none');
+      expect(refreshes).toHaveLength(0);
+    });
+
+    it('C1: a removal refused for another reason does not refresh the invoices', async () => {
+      await refuse('removal', 'ORDER_HAS_NO_PROMOTION');
+      await finishExisting('none');
+      expect(refreshes).toHaveLength(0);
+    });
+
+    it('C3: a refused removal leaves no message once neither the invoice nor the promotion is there', async () => {
+      await refuse('removal');
+      await finishApplied('none');
+      await act(async () => refreshes[0]?.resolve(false));
+      expect(codeField()).not.toBeNull();
+      expect(container.querySelector('#promotion-code-error')).toBeNull();
+      expect(visibleMessages()).toBe(0);
+    });
+
+    it('C4: after another refusal, a failed applied reload releases the lock at once', async () => {
+      await refuse('code', 'PROMOTION_CODE_UNKNOWN');
+      expect(host.lock.isHeld()).toBe(true);
+      await finishApplied('failed');
+      expect(selectableReloads).toHaveLength(1);
+      expect(host.lock.isHeld()).toBe(false);
+    });
+
+    it('C5: a new attempt clears the message as it starts', async () => {
+      await refuse('code');
+      await finishApplied('none');
+      await finishSelectable();
+      await act(async () => refreshes[0]?.resolve(false));
+      expect(visibleMessages()).toBe(1);
+      await attempt('code');
+      expect(api.applies).toHaveLength(2);
+      expect(visibleMessages()).toBe(0);
+    });
   });
 });

@@ -300,9 +300,15 @@ function LaundryOrderWorkspace({ id }: { id: string }) {
           <LaundryPromotionSection
             // Unresolved invoices offer no apply or remove: whether the
             // order is changeable is unknown, and the server decides.
-            activeInvoice={activeInvoices === undefined ? undefined : activeInvoices.length > 0}
+            activeInvoice={hasActiveInvoice(invoices)}
             lock={lock}
             order={{ id: order.id, status: order.status, totalMinorUnits: order.totalMinorUnits }}
+            // #292: resolves to what the reloaded query says, read the same
+            // way as `invoices` above.
+            refreshInvoices={async () => {
+              const { data, error } = await invoiceQuery.refetch();
+              return hasActiveInvoice(resolvedInvoiceNodes({ data, error, loading: false }));
+            }}
             role={role}
           />
         </OrderSection>
@@ -364,6 +370,11 @@ function LaundryOrderWorkspace({ id }: { id: string }) {
       </OrderSection>
     </div>
   );
+}
+
+// `undefined` while the invoices are unresolved.
+function hasActiveInvoice(invoices: readonly Invoice[] | undefined): boolean | undefined {
+  return invoices === undefined ? undefined : selectOrderInvoices(invoices).active !== undefined;
 }
 
 function SummaryItem({ term, children }: { term: string; children: ReactNode }) {
