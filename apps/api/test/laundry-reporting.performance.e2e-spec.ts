@@ -35,10 +35,15 @@ import {
 //       lines, invoices, invoice lines, payments or logistics events table.
 //   Q2: for a 366-day range, the slowest service call of every report
 //       finishes within one second.
-// Run: LAUNDRY_REPORTING_PERF=1 [LAUNDRY_REPORTING_PERF_OUT=<directory>]
-// pnpm test:e2e laundry-reporting.performance
-// Each run writes to a new directory under LAUNDRY_REPORTING_PERF_OUT, so it
+// Run: DB_NAME=laundry_reporting_perf_test LAUNDRY_REPORTING_PERF=1 \
+//   LAUNDRY_REPORTING_PERF_OUT=<directory> \
+//   pnpm --filter api test:e2e laundry-reporting.performance
+// Name a database of its own: without DB_NAME the orders are seeded into the
+// default e2e database, `clensy_test`. Without LAUNDRY_REPORTING_PERF_OUT no
+// evidence is written. Each run writes to a new directory under it, so it
 // never replaces the evidence of an earlier one.
+// Timings are taken with a warm cache: the seed and ANALYZE have just put
+// the data in memory, so they do not show a first read from disk.
 const ORDER_COUNT = 50_000;
 const CUSTOMER_COUNT = 5_000;
 // 1,096 Manila days: three years, one of them a leap year.
