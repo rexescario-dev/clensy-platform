@@ -245,3 +245,28 @@ The owner approved M6 and M7 on 2026-12-29. Evidence files are in `.superpowers/
 | API e2e, browser, screen reader | Not run (see Verification) |
 
 **Closeout inventory update.** The worktree now exists. Also created in the same scratchpad: `breaks.py`, `bin/pnpm` (a wrapper that runs the pinned pnpm through Corepack) and the `breaks/` copies.
+
+## M7 record (2026-12-29)
+
+Independent review, as `CLAUDE.md` requires for application code. A fresh agent on the most capable model, which implemented none of this change, reviewed `main..d3266ad` read-only against the Accepted specification and plan. A summary is in `m7-review-summary.md` with the evidence.
+
+**Decision: Approved for merge**, on `d3266ad`. No blocking findings.
+
+- **Re-run by the reviewer:** web lint, type-check and all 3,384 web tests. It also made its own breaks, including releasing the lock early and returning the state from before the refresh, and the tests caught each one. Another 24 throwaway cases on the real page passed, also under React StrictMode.
+- **Not re-run:** the web build, and API lint and unit tests, which rest on the M6 record.
+- **Non-blocking observations, left open:**
+  1. The real-page tests fail the refresh with a network error only. A GraphQL error also works, but no committed test covers it.
+  2. Some other real-page combinations passed in the review and are not committed as tests.
+  3. Clearing a message because it is no longer shown overlaps, in one case, with clearing it on a later change. It is harmless.
+
+This record is the only commit after the approved head, and it changes this plan only.
+
+| Gate | Result |
+| --- | --- |
+| M2–M3 | **Accepted** (specification revision 4) |
+| M4–M5 | **Accepted** (plan revision 2) |
+| M6 | **Complete** (`4ff3b82`..`d3266ad`) |
+| M7 | **Approved for merge** (fresh independent reviewer) |
+| M8 | **N/A** (nothing proposed) |
+| M9 | **Complete** (Task 3 and these records) |
+| M10 | **N/A** (no workflow asset changed) |
