@@ -1,6 +1,6 @@
 # Laundry Reporting & Operational Insights — Implementation Plan (M4, #43)
 
-- **Status:** **Accepted**, revision 5, 2026-12-29 (M5 round 4, scoped to two wording corrections directed by the owner); see "M5 record". M6 was authorized by the owner on 2026-12-29 (Tasks 0 to 10, local commits only) and is implemented and committed locally; the final full checks pass, see "M6 record". **Ready for M7**, which has not started and needs the owner's go-ahead.
+- **Status:** **Accepted**, revision 5, 2026-12-29 (M5 round 4, scoped to two wording corrections directed by the owner); see "M5 record". M6 was authorized by the owner on 2026-12-29 (Tasks 0 to 10, local commits only) and is implemented and committed locally; the final full checks pass, see "M6 record". M7 approved `3b575c8` on 2026-12-30, and is repeated after the update from `main`; see "M7 record".
 - **Tracking:** #43. **Branch and worktree:** `feat/43-laundry-reporting`, from `main` at `a6c2263`, in `.worktrees/feat-43-laundry-reporting`.
 - **Implements:** [Laundry reporting](../specs/2026-12-29-laundry-reporting-design.md), Accepted, revision 4, committed in `ebdc3d2`, SHA-256 `34496aa140f5429604c9dab1640dd28bebc94be9d73ca312e7955385683078d8`. "§" means this spec. **If this plan and the spec disagree, the spec wins** and the plan is revised.
 - **Also implements:** [Paginated collections RFC](../specs/2026-08-28-paginated-graphql-collections-design.md) §12, Amendment #43, Accepted, in the same commit. Cited as "RFC §12".
@@ -418,6 +418,8 @@ Except in Task 8, no task review found a Critical or Important issue. The review
 
    **This replaces P12's "defaults are omitted from the URL" for the date range only.** P12 still holds for `by`, `rank` and the three page keys. The six regression tests the owner asked for are "case 1" to "case 6" in `apps/web/lib/use-reports-url-state.hook.test.tsx`.
 
+5. **2026-12-30, test files, after M6.** `exact-number.spec.ts` and `page-visibility-gate.test.tsx`, which "Files" does not name, are approved. The same message authorized M7 on `3b575c8`.
+
 ### Files outside "Files"
 
 `git diff --name-only a6c2263 HEAD`, compared with "Files". Every path there was changed or created. These are not named there:
@@ -428,8 +430,8 @@ Except in Task 8, no task review found a Critical or Important issue. The review
 | `apps/api/src/modules/reporting/domain/payment-figures.ts` | Received, refunded and kept, shared by the reports. Approval 2. |
 | `apps/api/src/modules/reporting/domain/report-page.ts` | Ordering and page cut shared by the three lists. Approval 2. |
 | `apps/api/test/release-gate/probe.ts`, `apps/api/test/release-gate/engine.ts` | Expected figures for each tenant, which P11 needs. Approval 3. |
-| `apps/api/src/platform/database/tests/exact-number.spec.ts` | The R4 tests, beside the code they test. "Files" names the code but not this test. Not covered by an approval. |
-| `apps/web/lib/page-visibility-gate.test.tsx` | Existing test, extended for W8 (page title, and no page for `SCHEDULER` and `CUSTOMER_SUPPORT`). "Files" says only "and their tests". It has no separate approval; W8 requires these checks. |
+| `apps/api/src/platform/database/tests/exact-number.spec.ts` | The R4 tests, beside the code they test. "Files" names the code but not this test. Approved by the owner on 2026-12-30, after M6 (approval 5). |
+| `apps/web/lib/page-visibility-gate.test.tsx` | Existing test, extended for W8 (page title, and no page for `SCHEDULER` and `CUSTOMER_SUPPORT`). "Files" says only "and their tests". Approved by the owner on 2026-12-30, after M6 (approval 5). |
 | `docs/superpowers/specs/2026-12-29-laundry-reporting-design.md`, `docs/superpowers/specs/2026-08-28-paginated-graphql-collections-design.md` | The two Accepted specs, committed in `ebdc3d2` before M6. Unchanged since. |
 
 "Files" covers the rest by folder or as "their tests": `reporting/tests/`, `packages/web/src/reports/`, `apps/web/components/reports/`, `apps/web/lib/nav-groups.test.ts`, `reports-page.interaction.test.tsx`, `use-reports-url-state.test.ts` and `use-reports-url-state.hook.test.tsx`. "The nav message key" is in `apps/web/messages/en/nav.json`. Nothing under "Must stay untouched" changed.
@@ -549,3 +551,39 @@ Run by the controller on 2026-12-30, one after another, with output in `final-ch
 | Web build | `pnpm --filter web build` | exit 0 |
 | Only the new migration under `migrations/` | `git diff --name-status a6c2263 HEAD -- apps/api/src/platform/database/migrations` | Only `1791388800000-AddLaundryReportingIndexes.ts`, added |
 | "Must stay untouched" is unchanged | `git diff --name-only a6c2263 HEAD` | Unchanged |
+
+## M7 record
+
+### Round 1 (2026-12-30)
+
+Independent review, as `CLAUDE.md` requires for application code. A fresh agent on the most capable model, which implemented none of this change, reviewed `a6c2263..3b575c8` read-only against the Accepted specification and plan. Its report is `m7-review.md` in the evidence folder.
+
+**Decision: Approved for merge**, on `3b575c8`. No blocking findings.
+
+- **Run by the reviewer:** 86 unit tests of the reporting module and exact numbers, and 113 e2e tests of the reports and their GraphQL surface. All passed. It also timed the `willResolveField` hook alone: about 0.05 ms more for an operation with 2,001 fields.
+- **Not re-run:** the full checks, which rest on `final-checks/`; the performance suite; the browser check.
+- **Known deviations and open items in the M6 record:** all accepted as they stand.
+- **Non-blocking observations.** The first two are documentation, and M9 and this record settle them. The owner decided on 2026-12-30 to leave the other four as they are.
+  1. The history entry says "not merged", which becomes false at the merge.
+  2. This plan said that no approval covers the two test files.
+  3. `itemCount` is a GraphQL `Int`, so a quantity above 2,147,483,647 fails the usage report, with an error.
+  4. Nothing limits how many report fields one document asks for. The API has no such limit for other fields either.
+  5. A long table's scrolling region and the table have the same accessible name, so a screen reader announces it twice.
+  6. `REPORT_PAGE_SIZE` repeats the platform's default page size.
+
+**Why M7 is repeated.** `main` moved to `a77b308` (#292) after this branch started. Both sides changed `apps/web/README.md`, `docs/features/laundry.md` and `docs/superpowers/README.md`, so condition 3 of "Merge preflight" step 4 in `CLAUDE.md` does not hold, and the approval does not carry over to the updated head. On 2026-12-30 the owner approved merging `main` into this branch locally, running the full checks again and a fresh M7 review, and asked for M8 to M10. The repeated review comes last, so that it covers every commit. Its outcome is recorded in the pull request, so that recording it does not move the reviewed head.
+
+## M8 record (2026-12-30)
+
+```text
+Decision: N/A
+Subject: feat/43-laundry-reporting
+Scope: modules/reporting, the six readers, the reports page and its rules
+M7 / authorization: Approved for merge on 3b575c8; the owner approved N/A on 2026-12-30
+
+Maintainability goals: none worth the risk. The cleanup commit 3fd3ee5 already
+settled the points found in the task reviews.
+
+Verification: not run (N/A)
+Gate: N/A. Proceed to M9.
+```
