@@ -2,9 +2,13 @@ import { INestApplication } from '@nestjs/common';
 import { GraphQLSchemaHost } from '@nestjs/graphql';
 import { Test, TestingModule } from '@nestjs/testing';
 import {
+  getNamedType,
   GraphQLEnumType,
   GraphQLObjectType,
   GraphQLSchema,
+  isCompositeType,
+  isListType,
+  isNonNullType,
   isObjectType,
 } from 'graphql';
 import { App } from 'supertest/types';
@@ -84,6 +88,47 @@ const ROOT_CONNECTIONS: Array<{
     sortColumns: ['createdAt', 'id'],
     sortFields: 'PromotionSortFields',
   },
+];
+
+// The paged report lists (#43). RFC §12 Exception 1 lets exactly these omit
+// `filter` and `sorting`, because each report's order is part of its
+// definition. They are nullable so that one failed report does not blank the
+// others in its document. Every other rule of a root connection holds.
+const REPORT_CONNECTIONS: Array<{ field: string; connection: string }> = [
+  {
+    connection: 'LaundryServiceUsageConnection',
+    field: 'laundryServiceUsageReport',
+  },
+  {
+    connection: 'LaundryPromotionUsageConnection',
+    field: 'laundryPromotionUsageReport',
+  },
+  {
+    connection: 'LaundryCustomerRankingConnection',
+    field: 'laundryCustomerRanking',
+  },
+];
+
+// Every output field that returns a plain list of objects (RFC §12.3). A new
+// one fails until it is named here, which needs an Accepted exception.
+const PLAIN_OBJECT_LISTS: readonly string[] = [
+  // RFC §12 Exception 2: the fixed breakdowns of the laundry reports (#43).
+  'LaundryDeliveryReport.directions',
+  'LaundryPaymentReport.methods',
+  'LaundryPeriodSummary.buckets',
+  'LaundryReceivablesReport.statuses',
+  // The legacy deferred exception of RFC §4.6.
+  'Query.admins',
+];
+
+// Plain lists that shipped before RFC §12. No exception covers them, and
+// naming them here does not approve them (§12.3).
+const UNCOVERED_PLAIN_OBJECT_LISTS: readonly string[] = [
+  'LaundryLogistics.events',
+  'LaundryPricePreview.lines',
+  'Query.assignableLaundryLogisticsStaff',
+  'Query.laundryLogistics',
+  'Query.selectablePromotionsForLaundryOrder',
 ];
 
 const NESTED_CONNECTIONS: Array<{
@@ -206,6 +251,48 @@ describe('paginated collection schema allowlist (Task 8)', () => {
       );
       expect(connection.getFields()).not.toHaveProperty('edges');
     }
+  });
+
+  it('exposes every report list as a nullable offset connection without filter or sorting (RFC §12)', () => {
+    const queryFields = schema.getQueryType()!.getFields();
+    for (const row of REPORT_CONNECTIONS) {
+      const field = queryFields[row.field];
+      expect(field).toBeDefined();
+      expect(field.type.toString()).toBe(row.connection);
+      const args = field.args.map((arg) => arg.name);
+      expect(args).not.toContain('filter');
+      expect(args).not.toContain('sorting');
+      const paging = field.args.find((arg) => arg.name === 'paging');
+      expect(paging?.type.toString()).toMatch(/OffsetPaging/);
+      expect(paging?.defaultValue).toEqual({ limit: PLATFORM_PAGE_DEFAULT });
+
+      const connection = connectionType(schema, row.connection);
+      expect(Object.keys(connection.getFields()).sort()).toEqual(
+        ['nodes', 'pageInfo', 'totalCount'].sort(),
+      );
+      expect(connection.getFields()).not.toHaveProperty('edges');
+    }
+  });
+
+  // C1 (#43 plan; RFC §12.3).
+  it('returns a plain list of objects only from the named fields', () => {
+    const found: string[] = [];
+    for (const type of Object.values(schema.getTypeMap())) {
+      if (!isObjectType(type) || type.name.startsWith('__')) continue;
+      const fields = type.getFields();
+      const isConnection = 'nodes' in fields && 'pageInfo' in fields;
+      for (const [name, { type: fieldType }] of Object.entries(fields)) {
+        const list = isNonNullType(fieldType) ? fieldType.ofType : fieldType;
+        if (!isListType(list) || !isCompositeType(getNamedType(list))) {
+          continue;
+        }
+        if (isConnection && name === 'nodes') continue;
+        found.push(`${type.name}.${name}`);
+      }
+    }
+    expect(found.sort()).toEqual(
+      [...PLAIN_OBJECT_LISTS, ...UNCOVERED_PLAIN_OBJECT_LISTS].sort(),
+    );
   });
 
   it('exposes every §4.2 nest as an offset connection without totalCount', () => {

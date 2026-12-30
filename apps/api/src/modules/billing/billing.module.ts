@@ -8,6 +8,7 @@ import { CustomersModule } from '../customers/customers.module';
 import { LaundryModule } from '../laundry/laundry.module';
 import { LogisticsCoreModule } from '../logistics/logistics-core.module';
 import { PromotionsCoreModule } from '../promotions/promotions-core.module';
+import { BilledAmountsReader } from './application/services/billed-amounts-reader';
 import { CustomerBalanceService } from './application/services/customer-balance.service';
 import { InvoicePaymentWriter } from './application/services/invoice-payment-writer';
 import { InvoiceVoidWriter } from './application/services/invoice-void-writer';
@@ -46,7 +47,12 @@ import { InvoiceLineType } from './presentation/graphql/invoice-line.type';
 // this module; billing never imports loyalty (Customer History & Loyalty
 // spec §4.5, `loyalty/tests/loyalty.import-boundary.spec.ts`).
 @Module({
-  exports: [InvoicesService, InvoicePaymentWriter, RetainedAmountReader],
+  exports: [
+    InvoicesService,
+    InvoicePaymentWriter,
+    RetainedAmountReader,
+    BilledAmountsReader,
+  ],
   imports: [
     TypeOrmModule.forFeature([InvoiceEntity, InvoiceLineEntity]),
     NestjsQueryTypeOrmModule.forFeature([InvoiceEntity, InvoiceLineEntity]),
@@ -66,6 +72,7 @@ import { InvoiceLineType } from './presentation/graphql/invoice-line.type';
     InvoicePaymentWriter,
     InvoiceVoidWriter,
     RetainedAmountReader,
+    BilledAmountsReader,
     InvoiceReadResolver,
     InvoiceResolver,
     CustomerBalanceResolver,

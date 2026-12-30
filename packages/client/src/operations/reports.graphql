@@ -1,0 +1,147 @@
+# #43 Laundry reporting (spec §4.9, §4.11). One operation per report, so each
+# section of the Reports page sends its own request and can fail alone. The
+# dates are `YYYY-MM-DD` in Asia/Manila, both included.
+fragment LaundryPeriodFiguresFields on LaundryPeriodFigures {
+  invoiceCount
+  grossMinorUnits
+  feesMinorUnits
+  subtotalMinorUnits
+  discountMinorUnits
+  netMinorUnits
+  receivedMinorUnits
+  refundedMinorUnits
+  keptMinorUnits
+  orderCount
+  weightGrams
+}
+
+query LaundryPeriodSummary($startDate: String!, $endDate: String!, $granularity: LaundryReportGranularity!) {
+  laundryPeriodSummary(startDate: $startDate, endDate: $endDate, granularity: $granularity) {
+    totals {
+      ...LaundryPeriodFiguresFields
+    }
+    buckets {
+      startDate
+      endDate
+      invoiceCount
+      grossMinorUnits
+      feesMinorUnits
+      subtotalMinorUnits
+      discountMinorUnits
+      netMinorUnits
+      receivedMinorUnits
+      refundedMinorUnits
+      keptMinorUnits
+      orderCount
+      weightGrams
+    }
+  }
+}
+
+query LaundryPaymentReport($startDate: String!, $endDate: String!) {
+  laundryPaymentReport(startDate: $startDate, endDate: $endDate) {
+    receivedMinorUnits
+    refundedMinorUnits
+    keptMinorUnits
+    methods {
+      method
+      receivedMinorUnits
+      refundedMinorUnits
+      keptMinorUnits
+    }
+  }
+}
+
+query LaundryReceivablesReport($startDate: String!, $endDate: String!) {
+  laundryReceivablesReport(startDate: $startDate, endDate: $endDate) {
+    outstandingMinorUnits
+    creditMinorUnits
+    statuses {
+      paymentStatus
+      invoiceCount
+      netMinorUnits
+      amountPaidMinorUnits
+    }
+  }
+}
+
+query LaundryServiceUsageReport($startDate: String!, $endDate: String!, $paging: OffsetPaging!) {
+  laundryServiceUsageReport(startDate: $startDate, endDate: $endDate, paging: $paging) {
+    totalCount
+    pageInfo {
+      hasNextPage
+      hasPreviousPage
+    }
+    nodes {
+      kind
+      itemId
+      name
+      orderCount
+      weightGrams
+      itemCount
+      lineAmountMinorUnits
+    }
+  }
+}
+
+query LaundryPromotionUsageReport($startDate: String!, $endDate: String!, $paging: OffsetPaging!) {
+  laundryPromotionUsageReport(startDate: $startDate, endDate: $endDate, paging: $paging) {
+    totalCount
+    pageInfo {
+      hasNextPage
+      hasPreviousPage
+    }
+    nodes {
+      promotionId
+      name
+      code
+      invoiceCount
+      customerCount
+      discountMinorUnits
+    }
+  }
+}
+
+query LaundryCustomerActivity($startDate: String!, $endDate: String!) {
+  laundryCustomerActivity(startDate: $startDate, endDate: $endDate) {
+    customersWithOrdersCount
+    customersWhoPaidCount
+    createdOrderCount
+  }
+}
+
+query LaundryCustomerRanking(
+  $startDate: String!
+  $endDate: String!
+  $order: LaundryCustomerRankingOrder!
+  $paging: OffsetPaging!
+) {
+  laundryCustomerRanking(startDate: $startDate, endDate: $endDate, order: $order, paging: $paging) {
+    totalCount
+    pageInfo {
+      hasNextPage
+      hasPreviousPage
+    }
+    nodes {
+      customerId
+      customerName
+      receivedMinorUnits
+      refundedMinorUnits
+      keptMinorUnits
+      orderCount
+    }
+  }
+}
+
+query LaundryDeliveryReport($startDate: String!, $endDate: String!) {
+  laundryDeliveryReport(startDate: $startDate, endDate: $endDate) {
+    directions {
+      direction
+      requestedCount
+      completedCount
+      failedCount
+      cancelledCount
+      feesBilledMinorUnits
+    }
+  }
+}

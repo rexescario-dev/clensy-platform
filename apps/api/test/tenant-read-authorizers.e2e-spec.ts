@@ -104,6 +104,8 @@ const CUSTOM_OBJECT_FIELDS: Record<string, string> = {
     'JobResolver @ResolveField via JobRelationLoaders keyed by the principal tenant (#86).',
   'CurrentAdmin.tenantLabelOverrides':
     "CurrentAdminLabelOverridesResolver @ResolveField; its parent is built only from the principal, so it reads the principal's own tenant's labels (#118).",
+  'LaundryDeliveryReport.directions':
+    "Plain value list in laundryDeliveryReport, which the owning modules' readers calculate for the principal tenant; no resolver of its own (#43).",
   'LaundryLogistics.address':
     'Plain value built by LaundryLogisticsService for the principal tenant; no resolver (#42)',
   'LaundryLogistics.assignedStaff':
@@ -116,8 +118,16 @@ const CUSTOM_OBJECT_FIELDS: Record<string, string> = {
     'Plain value built by LaundryLogisticsService for the principal tenant; no resolver (#42)',
   'LaundryOrderLine.pricingSnapshot':
     'TypeORM embeddable stored on the line row.',
+  'LaundryPaymentReport.methods':
+    "Plain value list in laundryPaymentReport, which the owning modules' readers calculate for the principal tenant; no resolver of its own (#43).",
+  'LaundryPeriodSummary.buckets':
+    "Plain value list in laundryPeriodSummary, which the owning modules' readers calculate for the principal tenant; no resolver of its own (#43).",
+  'LaundryPeriodSummary.totals':
+    "Plain value in laundryPeriodSummary, which the owning modules' readers calculate for the principal tenant; no resolver of its own (#43).",
   'LaundryPricePreview.lines':
     'Plain value list returned by previewLaundryOrderPrice, which LaundryOrdersService computes for the principal tenant (#159); no resolver of its own.',
+  'LaundryReceivablesReport.statuses':
+    "Plain value list in laundryReceivablesReport, which the owning modules' readers calculate for the principal tenant; no resolver of its own (#43).",
   'LoginResult.admin': "The caller's own principal, returned by login.",
   'Payment.invoice':
     'PaymentResolver @ResolveField via InvoicesService.getInvoice keyed by the principal tenant (#39).',

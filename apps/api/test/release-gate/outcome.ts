@@ -151,6 +151,51 @@ function okFromFigures(
     : unexpected(`figures without exactly ${keys.join(', ')}`, body);
 }
 
+// Fields whose payload is a laundry report (#43): no id, only figures, at
+// any depth. Every number is read by its path (`nodes.0.invoiceCount`), and
+// any other leaf, a null included, is UNEXPECTED, so a probe can compare
+// everything it selected. Scoped by field, as the rules above are.
+const REPORT_FIELDS = new Set([
+  'laundryCustomerActivity',
+  'laundryCustomerRanking',
+  'laundryDeliveryReport',
+  'laundryPaymentReport',
+  'laundryPeriodSummary',
+  'laundryPromotionUsageReport',
+  'laundryReceivablesReport',
+  'laundryServiceUsageReport',
+]);
+
+// Null when a leaf is not a number.
+function numericLeaves(
+  value: object,
+  prefix = '',
+): Record<string, number> | null {
+  const leaves: Record<string, number> = {};
+  for (const [key, child] of Object.entries(value) as [string, unknown][]) {
+    const path = `${prefix}${key}`;
+    if (typeof child === 'number') {
+      leaves[path] = child;
+      continue;
+    }
+    if (typeof child !== 'object' || child === null) return null;
+    const nested = numericLeaves(child, `${path}.`);
+    if (!nested) return null;
+    Object.assign(leaves, nested);
+  }
+  return leaves;
+}
+
+function okFromReport(value: unknown, body: unknown): Outcome {
+  if (typeof value !== 'object' || value === null) {
+    return unexpected('report is not an object', body);
+  }
+  const figures = numericLeaves(value);
+  return figures
+    ? { figures, ids: [], kind: 'OK', totalCount: null }
+    : unexpected('report with a leaf that is not a number', body);
+}
+
 function fromStatus(status: number, message: string, body: unknown): Outcome {
   if (status === 401) return { kind: 'UNAUTHENTICATED' };
   if (status === 403) return { kind: 'FORBIDDEN' };
@@ -188,6 +233,7 @@ export function classifyGraphql(body: unknown, field: string): Outcome {
   if (data[field] === null) return { kind: 'NULL' };
   const figureKeys = FIGURES_FIELDS.get(field);
   if (figureKeys) return okFromFigures(data[field], figureKeys, body);
+  if (REPORT_FIELDS.has(field)) return okFromReport(data[field], body);
   return PRICE_PREVIEW_FIELDS.has(field)
     ? okFromPricePreview(data[field], body)
     : okFrom(data[field], body);

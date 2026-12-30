@@ -2,6 +2,7 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   JoinColumn,
   ManyToOne,
   PrimaryGeneratedColumn,
@@ -41,6 +42,10 @@ import { REASON_MAX_LENGTH } from '../../domain/laundry-logistics-reason';
 // "fix" that by adding a decorator.
 @Entity()
 @Unique('uq_laundry_logistics_event_leg_sequence', ['legId', 'sequence'])
+@Index('idx_laundry_logistics_event_tenant_occurred', [
+  'tenantId',
+  'occurredAt',
+])
 export class LaundryLogisticsEventEntity implements LaundryLogisticsEvent {
   @PrimaryGeneratedColumn('uuid')
   id!: string;

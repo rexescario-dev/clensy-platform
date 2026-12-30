@@ -158,6 +158,13 @@ describe('PageVisibilityGate', () => {
       expect(html).toContain(UNAVAILABLE);
     });
 
+    it.each(['SCHEDULER', 'CUSTOMER_SUPPORT'] as const)('does not mount the reports for %s (#43)', (role) => {
+      const html = renderGate('/app/reports', admin(role, 'TENANT'));
+
+      expectNotMounted(html);
+      expectUnavailableHeading(html);
+    });
+
     it('denies a Super Admin a tenant page and links to the platform landing', () => {
       const html = renderGate('/app/bookings', admin('SUPER_ADMIN', 'PLATFORM'));
 
@@ -246,6 +253,7 @@ describe('PageVisibilityGate', () => {
       expectTitle(renderGate('/app/catalog', admin('OPS_MANAGER', 'TENANT')), 'Services · Clensy');
       expectTitle(renderGate('/app/cleaners/teams/x', admin('ANALYST', 'TENANT')), 'Teams · Clensy');
       expectTitle(renderGate('/app/admin', admin('TENANT_OWNER', 'TENANT')), 'Staff · Clensy');
+      expectTitle(renderGate('/app/reports', admin('FINANCE', 'TENANT')), 'Reports · Clensy');
     });
 
     it('titles the platform page for a platform principal', () => {

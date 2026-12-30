@@ -36,6 +36,7 @@ import { LaundryOrderLinePricingSnapshotEmbeddable } from './laundry-order-line-
 // `AddLaundryBillingTenant`. `migration:generate` may propose dropping them
 // or re-adding id-only FKs — do not apply that.
 @Entity()
+@Index('idx_laundry_order_line_tenant_created', ['tenantId', 'createdAt'])
 export class LaundryOrderLineEntity implements LaundryOrderLine {
   @PrimaryGeneratedColumn('uuid')
   id!: string;

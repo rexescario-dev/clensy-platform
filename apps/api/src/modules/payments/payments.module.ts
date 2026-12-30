@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuditModule } from '../../platform/audit/audit.module';
 import { BillingModule } from '../billing/billing.module';
+import { PaymentSumsReader } from './application/services/payment-sums-reader';
 import { PaymentsService } from './application/services/payments.service';
 import { PaymentEntity } from './infrastructure/persistence/payment.entity';
 import { PaymentResolver } from './presentation/graphql/payment.resolver';
@@ -24,6 +25,7 @@ import { RefundableAmountLoader } from './presentation/graphql/refundable-amount
 // `Invoice.payments` nested connection resolves by token (decision l). It
 // gets no read resolver and no root query (decision e).
 @Module({
+  exports: [PaymentSumsReader],
   imports: [
     TypeOrmModule.forFeature([PaymentEntity]),
     NestjsQueryGraphQLModule.forFeature({
@@ -32,6 +34,11 @@ import { RefundableAmountLoader } from './presentation/graphql/refundable-amount
     AuditModule,
     BillingModule,
   ],
-  providers: [PaymentsService, PaymentResolver, RefundableAmountLoader],
+  providers: [
+    PaymentsService,
+    PaymentSumsReader,
+    PaymentResolver,
+    RefundableAmountLoader,
+  ],
 })
 export class PaymentsModule {}

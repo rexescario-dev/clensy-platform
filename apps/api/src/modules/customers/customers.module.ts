@@ -3,6 +3,7 @@ import { NestjsQueryTypeOrmModule } from '@ptc-org/nestjs-query-typeorm';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuditModule } from '../../platform/audit/audit.module';
+import { CustomerNamesReader } from './application/services/customer-names-reader';
 import { CustomersService } from './application/services/customers.service';
 import { PropertiesService } from './application/services/properties.service';
 import { CustomerEntity } from './infrastructure/persistence/customer.entity';
@@ -23,7 +24,7 @@ import { PropertyType } from './presentation/graphql/property.type';
 // each other. `AuditModule` is not `@Global()`, so there is no ambient
 // mechanism that makes this import optional.
 @Module({
-  exports: [CustomersService, PropertiesService],
+  exports: [CustomersService, PropertiesService, CustomerNamesReader],
   imports: [
     TypeOrmModule.forFeature([CustomerEntity, PropertyEntity]),
     NestjsQueryTypeOrmModule.forFeature([CustomerEntity, PropertyEntity]),
@@ -35,6 +36,7 @@ import { PropertyType } from './presentation/graphql/property.type';
   providers: [
     CustomersService,
     PropertiesService,
+    CustomerNamesReader,
     CustomerResolver,
     CustomerReadResolver,
     PropertyResolver,
