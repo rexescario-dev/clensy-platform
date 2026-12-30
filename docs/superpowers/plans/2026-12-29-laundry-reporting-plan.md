@@ -1,6 +1,6 @@
 # Laundry Reporting & Operational Insights — Implementation Plan (M4, #43)
 
-- **Status:** **Accepted**, revision 5, 2026-12-29 (M5 round 4, scoped to two wording corrections directed by the owner); see "M5 record". M6 was authorized by the owner on 2026-12-29 (Tasks 0 to 10, local commits only) and is implemented and committed locally; the final full checks are listed in "M6 record", where PENDING marks a result not yet recorded. M7 has not started.
+- **Status:** **Accepted**, revision 5, 2026-12-29 (M5 round 4, scoped to two wording corrections directed by the owner); see "M5 record". M6 was authorized by the owner on 2026-12-29 (Tasks 0 to 10, local commits only) and is implemented and committed locally; the final full checks pass, see "M6 record". **Ready for M7**, which has not started and needs the owner's go-ahead.
 - **Tracking:** #43. **Branch and worktree:** `feat/43-laundry-reporting`, from `main` at `a6c2263`, in `.worktrees/feat-43-laundry-reporting`.
 - **Implements:** [Laundry reporting](../specs/2026-12-29-laundry-reporting-design.md), Accepted, revision 4, committed in `ebdc3d2`, SHA-256 `34496aa140f5429604c9dab1640dd28bebc94be9d73ca312e7955385683078d8`. "§" means this spec. **If this plan and the spec disagree, the spec wins** and the plan is revised.
 - **Also implements:** [Paginated collections RFC](../specs/2026-08-28-paginated-graphql-collections-design.md) §12, Amendment #43, Accepted, in the same commit. Cited as "RFC §12".
@@ -395,7 +395,7 @@ Execution, 2026-12-29 and 2026-12-30: subagent-driven. Each code task had an imp
 | 8 Client, rules and URL state | `3506be6`, `c87bab9` | **Needs fixes**, then Approved by a fresh reviewer | Two Important findings on the dates in the URL. `c87bab9` fixes both under approval 4. |
 | 9 Page and navigation | `d0f85fb` | Approved, fresh reviewer | |
 | Cleanup of deferred minors | `3fd3ee5` | Approved | One commit, in files the slice already had. Item 12 skipped; see "Known deviations". |
-| 10 Docs | `dde064d`, and the commit that adds this record | PENDING | `dde064d` renames the "Rank by" option to "Orders created" and wraps a comment, both from the cleanup review. |
+| 10 Docs | `dde064d`, `18c219f`, `97ce686`, and the commit that records the check results | **Needs fixes**, then a scoped re-review: seven of eight points addressed, and the last, a minor one, fixed in the results commit, which has had no review of its own | `dde064d` renames the "Rank by" option to "Orders created" and wraps a comment, both from the cleanup review. |
 
 Except in Task 8, no task review found a Critical or Important issue. The reviewers returned their reports to the controller. The ledger (`progress.md`) records their outcomes and findings; the reports themselves were not saved as files.
 
@@ -464,6 +464,7 @@ No break is committed. Each file was restored and checked by checksum.
 | 8 | 6, then 5 for the fix | All caught. |
 | 9 | 11 | All caught. |
 | Cleanup | 22 | All caught. |
+| 10 | 5 | All caught by at least one test; see "Test-first exceptions". |
 
 **Characterization breaks**, both in Task 7:
 - **C1:** a planted plain list on `CustomerBalance` failed C1, which named `CustomerBalance.planted`.
@@ -485,9 +486,10 @@ No break is committed. Each file was restored and checked by checksum.
 **Test-first exceptions**
 
 6. **The plan says tests are written first and seen to fail. These were not, or not fully:**
-   - **Task 9, no failing-first run and no break run:** the page test "keeps its dates past midnight in Manila", and `report-copy.test.ts`. Both were written after the code. The copy check had failed earlier as a page test, against an empty page, before it moved to its own file.
+   - **Task 9, written after the code:** the page test "keeps its dates past midnight in Manila", and `report-copy.test.ts`. Task 10 added break runs (`task-10-break-*.txt`). The copy test failed for a "Revenue" label and for a "Total" label. The page test failed when the default range was worked out again at the click, and when "This month" used the day the page opened. It does not notice a default worked out again on each render, because nothing re-renders in it between midnight and the click; "case 3" in the hook test does.
+   - **Task 8 fix, passed before the fix:** regression case 2, since an untouched page already showed this month to date.
    - **Task 5, break runs only:** "fails the ranking when a customer's name cannot be found" was written after the code. The added bucket-sum check (X2) and the empty-range data (S6) pin behavior that was already right.
-   - **Cleanup, break run only:** the eight cases in which an old range's late answer arrives passed at once, because Apollo already drops such an answer.
+   - **Cleanup, break run only:** the eight cases in which an old range's late answer arrives passed at once, because Apollo already drops such an answer. The other tests it added or tightened (its items 6 to 9, and "logs every different failure of one request") also have break runs only.
    - **Tasks 3, 4 and 5, order of work:** the tests did fail first, because the modules did not exist. The second failing run, against stubs, came after code had been drafted: the readers in Task 3, the five service methods in Task 4 and the list reports in Task 5. That code was swapped for stubs and then restored.
 
 **Correction to this plan**
@@ -529,21 +531,21 @@ No break is committed. Each file was restored and checked by checksum.
 
 ### Full checks
 
-To be filled in by the controller from its own run. PENDING means that no result has been seen yet.
+Run by the controller on 2026-12-30, one after another, with output in `final-checks/`.
 
-- **Commit checked:** PENDING
+- **Commit checked:** `18c219f`. Later commits change only documentation.
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Lint | `pnpm lint` | PENDING |
-| Tree clean after lint | `git status --porcelain` | PENDING |
-| Unit tests | `pnpm test` | PENDING |
-| Typecheck, API | `pnpm --filter api exec tsc --noEmit` | PENDING |
-| Typecheck, web | `pnpm --filter web exec tsc --noEmit` | PENDING |
-| Packages build | `pnpm --filter "./packages/**" run --if-present build` | PENDING |
-| GraphiQL build | `pnpm --filter api build:graphiql` | PENDING |
-| API e2e | `DB_NAME=slice43_test pnpm --filter api test:e2e --testPathIgnorePatterns two-tenant-release-gate` | PENDING |
-| Release gate | `DB_NAME=slice43_test pnpm --filter api test:e2e:release-gate` | PENDING |
-| Web build | `pnpm --filter web build` | PENDING |
-| Only the new migration under `migrations/` | `git diff --name-status a6c2263 HEAD -- apps/api/src/platform/database/migrations` | PENDING |
-| "Must stay untouched" is unchanged | `git diff --name-only a6c2263 HEAD` | PENDING |
+| Lint | `pnpm lint` | exit 0 |
+| Tree clean after lint | `git status --porcelain` | Clean |
+| Unit tests | `pnpm test` | exit 0: API 2,118; web 3,427; `@clensy/web` 1,962; ui 210; validation 79; client 23 |
+| Typecheck, API | `pnpm --filter api exec tsc --noEmit` | exit 0 |
+| Typecheck, web | `pnpm --filter web exec tsc --noEmit` | exit 0 |
+| Packages build | `pnpm --filter "./packages/**" run --if-present build` | exit 0 |
+| GraphiQL build | `pnpm --filter api build:graphiql` | exit 0 |
+| API e2e | `DB_NAME=slice43_test pnpm --filter api test:e2e --testPathIgnorePatterns two-tenant-release-gate` | exit 0: 1,159 passed, 43 skipped (the opt-in performance suites) |
+| Release gate | `DB_NAME=slice43_test pnpm --filter api test:e2e:release-gate` | exit 0: 12 of 12 |
+| Web build | `pnpm --filter web build` | exit 0 |
+| Only the new migration under `migrations/` | `git diff --name-status a6c2263 HEAD -- apps/api/src/platform/database/migrations` | Only `1791388800000-AddLaundryReportingIndexes.ts`, added |
+| "Must stay untouched" is unchanged | `git diff --name-only a6c2263 HEAD` | Unchanged |
