@@ -95,7 +95,7 @@ export const reports = {
   },
   rankingOrder: {
     MONEY_KEPT: 'Money kept',
-    ORDERS: 'Orders',
+    ORDERS: 'Orders created',
   },
   receivables: {
     credit: 'Credit',

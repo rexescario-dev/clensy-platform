@@ -40,8 +40,9 @@ import {
 //   pnpm --filter api test:e2e laundry-reporting.performance
 // Name a database of its own: without DB_NAME the orders are seeded into the
 // default e2e database, `clensy_test`. Without LAUNDRY_REPORTING_PERF_OUT the
-// evidence would be lost, so the suite is skipped and says so. Each run writes to a new directory under it, so it
-// never replaces the evidence of an earlier one.
+// evidence would be lost, so the suite is skipped and says so. Each run writes
+// to a new directory under it, so it never replaces the evidence of an earlier
+// one.
 // Timings are taken with a warm cache: the seed and ANALYZE have just put
 // the data in memory, so they do not show a first read from disk.
 const ORDER_COUNT = 50_000;
