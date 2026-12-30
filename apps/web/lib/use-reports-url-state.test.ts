@@ -5,12 +5,13 @@ import type {
   LaundryReportGranularity,
   PaymentMethod,
 } from '@clensy/client';
-import type {
-  ReportGranularity,
-  ReportInvoicePaymentStatus,
-  ReportLogisticsDirection,
-  ReportPaymentMethod,
-  ReportRankingOrder,
+import {
+  reportPresetRange,
+  type ReportGranularity,
+  type ReportInvoicePaymentStatus,
+  type ReportLogisticsDirection,
+  type ReportPaymentMethod,
+  type ReportRankingOrder,
 } from '@clensy/web';
 import { describe, expect, it } from 'vitest';
 import {
@@ -60,11 +61,11 @@ const CHOSEN: ReportsUrlState = {
 };
 
 function parse(query: string, now: Date = NOW): ReportsUrlState {
-  return parseReportsUrlState(new URLSearchParams(query), now);
+  return parseReportsUrlState(new URLSearchParams(query), reportPresetRange('THIS_MONTH', now));
 }
 
 function serialize(state: ReportsUrlState, base = ''): string {
-  return serializeReportsUrlState(state, new URLSearchParams(base), NOW).toString();
+  return serializeReportsUrlState(state, new URLSearchParams(base)).toString();
 }
 
 // Spec §4.11 (#43 plan W3).
@@ -79,8 +80,8 @@ describe('parseReportsUrlState and serializeReportsUrlState', () => {
     expect(parse(query)).toEqual(CHOSEN);
   });
 
-  it('omits every default', () => {
-    expect(serialize(DEFAULTS)).toBe('');
+  it('writes the dates even when they are the default, and omits every other default', () => {
+    expect(serialize(DEFAULTS)).toBe('from=2026-12-01&to=2026-12-30');
   });
 
   it('writes both dates when only one differs from the default', () => {
@@ -110,7 +111,7 @@ describe('parseReportsUrlState and serializeReportsUrlState', () => {
     const params = new URLSearchParams(serialize(CHOSEN));
     const [name, value] = invalid.split('=') as [string, string];
     params.set(name, value);
-    expect(parseReportsUrlState(params, NOW)).toEqual({ ...CHOSEN, [key]: DEFAULTS[key] });
+    expect(parseReportsUrlState(params, DEFAULTS.range)).toEqual({ ...CHOSEN, [key]: DEFAULTS[key] });
   });
 
   it.each([
@@ -132,8 +133,8 @@ describe('parseReportsUrlState and serializeReportsUrlState', () => {
     expect(params.get('utm_source')).toBe('mail');
     expect(params.getAll('tab')).toEqual(['a', 'b']);
     expect(params.get('rank')).toBe('ORDERS');
-    expect(params.has('from')).toBe(false);
-    expect(params.has('to')).toBe(false);
+    expect(params.get('from')).toBe('2026-12-01');
+    expect(params.get('to')).toBe('2026-12-30');
     expect(params.has('usagePage')).toBe(false);
   });
 });
