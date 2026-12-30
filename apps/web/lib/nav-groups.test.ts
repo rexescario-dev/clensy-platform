@@ -16,6 +16,8 @@ const BOOKINGS = '/app/bookings';
 const JOBS = '/app/jobs';
 const LAUNDRY = '/app/laundry';
 const INVOICES = '/app/billing';
+// #43 spec §4.11: the last Operations item, for the four roles of D4.
+const REPORTS = '/app/reports';
 const CUSTOMERS = '/app/customers';
 const CLEANERS = '/app/cleaners';
 const TEAMS = '/app/cleaners/teams';
@@ -26,17 +28,17 @@ const ADD_ONS = '/app/catalog/add-ons';
 const PROMOTIONS = '/app/promotions';
 const STAFF = '/app/admin';
 
-const ALL_TENANT_HREFS = [BOOKINGS, JOBS, LAUNDRY, INVOICES, CUSTOMERS, CLEANERS, TEAMS, SERVICES, ADD_ONS, PROMOTIONS, STAFF];
+const ALL_TENANT_HREFS = [BOOKINGS, JOBS, LAUNDRY, INVOICES, REPORTS, CUSTOMERS, CLEANERS, TEAMS, SERVICES, ADD_ONS, PROMOTIONS, STAFF];
 
 // Pins the approved plan decision 2 matrix. It does NOT independently check
 // the live API VIEW_ROLES constants named in nav-groups.ts; that cross-app
 // drift check is deliberately deferred (plan decision 3).
 const VISIBLE_BY_ROLE: Record<Exclude<Role, 'SUPER_ADMIN'>, string[]> = {
   ANALYST: ALL_TENANT_HREFS.filter((href) => href !== STAFF),
-  CUSTOMER_SUPPORT: ALL_TENANT_HREFS.filter((href) => ![CLEANERS, TEAMS, STAFF].includes(href)),
+  CUSTOMER_SUPPORT: ALL_TENANT_HREFS.filter((href) => ![REPORTS, CLEANERS, TEAMS, STAFF].includes(href)),
   FINANCE: ALL_TENANT_HREFS.filter((href) => ![CUSTOMERS, CLEANERS, TEAMS, STAFF].includes(href)),
   OPS_MANAGER: ALL_TENANT_HREFS.filter((href) => href !== STAFF),
-  SCHEDULER: ALL_TENANT_HREFS.filter((href) => href !== STAFF),
+  SCHEDULER: ALL_TENANT_HREFS.filter((href) => ![REPORTS, STAFF].includes(href)),
   TENANT_OWNER: ALL_TENANT_HREFS,
 };
 
@@ -119,6 +121,14 @@ describe('visibleNavGroups', () => {
   it('shows Staff only to the Tenant Owner', () => {
     for (const role of Object.keys(VISIBLE_BY_ROLE) as Role[]) {
       expect(visibleHrefs(tenant(role)).includes(STAFF)).toBe(role === 'TENANT_OWNER');
+    }
+  });
+
+  it('shows Reports last in Operations to its four roles only (#43)', () => {
+    for (const role of Object.keys(VISIBLE_BY_ROLE) as Role[]) {
+      const operations = visibleNavGroups(tenant(role)).find((group) => group.labelKey === 'groups.operations');
+      const last = operations?.items.at(-1)?.href;
+      expect(last === REPORTS, role).toBe(['TENANT_OWNER', 'OPS_MANAGER', 'FINANCE', 'ANALYST'].includes(role));
     }
   });
 
@@ -236,6 +246,7 @@ describe('pageTitleKey', () => {
     expect(pageTitleKey(SERVICES)).toBe('items.services');
     expect(pageTitleKey(ADD_ONS)).toBe('items.addOns');
     expect(pageTitleKey(PROMOTIONS)).toBe('items.promotions');
+    expect(pageTitleKey(REPORTS)).toBe('items.reports');
     expect(pageTitleKey('/app/cleaners/teams-extra')).toBe('items.cleaners');
     expect(pageTitleKey(`${STAFF}/`)).toBe('items.staff');
   });

@@ -50,6 +50,12 @@ export const NAV_GROUPS: NavGroup[] = [
         // apps/api/src/modules/billing/presentation/graphql/invoice.type.ts VIEW_ROLES
         viewRoles: ['TENANT_OWNER', 'OPS_MANAGER', 'SCHEDULER', 'CUSTOMER_SUPPORT', 'FINANCE', 'ANALYST'],
       },
+      {
+        href: '/app/reports',
+        labelKey: 'items.reports',
+        // apps/api/src/modules/reporting/domain/report-roles.ts REPORT_ROLES
+        viewRoles: ['TENANT_OWNER', 'OPS_MANAGER', 'FINANCE', 'ANALYST'],
+      },
     ],
     labelKey: 'groups.operations',
   },
