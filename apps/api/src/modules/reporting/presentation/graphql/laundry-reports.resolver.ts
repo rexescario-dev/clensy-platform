@@ -56,6 +56,8 @@ interface ReportListArgs extends LaundryReportRangeArgs {
 // refused opens no transaction. The tenant comes only from the principal.
 @Resolver()
 export class LaundryReportsResolver {
+  // The errors already logged for each request.
+  private readonly logged = new WeakMap<object, Set<unknown>>();
   private readonly logger = new Logger(LaundryReportsResolver.name);
 
   constructor(
@@ -206,6 +208,15 @@ export class LaundryReportsResolver {
     );
   }
 
+  // A failure of the whole batch reaches every report of the request as the
+  // same error, and one line is enough for it.
+  private logOnce(request: object, error: unknown): void {
+    const logged = this.logged.get(request) ?? new Set();
+    if (logged.has(error)) return;
+    this.logged.set(request, logged.add(error));
+    this.logger.error(error);
+  }
+
   // Runs one report in the request's shared snapshot. An unexpected error's
   // message can hold SQL, a table name or an id, and Apollo sends messages
   // to the client as they are. So it is logged here, and the client gets a
@@ -218,7 +229,7 @@ export class LaundryReportsResolver {
       return await this.batch.run(request, work);
     } catch (error: unknown) {
       if (error instanceof HttpException) throw error;
-      this.logger.error(error);
+      this.logOnce(request, error);
       throw new InternalServerErrorException(
         'The report could not be calculated',
       );

@@ -8,6 +8,7 @@ import { LaundryLogisticsDirection } from '../../../logistics/domain/laundry-log
 import { LaundryLogisticsEventType } from '../../../logistics/domain/laundry-logistics-event-type';
 import { PaymentSumsReader } from '../../../payments/application/services/payment-sums-reader';
 import { PaymentMethod } from '../../../payments/domain/payment-method';
+import { paidInvoiceCustomerId } from '../../domain/customer-ranking';
 import { sumExact } from '../../domain/exact-sum';
 import {
   type PaymentFigures,
@@ -95,16 +96,21 @@ export class LaundrySummaryReportsService {
       instants,
       tenantId,
     );
-    const customerIds = await this.billedAmounts.customerIdsByInvoice(
+    const paidInvoiceIds = moved
+      .filter((row) => row.receivedMinorUnits > 0)
+      .map((row) => row.invoiceId);
+    const customerIdsByInvoice = await this.billedAmounts.customerIdsByInvoice(
       manager,
-      moved
-        .filter((row) => row.receivedMinorUnits > 0)
-        .map((row) => row.invoiceId),
+      paidInvoiceIds,
       tenantId,
     );
     return {
       createdOrderCount: sumExact(orders, 'orderCount'),
-      customersWhoPaidCount: new Set(customerIds.values()).size,
+      customersWhoPaidCount: new Set(
+        paidInvoiceIds.map((id) =>
+          paidInvoiceCustomerId(customerIdsByInvoice, id),
+        ),
+      ).size,
       customersWithOrdersCount: orders.length,
     };
   }

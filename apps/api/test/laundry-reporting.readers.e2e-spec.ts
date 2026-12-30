@@ -817,7 +817,7 @@ describe('Laundry reporting readers (e2e)', () => {
     });
 
     it('counts events by the direction of their leg', async () => {
-      const { COMPLETED, CREATED, EN_ROUTE, FAILED, SCHEDULED } =
+      const { COMPLETED, CREATED, EN_ROUTE, FAILED, RESCHEDULED, SCHEDULED } =
         LaundryLogisticsEventType;
       const day = (date: string, type: LaundryLogisticsEventType) => ({
         at: manilaTime(date),
@@ -829,7 +829,9 @@ describe('Laundry reporting readers (e2e)', () => {
           day('2026-11-03', CREATED),
           day('2026-11-03', SCHEDULED),
           day('2026-11-04', FAILED),
+          day('2026-11-04', RESCHEDULED),
           day('2026-11-05', FAILED),
+          day('2026-11-05', RESCHEDULED),
           day('2026-11-06', EN_ROUTE),
           day('2026-11-06', COMPLETED),
         ],
@@ -851,6 +853,7 @@ describe('Laundry reporting readers (e2e)', () => {
         { count: 1, direction: COLLECTION, type: CREATED },
         { count: 1, direction: COLLECTION, type: EN_ROUTE },
         { count: 2, direction: COLLECTION, type: FAILED },
+        { count: 2, direction: COLLECTION, type: RESCHEDULED },
         { count: 1, direction: COLLECTION, type: SCHEDULED },
         {
           count: 1,
@@ -1139,10 +1142,10 @@ describe('Laundry reporting readers (e2e)', () => {
             await billed.listByDate(m, NOVEMBER, tenant.id),
             await billed.sumFeesByKind(m, NOVEMBER, tenant.id),
             await billed.readStanding(m, NOVEMBER, tenant.id),
-            await Promise.all([
-              payments.sumByDate(m, NOVEMBER, tenant.id),
-              payments.sumByMethod(m, NOVEMBER, tenant.id),
-            ]),
+            [
+              await payments.sumByDate(m, NOVEMBER, tenant.id),
+              await payments.sumByMethod(m, NOVEMBER, tenant.id),
+            ],
           ] as const,
       );
       expect(byDate).toEqual([

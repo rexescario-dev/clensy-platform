@@ -22,7 +22,8 @@ import { PaymentType } from '../../domain/payment-type';
 // module-local enums, `fk_payment_tenant`, the real UNIQUE constraint
 // `uq_payment_tenant_idempotency_key` (`@Unique`, not
 // `@Index({ unique: true })` — the `invoice.entity.ts` precedent) and the
-// indexes `idx_payment_tenant_invoice_paid` / `idx_payment_refunded_payment`.
+// indexes `idx_payment_tenant_invoice_paid`, `idx_payment_refunded_payment`
+// and `idx_payment_tenant_paid` (added by `AddLaundryReportingIndexes`, #43).
 //
 // Hand-written in `CreatePayments` (TypeORM metadata cannot express them;
 // `migration:generate` may propose dropping them — do not apply that):

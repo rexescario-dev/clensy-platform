@@ -2,6 +2,7 @@ import {
   ExecutionContext,
   ForbiddenException,
   INestApplication,
+  Logger,
 } from '@nestjs/common';
 import { GraphQLSchemaHost } from '@nestjs/graphql';
 import { Test } from '@nestjs/testing';
@@ -1017,6 +1018,20 @@ describe('Laundry reporting GraphQL (e2e)', () => {
       }
     }
 
+    // What the API logs as an error, which it then does not print. Every
+    // unexpected failure of a report must be there, since the client is not
+    // told of it.
+    function captureErrorLog() {
+      const error = jest
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation(() => undefined);
+      return () =>
+        error.mock.calls.map((args: unknown[]) => {
+          expect(args).toEqual([expect.any(Error)]);
+          return args[0] as Error;
+        });
+    }
+
     // Transactions open in this database, other than this query's own. The
     // server ends a discarded one a moment after the client leaves.
     async function openTransactions(): Promise<number> {
@@ -1108,7 +1123,7 @@ describe('Laundry reporting GraphQL (e2e)', () => {
       const tenant = await fixture.addTenant();
       await seedShop(tenant);
       const at = manilaTime('2026-11-15');
-      await fixture.addInvoice(tenant, {
+      const invoiceId = await fixture.addInvoice(tenant, {
         discountMinorUnits: 10,
         issueDate: at,
         order: await fixture.addOrder(tenant, {
@@ -1117,7 +1132,12 @@ describe('Laundry reporting GraphQL (e2e)', () => {
         }),
         orderLineAmounts: [500],
       });
-      const body = await gql(await login(tenant.owner), allReports());
+      const cookie = await login(tenant.owner);
+      const loggedErrors = captureErrorLog();
+      const body = await gql(cookie, allReports());
+      expect(loggedErrors().map(({ message }) => message)).toEqual([
+        `The discount of invoice ${invoiceId} cannot be traced to a promotion`,
+      ]);
       expect(errorCodes(body)).toEqual({
         laundryPromotionUsageReport: 'INTERNAL_SERVER_ERROR',
       });
@@ -1185,7 +1205,8 @@ describe('Laundry reporting GraphQL (e2e)', () => {
       expect(countOf(queries, 'SAVEPOINT')).toBe(6);
     });
 
-    it('shows a client nothing of an SQL error, and the other reports still answer', async () => {
+    it('shows a client nothing of an SQL error, which it logs, and the other reports still answer', async () => {
+      const loggedErrors = captureErrorLog();
       jest
         .spyOn(
           app.get(LaundryActivityReader, { strict: false }),
@@ -1195,6 +1216,9 @@ describe('Laundry reporting GraphQL (e2e)', () => {
           manager.query(`SELECT "secret" FROM "laundry_order_entity"`),
         );
       const body = await gql(cookies[TENANT_OWNER], allReports());
+      expect(loggedErrors().map(({ message }) => message)).toEqual([
+        'column "secret" does not exist',
+      ]);
       expect(body.data).toEqual(withoutReport('laundryServiceUsageReport'));
       expect(errorCodes(body)).toEqual({
         laundryServiceUsageReport: 'INTERNAL_SERVER_ERROR',
@@ -1202,21 +1226,48 @@ describe('Laundry reporting GraphQL (e2e)', () => {
       expectHidden(body);
     });
 
-    it('shows a client nothing of a failure of the whole batch', async () => {
+    it('shows a client nothing of a failure of the whole batch, which it logs once for each request', async () => {
+      const loggedErrors = captureErrorLog();
+      const failure = new Error('savepoint lost', {
+        cause: new Error('relation "invoice_entity"'),
+      });
       jest
         .spyOn(app.get(ReportSnapshot, { strict: false }), 'runAll')
-        .mockRejectedValue(
-          new Error('savepoint lost', {
-            cause: new Error('relation "invoice_entity"'),
-          }),
+        .mockRejectedValue(failure);
+      for (const requests of [1, 2]) {
+        const body = await gql(cookies[TENANT_OWNER], allReports());
+        expect(errorCodes(body)).toEqual(
+          Object.fromEntries(
+            REPORT_NAMES.map((name) => [name, 'INTERNAL_SERVER_ERROR']),
+          ),
         );
+        expectHidden(body);
+        const errors = loggedErrors();
+        expect(errors).toHaveLength(requests);
+        for (const error of errors) expect(error).toBe(failure);
+      }
+    });
+
+    it('logs every different failure of one request', async () => {
+      const loggedErrors = captureErrorLog();
+      const activity = app.get(LaundryActivityReader, { strict: false });
+      jest
+        .spyOn(activity, 'listLineUsage')
+        .mockRejectedValue(new Error('usage failed'));
+      jest
+        .spyOn(activity, 'listPricedByDate')
+        .mockRejectedValue(new Error('volume failed'));
       const body = await gql(cookies[TENANT_OWNER], allReports());
-      expect(errorCodes(body)).toEqual(
-        Object.fromEntries(
-          REPORT_NAMES.map((name) => [name, 'INTERNAL_SERVER_ERROR']),
-        ),
-      );
+      expect(errorCodes(body)).toEqual({
+        laundryPeriodSummary: 'INTERNAL_SERVER_ERROR',
+        laundryServiceUsageReport: 'INTERNAL_SERVER_ERROR',
+      });
       expectHidden(body);
+      expect(
+        loggedErrors()
+          .map(({ message }) => message)
+          .sort(),
+      ).toEqual(['usage failed', 'volume failed']);
     });
 
     it('holds nothing after 30 requests whose non-null sibling failed', async () => {

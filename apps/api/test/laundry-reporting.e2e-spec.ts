@@ -3,6 +3,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { randomUUID } from 'crypto';
 import { DataSource, EntityManager, QueryFailedError } from 'typeorm';
 import { AppModule } from '../src/app/app.module';
+import { BilledAmountsReader } from '../src/modules/billing/application/services/billed-amounts-reader';
 import { InvoicesService } from '../src/modules/billing/application/services/invoices.service';
 import { InvoicePaymentStatus } from '../src/modules/billing/domain/invoice-payment-status';
 import { AddOnsService } from '../src/modules/catalog/application/services/add-ons.service';
@@ -127,6 +128,12 @@ function allStatuses(given: Statuses = {}) {
       paymentStatus,
     }),
   );
+}
+
+// A new id that always sorts at the same place among others made with other
+// digits. The rest is random, so rows left by a stopped run cannot collide.
+function idStarting(digit: string): string {
+  return `${digit}${randomUUID().slice(1)}`;
 }
 
 function sumOf<T>(rows: readonly T[], pick: (row: T) => number): number {
@@ -314,6 +321,10 @@ describe('Laundry reporting (e2e)', () => {
     lists = app.get(LaundryListReportsService, { strict: false });
     reports = app.get(LaundrySummaryReportsService, { strict: false });
     snapshot = app.get(ReportSnapshot, { strict: false });
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
   });
 
   afterAll(async () => {
@@ -1005,9 +1016,14 @@ describe('Laundry reporting (e2e)', () => {
   it('L2 usage: one row per item, named as it was last priced in the range', async () => {
     const tenant = await fixture.addTenant();
     const customerId = await fixture.addCustomer(tenant, 'Ana');
-    const wash = await fixture.addService(tenant, 'Live name');
-    const fold = await fixture.addService(tenant, 'Fold');
-    const softener = await fixture.addAddOn(tenant, 'Softener');
+    // By id alone, the rows below would come in the opposite order.
+    const wash = await fixture.addService(tenant, 'Live name', idStarting('f'));
+    const fold = await fixture.addService(tenant, 'Fold', idStarting('7'));
+    const softener = await fixture.addAddOn(
+      tenant,
+      'Softener',
+      idStarting('0'),
+    );
     const price = (
       day: string,
       lines: FixtureLine[],
@@ -1150,11 +1166,8 @@ describe('Laundry reporting (e2e)', () => {
 
     it('gives one row per promotion, with each customer counted once', async () => {
       const ben = await fixture.addCustomer(tenant, 'Ben');
-      const [rainy, summer, welcome] = [
-        randomUUID(),
-        randomUUID(),
-        randomUUID(),
-      ];
+      // By id alone, the rows below would come in the opposite order.
+      const [summer, rainy, welcome] = ['0', '7', 'f'].map(idStarting);
       // Rainy day: Ana twice and Ben once; its name changed over time.
       await discounted(customerId, 100, {
         promotionId: rainy,
@@ -1175,15 +1188,14 @@ describe('Laundry reporting (e2e)', () => {
       });
       // Summer: as much discount as Rainy day on fewer invoices. Two
       // snapshots of one time: the highest id names it.
-      const rest = randomUUID().slice(1);
       await discounted(customerId, 90, {
-        id: `f${rest}`,
+        id: idStarting('f'),
         promotionId: summer,
         code: 'HIGH',
         name: 'Summer, highest id',
       });
       await discounted(customerId, 90, {
-        id: `0${rest}`,
+        id: idStarting('0'),
         promotionId: summer,
         name: 'Summer, lowest id',
       });
@@ -1450,7 +1462,6 @@ describe('Laundry reporting (e2e)', () => {
         const namesRead = names.mock.calls.map(
           ([, customerIds]) => customerIds,
         );
-        names.mockRestore();
 
         const byId = tied
           .map((name) => ids[name])
@@ -1478,13 +1489,55 @@ describe('Laundry reporting (e2e)', () => {
     });
     // The database's foreign keys rule this out, so the reader is made to
     // miss.
-    const names = jest
+    jest
       .spyOn(app.get(CustomerNamesReader, { strict: false }), 'findNames')
       .mockResolvedValueOnce(new Map());
     await expect(readReports(tenant, NOVEMBER)).rejects.toThrow(
       'was not found',
     );
-    names.mockRestore();
+  });
+
+  it('fails the activity and the ranking when a payment’s customer cannot be found', async () => {
+    const tenant = await fixture.addTenant();
+    const at = manilaTime('2026-11-15');
+    const invoiceId = await fixture.addInvoice(tenant, {
+      issueDate: at,
+      order: await pricedOrder(tenant, {
+        customerId: await fixture.addCustomer(tenant, 'Ana'),
+        serviceId: await fixture.addService(tenant, 'Wash'),
+        at,
+      }),
+      orderLineAmounts: [1000],
+    });
+    await fixture.addPayment(tenant, {
+      invoiceId,
+      amountMinorUnits: 400,
+      paidAt: at,
+    });
+    // The database's foreign keys rule this out, so the reader is made to
+    // miss.
+    jest
+      .spyOn(
+        app.get(BilledAmountsReader, { strict: false }),
+        'customerIdsByInvoice',
+      )
+      .mockResolvedValue(new Map());
+    for (const read of [
+      (manager: EntityManager) =>
+        reports.customerActivity(manager, NOVEMBER, tenant.id),
+      (manager: EntityManager) =>
+        lists.customerRanking(
+          manager,
+          NOVEMBER,
+          MONEY_KEPT,
+          WHOLE_LIST,
+          tenant.id,
+        ),
+    ]) {
+      await expect(readOne<unknown>(read)).rejects.toThrow(
+        `Invoice ${invoiceId} has payments but no customer`,
+      );
+    }
   });
 
   it('L5 names: the ranking shows the current name after a rename', async () => {
@@ -2105,10 +2158,12 @@ describe('Laundry reporting (e2e)', () => {
   // does. With one MONTH bucket, a summary figure moves in both places.
   describe('X4 later facts', () => {
     interface FinishedMonth {
+      newcomerInvoiceId: string;
       octoberInvoiceId: string;
       partlyPaidPaymentId: string;
       returnLegId: string;
       unpaidInvoiceId: string;
+      welcomePromotionId: string;
       actor: { actorId: string; tenantId: string };
       before: Awaited<ReturnType<typeof readReports>>;
       customerIds: Record<string, string>;
@@ -2133,22 +2188,24 @@ describe('Laundry reporting (e2e)', () => {
       );
     }
 
-    // `lists` holds the lists that gain, lose or move a row, in full.
+    // `movedLists` holds the lists that gain, lose or move a row, in full.
     async function expectChanges(
       changes: Record<string, number>,
-      lists: Partial<FinishedMonth['before']> = {},
+      movedLists: Partial<FinishedMonth['before']> = {},
     ): Promise<void> {
       expect(await readReports(month.tenant, NOVEMBER)).toEqual({
         ...withChanges(month.before, changes),
-        ...lists,
+        ...movedLists,
       });
     }
 
-    // Both rankings. Every customer here has at most one order of the month,
-    // so the two orders agree.
-    function rankings(groups: RankedGroup[]) {
-      const ranking = rankingOf(month.customerIds, groups);
-      return { rankingByMoney: ranking, rankingByOrders: ranking };
+    // Both rankings. The two orders agree while every ranked customer has one
+    // order of the month.
+    function rankings(byMoney: RankedGroup[], byOrders = byMoney) {
+      return {
+        rankingByMoney: rankingOf(month.customerIds, byMoney),
+        rankingByOrders: rankingOf(month.customerIds, byOrders),
+      };
     }
 
     function recordPayment(
@@ -2176,8 +2233,9 @@ describe('Laundry reporting (e2e)', () => {
     beforeEach(async () => {
       const tenant = await fixture.addTenant();
       const serviceId = await fixture.addService(tenant, 'Wash');
-      const [ana, ben, cy, dee] = await Promise.all(
-        ['Ana', 'Ben', 'Cy', 'Dee'].map((name) =>
+      const addOnId = await fixture.addAddOn(tenant, 'Softener');
+      const [ana, ben, cy, dee, eve] = await Promise.all(
+        ['Ana', 'Ben', 'Cy', 'Dee', 'Eve'].map((name) =>
           fixture.addCustomer(tenant, name),
         ),
       );
@@ -2217,19 +2275,40 @@ describe('Laundry reporting (e2e)', () => {
         orderLineAmounts: [9000],
       });
 
-      // Ben: partly paid within the month, with a return trip requested.
+      // Ben: partly paid within the month, with a second item, another
+      // promotion and a return trip requested.
       const benAt = manilaTime('2026-11-12');
-      const benOrder = await pricedOrder(tenant, {
+      const benOrder = await fixture.addOrder(tenant, {
         customerId: ben,
-        serviceId,
-        amountMinorUnits: 6000,
-        at: benAt,
+        createdAt: benAt,
+        priced: {
+          at: benAt,
+          lines: [
+            flatLine(serviceId, 4500),
+            {
+              addOnId,
+              amountMinorUnits: 1500,
+              description: 'Softener',
+              quantity: 3,
+              unit: PricingUnit.PER_ITEM,
+            },
+          ],
+        },
         weightGrams: 2000,
       });
+      const welcomePromotionId = randomUUID();
       const partlyPaidInvoiceId = await fixture.addInvoice(tenant, {
+        appliedPromotionId: await fixture.addAppliedPromotion(tenant, {
+          promotionId: welcomePromotionId,
+          appliedAt: benAt,
+          discountMinorUnits: 200,
+          name: 'Welcome',
+          order: benOrder,
+        }),
+        discountMinorUnits: 200,
         issueDate: benAt,
         order: benOrder,
-        orderLineAmounts: [6000],
+        orderLineAmounts: [4500, 1500],
       });
       const partlyPaidPaymentId = await fixture.addPayment(tenant, {
         invoiceId: partlyPaidInvoiceId,
@@ -2256,14 +2335,28 @@ describe('Laundry reporting (e2e)', () => {
         createdAt: manilaTime('2026-11-15'),
       });
 
+      // Eve: only an October invoice, so November does not have this customer yet.
+      const newcomerInvoiceId = await fixture.addInvoice(tenant, {
+        issueDate: october,
+        order: await pricedOrder(tenant, {
+          customerId: eve,
+          serviceId,
+          amountMinorUnits: 5000,
+          at: october,
+        }),
+        orderLineAmounts: [5000],
+      });
+
       month = {
+        newcomerInvoiceId,
         octoberInvoiceId,
         partlyPaidPaymentId,
         returnLegId,
         unpaidInvoiceId,
+        welcomePromotionId,
         actor: { actorId: tenant.owner.id, tenantId: tenant.id },
         before: await readReports(tenant, NOVEMBER),
-        customerIds: { Ana: ana, Ben: ben, Cy: cy, Dee: dee },
+        customerIds: { Ana: ana, Ben: ben, Cy: cy, Dee: dee, Eve: eve },
         pricedOrder: cyOrder,
         tenant,
         unpricedOrder: deeOrder,
@@ -2274,6 +2367,14 @@ describe('Laundry reporting (e2e)', () => {
           { names: ['Ana', 'Cy', 'Dee'], orders: 1 },
         ]),
       );
+      expect(
+        [month.before.promotions, month.before.usage].map(({ rows }) =>
+          rows.map(({ name }) => name),
+        ),
+      ).toEqual([
+        ['Rainy day', 'Welcome'],
+        ['Wash', 'Softener'],
+      ]);
     });
 
     it('an invoice is voided: everything over counted invoices moves', async () => {
@@ -2282,7 +2383,6 @@ describe('Laundry reporting (e2e)', () => {
         invoiceId: month.unpaidInvoiceId,
         reason: 'Wrong price',
       });
-      expect(month.before.promotions.totalCount).toBe(1);
       await expectChanges(
         {
           ...summaryChanges({
@@ -2298,7 +2398,21 @@ describe('Laundry reporting (e2e)', () => {
           'receivables.statuses.UNPAID.invoiceCount': -1,
           'receivables.statuses.UNPAID.netMinorUnits': -8700,
         },
-        { promotions: EMPTY_LIST },
+        {
+          promotions: {
+            rows: [
+              {
+                promotionId: month.welcomePromotionId,
+                code: null,
+                customerCount: 1,
+                discountMinorUnits: 200,
+                invoiceCount: 1,
+                name: 'Welcome',
+              },
+            ],
+            totalCount: 1,
+          },
+        },
       );
     });
 
@@ -2398,6 +2512,32 @@ describe('Laundry reporting (e2e)', () => {
           { names: ['Ana'], orders: 1, received: 3000, refunded: 1000 },
           { names: ['Cy', 'Dee'], orders: 1 },
         ]),
+      );
+    });
+
+    it('a back-dated payment by a customer the month did not have: money moved, who paid and a new ranking row', async () => {
+      await recordPayment(
+        month.newcomerInvoiceId,
+        1500,
+        PaymentMethod.CASH,
+        manilaTime('2026-11-20'),
+      );
+      const ben = { names: ['Ben'], orders: 1, received: 2500 };
+      const eve = { names: ['Eve'], received: 1500 };
+      const others = { names: ['Ana', 'Cy', 'Dee'], orders: 1 };
+      await expectChanges(
+        {
+          ...summaryChanges({
+            'payments.keptMinorUnits': 1500,
+            'payments.receivedMinorUnits': 1500,
+          }),
+          'activity.customersWhoPaidCount': 1,
+          'payments.methods.CASH.keptMinorUnits': 1500,
+          'payments.methods.CASH.receivedMinorUnits': 1500,
+          'payments.totals.keptMinorUnits': 1500,
+          'payments.totals.receivedMinorUnits': 1500,
+        },
+        rankings([ben, eve, others], [ben, others, eve]),
       );
     });
 

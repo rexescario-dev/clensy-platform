@@ -54,8 +54,8 @@ const PARAM = {
 } as const;
 
 // Pure. A range the API would refuse, or half of one, falls back as a pair to
-// `defaultRange`. Every other invalid value falls back alone, so nothing unvalidated reaches
-// a GraphQL variable.
+// `defaultRange`. Every other invalid value falls back alone, so nothing
+// unvalidated reaches a GraphQL variable.
 export function parseReportsUrlState(params: URLSearchParams, defaultRange: ReportDateRange): ReportsUrlState {
   const startDate = params.get(PARAM.startDate) ?? '';
   const endDate = params.get(PARAM.endDate) ?? '';

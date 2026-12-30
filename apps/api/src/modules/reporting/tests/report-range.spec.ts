@@ -26,7 +26,7 @@ describe('parseReportRange', () => {
   it.each([
     ['a one-digit month', '2026-1-01', '2026-01-31'],
     ['a thirteenth month', '2026-13-01', '2026-13-01'],
-    ['30 February', '2026-02-30', '2026-03-01'],
+    ['30 February', '2026-02-30', '2026-03-31'],
     ['29 February of a common year', '2023-02-29', '2023-03-01'],
     ['an empty start date', '', '2026-01-01'],
     ['an empty end date', '2026-01-01', ''],

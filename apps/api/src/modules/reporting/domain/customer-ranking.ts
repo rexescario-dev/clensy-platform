@@ -55,11 +55,9 @@ export function buildCustomerRanking({
     entryOf(row.customerId).orders.push(row);
   }
   for (const row of moved) {
-    const customerId = customerIdsByInvoice.get(row.invoiceId);
-    if (customerId === undefined) {
-      throw new Error(`Invoice ${row.invoiceId} has payments but no customer`);
-    }
-    entryOf(customerId).moved.push(row);
+    entryOf(
+      paidInvoiceCustomerId(customerIdsByInvoice, row.invoiceId),
+    ).moved.push(row);
   }
   return [...customers].map(([customerId, entry]) => ({
     ...sumPaymentFigures(entry.moved),
@@ -82,4 +80,17 @@ export function compareCustomerRanking(
         : byKept || byOrders;
     return byValues || compareIds(a.customerId, b.customerId);
   };
+}
+
+// The customer of an invoice that has payments. Throws when it is not known,
+// so that no report leaves its money or its customer out.
+export function paidInvoiceCustomerId(
+  customerIdsByInvoice: ReadonlyMap<string, string>,
+  invoiceId: string,
+): string {
+  const customerId = customerIdsByInvoice.get(invoiceId);
+  if (customerId === undefined) {
+    throw new Error(`Invoice ${invoiceId} has payments but no customer`);
+  }
+  return customerId;
 }

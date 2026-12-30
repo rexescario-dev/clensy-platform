@@ -29,7 +29,11 @@ const INDEXED_TABLES = [
 interface Schema {
   columns: string[];
   constraints: string[];
+  extensions: string[];
+  functions: string[];
   indexes: string[];
+  sequences: string[];
+  triggers: string[];
   types: string[];
 }
 
@@ -70,8 +74,20 @@ describe('AddLaundryReportingIndexes migration (real Postgres)', () => {
       constraints: await lines(
         `SELECT concat_ws(' ', "conrelid"::regclass::text, "conname", pg_get_constraintdef("oid")) AS "line" FROM pg_constraint WHERE "connamespace" = 'public'::regnamespace ORDER BY "conrelid"::regclass::text, "conname"`,
       ),
+      extensions: await lines(
+        `SELECT concat_ws(' ', "extname", "extversion") AS "line" FROM pg_extension ORDER BY "extname"`,
+      ),
+      functions: await lines(
+        `SELECT concat_ws(' ', "oid"::regprocedure::text, "prosrc") AS "line" FROM pg_proc WHERE "pronamespace" = 'public'::regnamespace ORDER BY "oid"::regprocedure::text`,
+      ),
       indexes: await lines(
         `SELECT "indexdef" AS "line" FROM pg_indexes WHERE "schemaname" = 'public' ORDER BY "indexname"`,
+      ),
+      sequences: await lines(
+        `SELECT concat_ws(' ', "sequencename", "data_type", "start_value", "increment_by") AS "line" FROM pg_sequences WHERE "schemaname" = 'public' ORDER BY "sequencename"`,
+      ),
+      triggers: await lines(
+        `SELECT pg_get_triggerdef("oid") AS "line" FROM pg_trigger WHERE NOT "tgisinternal" ORDER BY pg_get_triggerdef("oid")`,
       ),
       types: await lines(
         `SELECT "typname" AS "line" FROM pg_type WHERE "typnamespace" = 'public'::regnamespace ORDER BY "typname"`,
@@ -184,6 +200,9 @@ describe('AddLaundryReportingIndexes migration (real Postgres)', () => {
   });
 
   it('M1. down() removes them and restores the previous schema, keeping the data', async () => {
+    expect((await schema()).indexes).toEqual(
+      expect.arrayContaining(NEW_INDEXES),
+    );
     await inTransaction((r) => migration.down(r));
     expect(await schema()).toEqual(schemaBefore);
     expect(await rows()).toEqual(rowsBefore);

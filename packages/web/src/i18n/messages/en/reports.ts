@@ -18,6 +18,7 @@ export const reports = {
     cancelled: 'Cancelled',
     code: 'Code',
     completed: 'Completed',
+    createdOrders: 'Orders created',
     customer: 'Customer',
     customers: 'Customers',
     direction: 'Direction',

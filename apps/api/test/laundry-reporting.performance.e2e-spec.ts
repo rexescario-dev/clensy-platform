@@ -39,8 +39,8 @@ import {
 //   LAUNDRY_REPORTING_PERF_OUT=<directory> \
 //   pnpm --filter api test:e2e laundry-reporting.performance
 // Name a database of its own: without DB_NAME the orders are seeded into the
-// default e2e database, `clensy_test`. Without LAUNDRY_REPORTING_PERF_OUT no
-// evidence is written. Each run writes to a new directory under it, so it
+// default e2e database, `clensy_test`. Without LAUNDRY_REPORTING_PERF_OUT the
+// evidence would be lost, so the suite is skipped and says so. Each run writes to a new directory under it, so it
 // never replaces the evidence of an earlier one.
 // Timings are taken with a warm cache: the seed and ANALYZE have just put
 // the data in memory, so they do not show a first read from disk.
@@ -125,7 +125,7 @@ interface ReportCase {
 }
 
 // Every scan of a table in an EXPLAIN result, wherever it is. It visits every
-// nested value, not only `Plans`, so subplans, CTEs and the plans under
+// nested value, not only `Plans`, so InitPlans, SubPlans, CTEs and plans under
 // parallel nodes cannot be missed. A parallel sequential scan is a `Seq Scan`
 // that is `Parallel Aware`.
 function findScans(plan: unknown): PlanScan[] {
@@ -680,7 +680,15 @@ const CONSISTENCY = `
                WHERE event."legId" = leg."id"
                ORDER BY event."sequence" DESC LIMIT 1)) AS "tripStates"`;
 
-(process.env.LAUNDRY_REPORTING_PERF === '1' ? describe : describe.skip)(
+const OPTED_IN = process.env.LAUNDRY_REPORTING_PERF === '1';
+const EVIDENCE_ROOT = process.env.LAUNDRY_REPORTING_PERF_OUT;
+if (OPTED_IN && !EVIDENCE_ROOT) {
+  console.warn(
+    'SKIPPED: laundry reporting performance was not measured, because LAUNDRY_REPORTING_PERF_OUT is unset. Set it to the directory for the evidence.',
+  );
+}
+
+(OPTED_IN && EVIDENCE_ROOT ? describe : describe.skip)(
   'Laundry reporting performance (opt-in)',
   () => {
     jest.setTimeout(1_800_000);
@@ -691,7 +699,7 @@ const CONSISTENCY = `
     let dbLock: BillingDbTestLock;
     let fixture: LaundryReportingFixture;
     let lists: LaundryListReportsService;
-    let outDirectory: string | undefined;
+    let outDirectory: string;
     let reports: LaundrySummaryReportsService;
     let snapshot: ReportSnapshot;
     let tenant: FixtureTenant;
@@ -941,7 +949,6 @@ const CONSISTENCY = `
     }
 
     function save(): void {
-      if (!outDirectory) return;
       mkdirSync(outDirectory, { recursive: true });
       const summary = {
         ...evidence,
@@ -1159,8 +1166,7 @@ const CONSISTENCY = `
 
     beforeAll(async () => {
       const startedAt = new Date().toISOString();
-      const out = process.env.LAUNDRY_REPORTING_PERF_OUT;
-      if (out) outDirectory = join(out, startedAt.replace(/[:.]/g, '-'));
+      outDirectory = join(EVIDENCE_ROOT!, startedAt.replace(/[:.]/g, '-'));
       const moduleFixture: TestingModule = await Test.createTestingModule({
         imports: [AppModule],
       }).compile();
@@ -1203,8 +1209,11 @@ const CONSISTENCY = `
       } finally {
         evidence.loadAverageAtEnd = loadavg();
         evidence.finishedAt = new Date().toISOString();
-        evidence.tablesAfter = await describeTables();
-        save();
+        try {
+          evidence.tablesAfter = await describeTables();
+        } finally {
+          save();
+        }
       }
     });
 
@@ -1259,7 +1268,7 @@ const CONSISTENCY = `
 
       it('finds a sequential scan of each table wherever the plan holds it', async () => {
         // Real plans: no index holds these columns, so PostgreSQL has to
-        // scan. The scan sits in a subplan.
+        // scan. The scan sits in an InitPlan.
         const columns: Record<string, string> = {
           invoice_entity: 'updatedAt',
           invoice_line_entity: 'rateMinorUnits',

@@ -81,7 +81,7 @@ export function CustomerRankingSection({
             { header: t('columns.received'), key: 'received', render: (row) => formatMinorUnits(row.receivedMinorUnits) },
             { header: t('columns.refunded'), key: 'refunded', render: (row) => formatMinorUnits(row.refundedMinorUnits) },
             { header: t('columns.kept'), key: 'kept', render: (row) => formatMinorUnits(row.keptMinorUnits) },
-            { header: t('columns.orders'), key: 'orders', render: (row) => row.orderCount },
+            { header: t('columns.createdOrders'), key: 'orders', render: (row) => row.orderCount },
           ]}
         />
       ) : null}

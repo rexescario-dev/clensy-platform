@@ -33,7 +33,8 @@ vi.mock('next/navigation', () => ({
 const { default: ReportsPage } = await import('../app/app/reports/page');
 
 type Variables = Record<string, unknown> & { paging?: { limit: number; offset: number } };
-type Answer = Record<string, unknown> | 'error' | 'pending';
+// A promise answers when the test resolves it.
+type Answer = Promise<Record<string, unknown>> | Record<string, unknown> | 'error' | 'pending';
 type Responder = (variables: Variables) => Answer;
 
 const OPERATIONS = [
@@ -240,6 +241,13 @@ const link = new ApolloLink(
         answer = responders[name as Operation](operation.variables);
       }
       if (answer === 'pending') return;
+      if (answer instanceof Promise) {
+        void answer.then((data) => {
+          observer.next({ data });
+          observer.complete();
+        });
+        return;
+      }
       queueMicrotask(() => {
         if (answer === 'error') return observer.error(new Error('network down'));
         observer.next({ data: answer as Record<string, unknown> });
@@ -483,6 +491,23 @@ describe('Reports page range (W6)', () => {
     expect(section(name).querySelector('[role="alert"]')).not.toBeNull();
   });
 
+  it.each(OPERATIONS)('%s: an old range’s late answer never replaces the new range’s', async (name) => {
+    const late: ((data: Record<string, unknown>) => void)[] = [];
+    responders[name] = ({ startDate }) =>
+      startDate === '2026-12-01' ? new Promise((resolve) => late.push(resolve)) : EMPTY[name];
+    await open();
+    await click(container, 'Last month');
+    expect(section(name).textContent).toContain('Nothing recorded in these dates.');
+
+    expect(late).toHaveLength(1);
+    late[0](FULL[name]);
+    await settle();
+    expect(section(name).textContent).toContain('Nothing recorded in these dates.');
+    expect(section(name).textContent).not.toContain(PROOF[name]);
+    // Nor does the old list's length, 45 rows, reach the pager.
+    expect(section(name).textContent).not.toContain('of 3');
+  });
+
   it.each([
     ['Today', '2026-12-30', '2026-12-30'],
     ['This week', '2026-12-28', '2026-12-30'],
@@ -639,6 +664,10 @@ describe('Reports page state and copy (W6)', () => {
     expect(headers('LaundryReceivablesReport')).toEqual(['Payment status', 'Invoices', 'Net', 'Paid to date']);
     expect(rowsOf('LaundryReceivablesReport')[1]).toEqual(['Partially paid', '1', '₱1000.00', '₱700.00']);
     expect(section('LaundryReceivablesReport').textContent).toMatch(/Outstanding₱300\.00.*Credit₱2\.00/);
+    // Priced orders in the summary and in usage, created ones in the ranking.
+    expect(headers('LaundryPeriodSummary').at(-2)).toBe('Orders');
+    expect(headers('LaundryServiceUsageReport')).toEqual(['Item', 'Type', 'Orders', 'Weight', 'Items', 'Line amount']);
+    expect(headers('LaundryCustomerRanking')).toEqual(['Customer', 'Received', 'Refunded', 'Kept', 'Orders created']);
     expect(headers('LaundryPromotionUsageReport')).toEqual(['Promotion', 'Code', 'Invoices', 'Customers', 'Discount']);
     expect(rowsOf('LaundryPromotionUsageReport')).toEqual([['Rainy days', 'RAIN', '2', '2', '₱100.00']]);
     expect(section('LaundryCustomerActivity').textContent).toMatch(

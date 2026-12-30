@@ -80,8 +80,13 @@ export class LaundryReportingFixture {
 
   constructor(private readonly dataSource: DataSource) {}
 
-  addAddOn(tenant: FixtureTenant, name: string): Promise<string> {
+  addAddOn(
+    tenant: FixtureTenant,
+    name: string,
+    id: string = randomUUID(),
+  ): Promise<string> {
     return this.insert('add_on_entity', {
+      id,
       tenantId: tenant.id,
       name,
       priceMinorUnits: 100,
@@ -347,8 +352,13 @@ export class LaundryReportingFixture {
     return id;
   }
 
-  addService(tenant: FixtureTenant, name: string): Promise<string> {
+  addService(
+    tenant: FixtureTenant,
+    name: string,
+    id: string = randomUUID(),
+  ): Promise<string> {
     return this.insert('service_entity', {
+      id,
       tenantId: tenant.id,
       durationMinutes: 1,
       name,
