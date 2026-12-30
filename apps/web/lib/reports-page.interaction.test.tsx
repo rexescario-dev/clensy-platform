@@ -722,6 +722,21 @@ describe('Reports page state and copy (W6)', () => {
       expect(container.querySelector(`label[for="${control.id}"]`), control.id).not.toBeNull();
     }
   });
+
+  it('names the box a long table scrolls in differently from the table', async () => {
+    const days = Array.from({ length: 32 }, (_, index) => {
+      const day = new Date(Date.UTC(2026, 9, 1 + index)).toISOString().slice(0, 10);
+      return { endDate: day, startDate: day };
+    });
+    responders.LaundryPeriodSummary = () => summary(FIGURES, days);
+    await open('?from=2026-10-01&to=2026-11-01&by=DAY');
+    const table = section('LaundryPeriodSummary').querySelector('table')!;
+    const box = table.closest<HTMLElement>('[role="region"]')!;
+    expect(table.querySelectorAll('tbody tr')).toHaveLength(32);
+    expect(accessibleName(table)).toBe('By period');
+    expect(accessibleName(box)).toBe('Scroll By period');
+    expect(box.tabIndex).toBe(0);
+  });
 });
 
 describe('Reports page customer link (W7)', () => {

@@ -6,7 +6,9 @@ import { Plugin } from '@nestjs/apollo';
 import { ReportRequestBatch } from '../../application/services/report-request-batch';
 
 // What `graphql.module.ts` puts on the context. `req` is the HTTP request
-// itself, so it is the same object here and in the resolver.
+// itself, so it is the same object here and in the resolver. That needs one
+// operation per HTTP request: with Apollo's `allowBatchedHttpRequests` on, the
+// operations of one request would share `req`, and so one batch.
 interface ReportContext {
   req: object;
 }

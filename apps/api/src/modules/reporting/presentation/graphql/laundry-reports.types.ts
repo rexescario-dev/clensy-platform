@@ -22,9 +22,9 @@ import { PaymentMethod } from '../../../payments/domain/payment-method';
 import { LaundryCustomerRankingOrder } from '../../domain/customer-ranking';
 import { LaundryReportGranularity } from '../../domain/report-buckets';
 
-// The GraphQL shapes of the laundry reports (spec §4.3–§4.9). Money and
-// weight are `Float` because a sum can pass GraphQL's 32-bit `Int`; they are
-// always whole numbers of minor units or grams, exact up to
+// The GraphQL shapes of the laundry reports (spec §4.3–§4.9). Money,
+// weight and item quantities are `Float` because a sum can pass GraphQL's
+// 32-bit `Int`; they are always whole numbers, exact up to
 // MAX_SAFE_INTEGER. `tenantId` is deliberately in none of them.
 //
 // Each list's row type has one `@FilterableField`, because nestjs-query
@@ -257,7 +257,7 @@ export class LaundryServiceUsageRowType {
   @FilterableField(() => ID)
   itemId!: string;
 
-  @Field(() => Int, { description: 'The quantity of its PER_ITEM lines' })
+  @Field(() => Float, { description: 'The quantity of its PER_ITEM lines' })
   itemCount!: number;
 
   @Field(() => String, { description: 'SERVICE or ADD_ON' })

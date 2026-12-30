@@ -1,6 +1,6 @@
 # Laundry Reporting & Operational Insights — Implementation Plan (M4, #43)
 
-- **Status:** **Accepted**, revision 5, 2026-12-29 (M5 round 4, scoped to two wording corrections directed by the owner); see "M5 record". M6 was authorized by the owner on 2026-12-29 (Tasks 0 to 10, local commits only) and is implemented and committed locally; the final full checks pass, see "M6 record". M7 approved `3b575c8` on 2026-12-30, and is repeated after the update from `main`; see "M7 record".
+- **Status:** **Accepted**, revision 5, 2026-12-29 (M5 round 4, scoped to two wording corrections directed by the owner); see "M5 record". M6 was authorized by the owner on 2026-12-29 (Tasks 0 to 10, local commits only) and is implemented and committed locally; the final full checks pass, see "M6 record". M7 approved `3b575c8` and then `b5e5872` on 2026-12-30, and is repeated after the fixes the owner asked for; see "M7 record".
 - **Tracking:** #43. **Branch and worktree:** `feat/43-laundry-reporting`, from `main` at `a6c2263`, in `.worktrees/feat-43-laundry-reporting`.
 - **Implements:** [Laundry reporting](../specs/2026-12-29-laundry-reporting-design.md), Accepted, revision 4, committed in `ebdc3d2`, SHA-256 `34496aa140f5429604c9dab1640dd28bebc94be9d73ca312e7955385683078d8`. "§" means this spec. **If this plan and the spec disagree, the spec wins** and the plan is revised.
 - **Also implements:** [Paginated collections RFC](../specs/2026-08-28-paginated-graphql-collections-design.md) §12, Amendment #43, Accepted, in the same commit. Cited as "RFC §12".
@@ -563,7 +563,7 @@ Independent review, as `CLAUDE.md` requires for application code. A fresh agent 
 - **Run by the reviewer:** 86 unit tests of the reporting module and exact numbers, and 113 e2e tests of the reports and their GraphQL surface. All passed. It also timed the `willResolveField` hook alone: about 0.05 ms more for an operation with 2,001 fields.
 - **Not re-run:** the full checks, which rest on `final-checks/`; the performance suite; the browser check.
 - **Known deviations and open items in the M6 record:** all accepted as they stand.
-- **Non-blocking observations.** The first two are documentation, and M9 and this record settle them. The owner decided on 2026-12-30 to leave the other four as they are.
+- **Non-blocking observations.** The first two are documentation, and M9 and this record settle them. The owner first decided to leave the other four as they are, and after round 2 asked for them to be fixed; see "Fixes after round 2".
   1. The history entry says "not merged", which becomes false at the merge.
   2. This plan said that no approval covers the two test files.
   3. `itemCount` is a GraphQL `Int`, so a quantity above 2,147,483,647 fails the usage report, with an error.
@@ -571,7 +571,30 @@ Independent review, as `CLAUDE.md` requires for application code. A fresh agent 
   5. A long table's scrolling region and the table have the same accessible name, so a screen reader announces it twice.
   6. `REPORT_PAGE_SIZE` repeats the platform's default page size.
 
-**Why M7 is repeated.** `main` moved to `a77b308` (#292) after this branch started. Both sides changed `apps/web/README.md`, `docs/features/laundry.md` and `docs/superpowers/README.md`, so condition 3 of "Merge preflight" step 4 in `CLAUDE.md` does not hold, and the approval does not carry over to the updated head. On 2026-12-30 the owner approved merging `main` into this branch locally, running the full checks again and a fresh M7 review, and asked for M8 to M10. The repeated review comes last, so that it covers every commit. Its outcome is recorded in the pull request, so that recording it does not move the reviewed head.
+**Why M7 is repeated.** `main` moved to `a77b308` (#292) after this branch started. Both sides changed `apps/web/README.md`, `docs/features/laundry.md` and `docs/superpowers/README.md`, so condition 3 of "Merge preflight" step 4 in `CLAUDE.md` does not hold, and the approval does not carry over to the updated head. On 2026-12-30 the owner approved merging `main` into this branch locally, running the full checks again and a fresh M7 review, and asked for M8 to M10.
+
+### Round 2 (2026-12-30)
+
+A second fresh agent on the most capable model reviewed the whole slice read-only on `b5e5872`, after the merge. Its report is `m7-review-2.md`.
+
+**Decision: Approved for merge**, on `b5e5872`. No blocking findings. The full checks passed on that commit (`final-checks-2/`). Turbo replayed cached results for API lint and unit tests, and for the UI, validation and client packages, so the reviewer ran API lint and unit tests directly; both passed.
+
+### Fixes after round 2
+
+On 2026-12-30 the owner asked for the review findings to be fixed before anything is pushed. This replaces the earlier decision to leave four of them.
+
+| Finding | Outcome |
+| --- | --- |
+| `itemCount` is an `Int` (round 1) | Now `Float`, as money and weight are. New e2e test with a count of 4,000,000,006, which failed first with "Int cannot represent non 32-bit signed integer value" |
+| A long table's scrolling box has the table's name (round 1) | The box is now "Scroll By period", from the message catalogue. New page test, which failed first |
+| `REPORT_PAGE_SIZE` repeats the platform default (round 1) | A comment says why the two need not match: the page sends its size with every list request. The other list pages do the same |
+| The batch assumes one operation per HTTP request (round 2) | Stated in a comment in `report-batch.plugin.ts` |
+| History entry's status (both rounds) | The entry no longer names a review or merge status, so the merge does not make it false |
+| Merge preflight values missing (round 2) | Added under "Update from `main`" |
+| Cached results in the full checks (round 2) | The last run uses Turbo's `--force`, so nothing is replayed |
+| Nothing limits how many report fields one document asks for (round 1) | **Not fixed.** A limit would refuse requests the Accepted specification allows, so it needs an amendment (M2/M3) or an API-wide decision. No other field has such a limit |
+
+The last full checks and M7 round 3 run on the commit that adds this section. Their results go in the pull request, so that no commit follows the reviewed head.
 
 ## M8 record (2026-12-30)
 
@@ -590,6 +613,15 @@ Gate: N/A. Proceed to M9.
 
 ## Update from `main` (2026-12-30)
 
+The "Merge preflight" step 4 record: approved head **A** `3b575c8`, merge base **M** `a6c2263`, `main` commit **B** `a77b308`, merge **N** `abf966e`. The merge was made from `3fc765c`, which adds only the plan's M7 and M8 records to A. The two file lists are `git diff --no-renames --name-only` for M..A and M..B.
+
+| Condition | Outcome |
+| --- | --- |
+| 1. No conflicts | Holds |
+| 2. Identical slice diff | Fails for the whole diff: `c658e5ae30988b79894b250717ce6981b1780c39` (M..`3fc765c`) and `ba794b12b2639eda9c044d5c9ada2e39ec76dcf1` (B..N) |
+| 3. No shared file | Fails: `apps/web/README.md`, `docs/features/laundry.md` and `docs/superpowers/README.md` |
+| 4. No dependency or shared configuration change | Holds |
+
 `origin/main` at `a77b308` was merged into this branch as `abf966e`, without a conflict or a rebase. Leaving out documentation, the slice's diff has the same patch ID before and after the merge (`9c8f54f2…`), and no code file was changed on both sides.
 
 ## M9 record (2026-12-30)
@@ -605,8 +637,7 @@ M8: N/A
 Documentation scope: the files under "Docs (Task 10)"
 
 Content updates, after Task 10:
-- docs/history/shipped-slices.md: "approved in code review (M7), not yet merged",
-  as #40 has it <- M7 round 1
+- docs/history/shipped-slices.md: no review or merge status <- M7 rounds 1 and 2
 - docs/superpowers/README.md: 104 plans, not 103 <- the plan of #292, from the merge
 - this plan: owner approval 5 and the M7, M8, M9 and M10 records
 
@@ -615,7 +646,7 @@ Editorial changes: none
 Verification:
 - All 303 relative links in the slice's ten Markdown files resolve, anchors included
 - The three files that #43 and #292 both changed keep both slices' text
-- Status consistency: approved, not merged, no pull request yet
+- Status consistency: this plan is the only document that states the review status
 
 Gate: Documentation complete. Code, behavior and contracts unchanged by this stage.
 ```
@@ -658,10 +689,10 @@ Gate: Workflow validated
 | --- | --- |
 | M2–M3 | **Accepted** (specification revision 4) |
 | M4–M5 | **Accepted** (plan revision 5) |
-| M6 | **Complete** (`7b9fb65`..`3b575c8`) |
-| M7 | **Approved for merge** on `3b575c8`. Repeated on the final head; see the pull request |
+| M6 | **Complete** (`7b9fb65`..`3b575c8`, and the fixes after M7 round 2) |
+| M7 | **Approved for merge** on `3b575c8` and on `b5e5872`. Repeated on the final head; see the pull request |
 | M8 | **N/A** |
 | M9 | **Complete** |
 | M10 | **Accepted** |
 
-The full checks and M7 run once more on the commit that adds these records. Their results go in the pull request, so that no commit follows the reviewed head.
+The results of the last full checks and of M7 round 3 are in the pull request.

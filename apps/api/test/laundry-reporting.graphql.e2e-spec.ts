@@ -717,6 +717,38 @@ describe('Laundry reporting GraphQL (e2e)', () => {
       ).toEqual([3_000_000_003, 3_000_000_009]);
     });
 
+    it('returns an item count above 32 bits exactly', async () => {
+      const tenant = await fixture.addTenant();
+      const customerId = await fixture.addCustomer(tenant, 'Large Counts');
+      const addOnId = await fixture.addAddOn(tenant, 'Hangers');
+      const at = manilaTime('2026-11-10');
+      for (let i = 0; i < 2; i++) {
+        await fixture.addOrder(tenant, {
+          customerId,
+          createdAt: at,
+          priced: {
+            at,
+            lines: [
+              {
+                addOnId,
+                amountMinorUnits: 100,
+                description: 'Hangers',
+                quantity: 2_000_000_003,
+                unit: PricingUnit.PER_ITEM,
+              },
+            ],
+          },
+        });
+      }
+      const data = await dataOf(
+        await login(tenant.owner),
+        `{ ${field('laundryServiceUsageReport', { range: NOVEMBER })} }`,
+      );
+      expect(data.laundryServiceUsageReport.nodes).toMatchObject([
+        { itemCount: 4_000_000_006, itemId: addOnId },
+      ]);
+    });
+
     it('types every money and weight field as Float', () => {
       const fields = [...reportTypes()].flatMap((type) =>
         Object.values(type.getFields())

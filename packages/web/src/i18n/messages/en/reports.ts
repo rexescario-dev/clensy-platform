@@ -119,6 +119,9 @@ export const reports = {
     title: 'Summary',
     volume: 'Volume',
   },
+  table: {
+    scroll: 'Scroll {table}',
+  },
   usage: {
     note: 'Work priced in these dates, before fees and discounts. It can differ from the gross amount billed.',
     otherKind: 'Other',

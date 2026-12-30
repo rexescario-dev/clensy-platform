@@ -36,6 +36,8 @@ export type ReportPageKey = 'customerPage' | 'promotionPage' | 'usagePage';
 
 export type ReportsUrlUpdate = (current: ReportsUrlState) => ReportsUrlState;
 
+// Sent as `paging.limit` with every list request, so it need not match the
+// API's default page size.
 export const REPORT_PAGE_SIZE = 20;
 // The last page whose offset fits `OffsetPaging.offset`, a GraphQL `Int`.
 export const REPORT_PAGE_MAX = Math.floor(2_147_483_647 / REPORT_PAGE_SIZE) + 1;

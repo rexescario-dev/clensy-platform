@@ -1,4 +1,5 @@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@clensy/ui';
+import { useClensyTranslations } from '@clensy/web';
 import type { ReactNode } from 'react';
 
 export interface ReportColumn<R> {
@@ -26,13 +27,14 @@ const MAX_OPEN_ROWS = 31;
 // `DataTable` pattern. Not `DataTable` itself: that has no way to name the
 // table or its rows for a screen reader.
 export function ReportTable<R>({ columns, label, rowKey, rows }: ReportTableProps<R>) {
+  const t = useClensyTranslations('reports');
   const [nameColumn, ...figureColumns] = columns;
   const scrolls = rows.length > MAX_OPEN_ROWS;
 
   return (
     <div
       className={scrolls ? 'max-h-[32rem] overflow-y-auto' : undefined}
-      {...(scrolls ? { 'aria-label': label, role: 'region', tabIndex: 0 } : {})}
+      {...(scrolls ? { 'aria-label': t('table.scroll').replace('{table}', () => label), role: 'region', tabIndex: 0 } : {})}
     >
       <div className="hidden sm:block">
         <Table aria-label={label}>
