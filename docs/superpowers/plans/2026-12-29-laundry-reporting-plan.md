@@ -587,3 +587,81 @@ settled the points found in the task reviews.
 Verification: not run (N/A)
 Gate: N/A. Proceed to M9.
 ```
+
+## Update from `main` (2026-12-30)
+
+`origin/main` at `a77b308` was merged into this branch as `abf966e`, without a conflict or a rebase. Leaving out documentation, the slice's diff has the same patch ID before and after the merge (`9c8f54f2…`), and no code file was changed on both sides.
+
+## M9 record (2026-12-30)
+
+```text
+Decision: Complete
+Subject: feat/43-laundry-reporting (#43)
+Accepted specification: docs/superpowers/specs/2026-12-29-laundry-reporting-design.md
+Accepted implementation plan: this file
+M7: Approved for merge on 3b575c8; repeated after the update from main
+M8: N/A
+
+Documentation scope: the files under "Docs (Task 10)"
+
+Content updates, after Task 10:
+- docs/history/shipped-slices.md: "approved in code review (M7), not yet merged",
+  as #40 has it <- M7 round 1
+- docs/superpowers/README.md: 104 plans, not 103 <- the plan of #292, from the merge
+- this plan: owner approval 5 and the M7, M8, M9 and M10 records
+
+Editorial changes: none
+
+Verification:
+- All 303 relative links in the slice's ten Markdown files resolve, anchors included
+- The three files that #43 and #292 both changed keep both slices' text
+- Status consistency: approved, not merged, no pull request yet
+
+Gate: Documentation complete. Code, behavior and contracts unchanged by this stage.
+```
+
+`apps/api/README.md` leaves `reporting` and `promotions` out of its source tree. It is outside this plan's documentation list, so it is left as found.
+
+## M10 record (2026-12-30)
+
+Run by the controller at the owner's request. It is not required for this slice, because no workflow asset changed.
+
+```text
+Decision: Accepted
+Subject: workflow prompt library
+Governing specification: docs/workflows/specs/agent-workflow-design.md
+
+Asset inventory:
+- M1: conventions/prompt-library.md, with reporting-conventions.md and configuration-change.md
+- M2 to M10: one prompt each: specification, design-review, implementation-planning, plan-review,
+  implementation-execution, code-review, refactoring, documentation-execution, workflow-validation
+- README.md and specs/agent-workflow-design.md. No orphan assets
+
+Blocking findings:
+- None
+
+Non-blocking observations:
+- implementation-planning.md, "Outputs", still gives the garbled plan path that the M10 record of
+  #292 reports. The file is installer-managed, so the fix belongs in the workflow package.
+
+Gate: Workflow validated
+```
+
+- **Integrity:** all 27 assets in `workflow.yaml` match their recorded digests. This slice changes nothing under `docs/workflows/` or `.claude/`, nor `workflow.yaml` or `CLAUDE.md`.
+- **References:** all 74 relative links in `docs/workflows/` resolve. Every prompt names its own stage, links the process specification, and has one question and one gate.
+- **Executability:** this slice ran M2 to M9 from these assets.
+- **Configuration changes:** not applicable. The slice has no configuration task.
+
+## Gate outcomes
+
+| Gate | Result |
+| --- | --- |
+| M2–M3 | **Accepted** (specification revision 4) |
+| M4–M5 | **Accepted** (plan revision 5) |
+| M6 | **Complete** (`7b9fb65`..`3b575c8`) |
+| M7 | **Approved for merge** on `3b575c8`. Repeated on the final head; see the pull request |
+| M8 | **N/A** |
+| M9 | **Complete** |
+| M10 | **Accepted** |
+
+The full checks and M7 run once more on the commit that adds these records. Their results go in the pull request, so that no commit follows the reviewed head.

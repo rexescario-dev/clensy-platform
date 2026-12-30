@@ -249,7 +249,7 @@ On branch `feat/40-promotions`: approved in code review (M7), not yet merged. St
 
 ## Laundry reporting & operational insights (#43)
 
-On branch `feat/43-laundry-reporting`, pending review: not merged. Four roles can read eight laundry reports for a range of Manila dates, over GraphQL and on a Reports page.
+On branch `feat/43-laundry-reporting`: approved in code review (M7), not yet merged. Four roles can read eight laundry reports for a range of Manila dates, over GraphQL and on a Reports page.
 
 - **Reports.** Period summary, payments, paid and unpaid, service and add-on usage, promotion usage, customer activity, customer ranking and deliveries. Each is calculated when it is read; there is no stored aggregate. Billed amounts are dated by invoice issue date and leave out `VOID` invoices, money by payment date, and volume and usage by pricing time.
 - **As recorded now.** Catalog, price and promotion edits never change a figure. Later voids, cancellations, rejections, payments and refunds can change a past period.
