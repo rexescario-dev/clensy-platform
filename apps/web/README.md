@@ -128,6 +128,24 @@ Its only router calls are that push and the `?detail=` redirect's `replace`; eac
 
 A failed apply or remove is read by its reason at `extensions.originalError.reason`, never by its message (`lib/promotion-errors.ts`, `lib/graphql-error-message.ts`); a 404 has its own message. The invoice card on the order page and the `/app/billing` drawer show a Discount row, with the invoice's `discountDescription`, only when the discount is above 0.
 
+## Reports (`/app/reports`)
+
+[#43](https://github.com/rexescario-dev/clensy-platform/issues/43); [spec](../../docs/superpowers/specs/2026-12-29-laundry-reporting-design.md) §4.11; [plan](../../docs/superpowers/plans/2026-12-29-laundry-reporting-plan.md). What each figure means is in [laundry orders](../../docs/features/laundry.md#reports-43).
+
+- **Page:** `app/app/reports/page.tsx`, last in the Operations group for `TENANT_OWNER`, `OPS_MANAGER`, `FINANCE` and `ANALYST` (`lib/nav-groups.ts`). Eight sections in `components/reports/`, tables only.
+- **Sections:** each sends its own `network-only` query and has its own loading, empty and error state, with Retry, so one can fail alone. A null report counts as a failure. Figures of an earlier range never show under a new one. A report whose figures are all zero shows the empty state. A page past the end of a list keeps its pager and offers "Go to first page".
+- **Dates:** the presets Today, This week, This month and Last month, and two date fields. Typed dates are a draft until **Apply dates**, because a date field fires on every keystroke and each range sends eight requests. An invalid range shows a message under the fields and sends nothing.
+- **Customers:** a ranking row links to the customer only for roles that can open `/app/customers`; `FINANCE` sees plain text.
+- **Format:** negative money has a minus sign, weight is in kilograms, and money has no thousands separators (`formatMinorUnits`). "Retry", "Previous", "Next" and the page count are `@clensy/ui`'s fixed English text.
+
+**URL state** (`lib/use-reports-url-state.ts`): `from`, `to`, `by` (`DAY`, `WEEK`, `MONTH`), `rank` (`MONEY_KEPT`, `ORDERS`), `usagePage`, `promotionPage` and `customerPage` (from 1, 20 rows a page). It writes with the native `replaceState`, as the laundry list does, and keeps the hash and every param it does not own.
+- **Defaults** are left out of the URL (`WEEK`, `MONEY_KEPT`, page 1), except the dates.
+- **Dates** (owner decision, 2026-12-30): a URL without them shows this month to date, in Manila, as of when the page was opened. Loading writes nothing. The first interaction, whatever it changes, writes `from` and `to`, even when they equal the default, so a refresh or a shared link restores those exact dates.
+- **Midnight** does not move the dates on screen. A preset reads the clock when it is clicked. The default stays fixed while the page is mounted, so returning to a URL without dates from the page itself, for example through the sidebar link, shows the range the page opened with.
+- **Invalid values** fall back to their defaults. A bad or half range falls back as a pair.
+- **Resets:** a new range returns all three lists to page 1; a new ranking order returns only the ranking.
+- Call `useReportsUrlState` once, at the top of the page and inside `Suspense`, and never call its setters from an effect: every call counts as an interaction and writes the dates.
+
 ## Customer drawer (`/app/customers`)
 
 Between the edit form and Properties, the drawer shows three read-only sections ([#41 spec](../../docs/superpowers/specs/2026-12-24-customer-laundry-history-loyalty-design.md) §4.7), in `components/customers/`:

@@ -88,10 +88,28 @@ The API is split into **platform** infrastructure (`auth`, `audit`, `config`, `d
 | `billing` | Invoices generated from laundry orders, and what a customer owes |
 | `payments` | Payments and refunds recorded against an invoice, and the invoice's payment status |
 | `logistics` | Collection and return-delivery legs for laundry orders, their fees and history |
-| `promotions` | Tenant promotions, applying one to a priced laundry order, and the applied discount that invoice generation copies. `PromotionsModule` imports Core, Laundry, Billing, Catalog and Audit; `billing` imports only `PromotionsCoreModule`, for `AppliedDiscountReader`; nothing imports promotions except `AppModule` |
+| `promotions` | Tenant promotions, applying one to a priced laundry order, and the applied discount that invoice generation copies. `PromotionsModule` imports Core, Laundry, Billing, Catalog and Audit; `billing` and `reporting` import only `PromotionsCoreModule`, for `AppliedDiscountReader` and `AppliedPromotionReader`; nothing imports `PromotionsModule` except `AppModule` |
 | `loyalty` | A customer's informational loyalty figures, calculated on read from `billing`. Stores nothing, and no other module may import it |
+| `reporting` | The laundry reports: their date range, ordering, paging and GraphQL. It has no table and reads the other modules only through their exported readers ([below](#reporting)). It exports nothing, and only `AppModule` imports it |
 
 Each module is layered domain → application → infrastructure → presentation. The layering, the source tree and the HTTP surface are in the [`apps/api` README](../../apps/api/README.md).
+
+### Reporting
+
+`reporting` combines figures that other modules calculate. Each module that owns the rows exports one read-only reader, and none of the readers knows about reports:
+
+| Module | Reader | Supplies |
+| --- | --- | --- |
+| `billing` | `BilledAmountsReader` | Billed amounts and fees, how invoices stand, discounted invoices, and which customer an invoice belongs to |
+| `payments` | `PaymentSumsReader` | Payment and refund sums by date, method and invoice |
+| `laundry` | `LaundryActivityReader` | Priced orders and weight, line usage, and orders created per customer |
+| `promotions` (`PromotionsCoreModule`) | `AppliedPromotionReader` | Applied-promotion snapshots |
+| `logistics` (`LogisticsCoreModule`) | `LogisticsEventCountsReader` | Trip events by direction and type |
+| `customers` | `CustomerNamesReader` | Current customer names, by id |
+
+- **Boundary.** `reporting` must not touch another module's tables, entities or repositories, or import anything from `catalog`. `reporting/tests/reporting.import-boundary.spec.ts` enforces this and the import rule in the table above.
+- **One snapshot per request.** All reports in one GraphQL request run one after another on one connection, in a single `REPEATABLE READ`, `READ ONLY` transaction, so their figures come from the same committed data. Each runs in its own savepoint, so one can fail without the others. An Apollo plugin notes which report fields a request holds, and the transaction opens only when none of them still needs a connection for its guard or checks. A new report field must be added to that plugin's list, or it fails on every call.
+- **Readers take the caller's `EntityManager`** as their first argument. They open no transaction and take no lock.
 
 ## Repository map
 

@@ -246,3 +246,19 @@ On branch `feat/40-promotions`: approved in code review (M7), not yet merged. St
 - Spec (Accepted): [2026-12-26-laundry-promotions-design.md](../superpowers/specs/2026-12-26-laundry-promotions-design.md)
 - Plan (Accepted): [2026-12-26-laundry-promotions-plan.md](../superpowers/plans/2026-12-26-laundry-promotions-plan.md)
 - Current behavior: [laundry orders](../features/laundry.md#promotions-and-discounts-40)
+
+## Laundry reporting & operational insights (#43)
+
+On branch `feat/43-laundry-reporting`, pending review: not merged. Four roles can read eight laundry reports for a range of Manila dates, over GraphQL and on a Reports page.
+
+- **Reports.** Period summary, payments, paid and unpaid, service and add-on usage, promotion usage, customer activity, customer ranking and deliveries. Each is calculated when it is read; there is no stored aggregate. Billed amounts are dated by invoice issue date and leave out `VOID` invoices, money by payment date, and volume and usage by pricing time.
+- **As recorded now.** Catalog, price and promotion edits never change a figure. Later voids, cancellations, rejections, payments and refunds can change a past period.
+- **GraphQL.** `laundryPeriodSummary`, `laundryPaymentReport`, `laundryReceivablesReport`, `laundryServiceUsageReport`, `laundryPromotionUsageReport`, `laundryCustomerActivity`, `laundryCustomerRanking` and `laundryDeliveryReport`, for `TENANT_OWNER`, `OPS_MANAGER`, `FINANCE` and `ANALYST`. All are nullable, and there is no mutation. The three lists are paged connections without `filter` or `sorting`, and the breakdowns inside a report are plain lists: two exceptions recorded as Amendment #43 of the paginated collections spec.
+- **Structure.** A new `reporting` module with no table combines read-only readers exported by `billing`, `payments`, `laundry`, `promotions`, `logistics` and `customers`. All reports in one request share one read-only snapshot.
+- **Web.** `/app/reports`, last in the Operations group: four presets and two date fields, with the dates, grouping, ranking order and pages kept in the URL. Each section loads and fails on its own.
+- **Release gate.** The eight queries are in the role and cross-tenant matrices. The gate compares exact figures, different for each tenant, on a fixture day of their own.
+- **Migration:** `1791388800000-AddLaundryReportingIndexes`: three indexes and no other schema change. Building them blocks writes to the three tables. See [database migrations](../development/database-migrations.md#1791388800000-addlaundryreportingindexes).
+
+- Spec (Accepted): [2026-12-29-laundry-reporting-design.md](../superpowers/specs/2026-12-29-laundry-reporting-design.md)
+- Plan (Accepted): [2026-12-29-laundry-reporting-plan.md](../superpowers/plans/2026-12-29-laundry-reporting-plan.md)
+- Current behavior: [laundry orders](../features/laundry.md#reports-43)

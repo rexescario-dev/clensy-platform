@@ -18,7 +18,7 @@ Specifications and implementation plans, produced by the project's [engineering 
 | [Admin foundation](specs/2026-08-14-admin-foundation-design.md): auth, roles, staff accounts, audit | Accepted |
 | [Multi-tenant architecture](specs/2026-09-23-multi-tenant-architecture-design.md): tenants, scopes, roles, isolation, relation-field authorization | Accepted, with amendments |
 | [nestjs-query GraphQL reads](specs/2026-08-28-nestjs-query-graphql-reads-design.md) | Accepted |
-| [Paginated GraphQL collections](specs/2026-08-28-paginated-graphql-collections-design.md) | Accepted |
+| [Paginated GraphQL collections](specs/2026-08-28-paginated-graphql-collections-design.md) | Accepted, with Amendment #43 (calculated report rows) |
 | [Required CI checks on `main`](specs/2026-10-06-required-ci-checks-design.md) | Accepted |
 | [React Hooks lint rules](specs/2026-10-18-react-hooks-lint-rules-design.md): `rules-of-hooks` and `exhaustive-deps` at `error` in the React workspaces | Accepted |
 | [E2E database isolation & development owner seeder](specs/2026-11-06-e2e-database-isolation-dev-owner-design.md): the `clensy_test` e2e database, the e2e `DataSource` guard, `pnpm db:seed:dev-owner` | Accepted, with revisions 5–5c |
@@ -45,6 +45,7 @@ Specifications and implementation plans, produced by the project's [engineering 
 | [Laundry collection & return delivery logistics](specs/2026-12-11-laundry-logistics-design.md): collection and return-delivery legs for laundry orders, their history, fees and invoicing (#42) | Accepted |
 | [Customer laundry history, balance & loyalty figures](specs/2026-12-24-customer-laundry-history-loyalty-design.md): the customer drawer's balance, informational loyalty figures and laundry history, calculated on read from billing with nothing stored (#41, [plan](plans/2026-12-24-customer-laundry-history-loyalty-plan.md)) | Accepted |
 | [Laundry promotions & discounts](specs/2026-12-26-laundry-promotions-design.md): tenant promotions, applying one to a priced laundry order by code or selection, usage limits under locks, and the discount copied onto the invoice (#40, [plan](plans/2026-12-26-laundry-promotions-plan.md)) | Accepted |
+| [Laundry reporting & operational insights](specs/2026-12-29-laundry-reporting-design.md): eight read-only reports for a range of Manila dates, calculated on read from one snapshot, and the `/app/reports` page (#43, [plan](plans/2026-12-29-laundry-reporting-plan.md)) | Accepted |
 
 ### Web console
 
@@ -78,4 +79,4 @@ Specifications and implementation plans, produced by the project's [engineering 
 
 ## Plans
 
-One plan per delivery slice, 100 so far, in [`plans/`](plans/). The file name gives the date and topic; the plan's header names its GitHub issue and spec. Slices that changed the API's behavior also have a short note in [shipped slices](../history/shipped-slices.md).
+One plan per delivery slice, 103 so far, in [`plans/`](plans/). The file name gives the date and topic; the plan's header names its GitHub issue and spec. Slices that changed the API's behavior also have a short note in [shipped slices](../history/shipped-slices.md).

@@ -205,3 +205,14 @@ Laundry promotions spec §4.1, §4.2, §4.8. One transaction.
 - **Deliberately absent:** a unique constraint or index per order on `applied_promotion_entity` (one in-effect applied promotion per order is an application rule under the order lock, spec A2, so stacking needs no schema change), and a foreign key on `promotionId` (a soft pointer, spec §4.2). `laundryOrderId`, `customerId`, `serviceId`, `appliedBy` and `removedBy` have no relation decorator: their real constraints are the composite FKs.
 - **More tables reference `admin_user_entity`.** A test suite that empties it with an explicit list and no `CASCADE` now also truncates `applied_promotion_entity` and `promotion_entity`.
 - `down()` refuses, with the count and before any DDL, while any promotion exists, any applied promotion exists, or any invoice has a non-zero `discountMinorUnits`. It never rewrites data. Otherwise it drops the two invoice columns, both tables and both enums.
+
+### `1791388800000-AddLaundryReportingIndexes`
+
+Laundry reporting spec §4.10. Three plain indexes, so that every report's tenant and date filter has one. No table, column or constraint changes, and no data is written.
+
+- `idx_laundry_order_line_tenant_created` on `laundry_order_line_entity` (`"tenantId"`, `"createdAt"`);
+- `idx_payment_tenant_paid` on `payment_entity` (`"tenantId"`, `"paidAt"`);
+- `idx_laundry_logistics_event_tenant_occurred` on `laundry_logistics_event_entity` (`"tenantId"`, `"occurredAt"`).
+- All three are entity metadata (`@Index`), which `generate` models. Nothing is hand-written.
+- **Building the indexes blocks writes to these three tables.** Each is a plain `CREATE INDEX`, not `CONCURRENTLY`: while it builds, reads continue but inserts, updates and deletes on that table wait. `migration:run` uses one transaction for all pending migrations, so a table stays blocked until that transaction commits, not only until its own index is done. On a database with many rows, run it at a quiet time: pricing an order, recording a payment or refund, and changing a trip all wait.
+- `down()` drops the three indexes. It loses no data and refuses nothing.

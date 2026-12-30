@@ -2,7 +2,7 @@
 
 A laundry order is received, weighed, priced from the catalog, paid, processed and handed back. This page covers the lifecycle and the API rules that are easy to get wrong. The binding contract is the Accepted [laundry orders lifecycle spec](../superpowers/specs/2026-09-06-laundry-orders-lifecycle-design.md), including Amendments #164 (§8.4) and #42 (§10, collection intake); pricing comes from the [laundry catalog foundation spec](../superpowers/specs/2026-09-06-laundry-catalog-foundation-design.md) and invoices from the [laundry invoices spec](../superpowers/specs/2026-09-06-laundry-invoices-design.md).
 
-Collection and return-delivery trips are specified in the Accepted [laundry logistics spec](../superpowers/specs/2026-12-11-laundry-logistics-design.md) and described under [Collection and return delivery](#collection-and-return-delivery-42). Promotions and discounts are specified in the Accepted [laundry promotions spec](../superpowers/specs/2026-12-26-laundry-promotions-design.md) and described under [Promotions and discounts](#promotions-and-discounts-40).
+Collection and return-delivery trips are specified in the Accepted [laundry logistics spec](../superpowers/specs/2026-12-11-laundry-logistics-design.md) and described under [Collection and return delivery](#collection-and-return-delivery-42). Promotions and discounts are specified in the Accepted [laundry promotions spec](../superpowers/specs/2026-12-26-laundry-promotions-design.md) and described under [Promotions and discounts](#promotions-and-discounts-40). The reports over all of these are specified in the Accepted [laundry reporting spec](../superpowers/specs/2026-12-29-laundry-reporting-design.md) and described under [Reports](#reports-43).
 
 The web screens (list, intake dialog, order page with weighing, services, price review, invoice and payment, lifecycle actions and activity) are documented in [`apps/web/README.md`](../../apps/web/README.md#laundry-list-applaundry).
 
@@ -174,6 +174,46 @@ Staff take money off a priced laundry order through a promotion. The binding con
 
   The invoice card on the order page and the `/app/billing` drawer show a Discount row, with the description, when the discount is above 0.
 - **No cron.** Promotion state (Running, Scheduled, Ended, Used up, Inactive) is derived on read from the stored status, the dates and the counts. The schema is in [database migrations](../development/database-migrations.md#1791302400000-createpromotions).
+
+## Reports (#43)
+
+Eight read-only reports show a period's billing, money received, work done, services, discounts, customers and deliveries. The binding contract is the Accepted [laundry reporting spec](../superpowers/specs/2026-12-29-laundry-reporting-design.md); its §4.12 has a worked example. The code is module `reporting` in `apps/api`, and the page is `/app/reports`.
+
+- **Who.** `TENANT_OWNER`, `OPS_MANAGER`, `FINANCE` and `ANALYST`, for all eight. The API refuses every other role. `FINANCE` sees customer names in the ranking but cannot open a customer.
+- **The reports.**
+
+  | Query | Shows | Placed in the period by |
+  | --- | --- | --- |
+  | `laundryPeriodSummary` | Billed amounts, payments, and orders and weight, in total and by day, week or month | Each figure's own date: invoice issue date, payment date, or the time the order was priced |
+  | `laundryPaymentReport` | Received, refunded and kept, in total and for every payment method | Payment date |
+  | `laundryReceivablesReport` | How the invoices billed in the period stand today: count, net and paid to date for each payment status, plus outstanding and credit | Invoice issue date |
+  | `laundryServiceUsageReport` | One row per service or add-on: orders, weight, items and line amount | Time the order was priced |
+  | `laundryPromotionUsageReport` | One row per promotion: invoices, customers and discount billed | Invoice issue date |
+  | `laundryCustomerActivity` | Customers with an order, customers who paid, and orders created | Order creation date and payment date |
+  | `laundryCustomerRanking` | Customers by money kept (the default) or by orders created | Payment date and order creation date |
+  | `laundryDeliveryReport` | For collection and for return delivery: trips requested, completed, failed and cancelled, and fees billed | Time of the trip event; invoice issue date for fees |
+
+- **What the words mean.**
+  - **Gross** is services and add-ons. **Fees** are collection and return-delivery fees. **Subtotal** is gross plus fees, and **net** is subtotal minus **discount**. Net is what was billed, not what was received.
+  - **Received** and **refunded** are completed payments and refunds. **Kept** is received minus refunded, and is negative when more was refunded in the period than received.
+  - **Outstanding** and **credit** use billing's own amount-due rule, leave out `VOID` and `REFUNDED` invoices, and are never netted against each other.
+  - No figure is called just "total" or "revenue".
+- **What is left out.** `VOID` invoices are in no billed figure. `CANCELLED` orders are in neither volume nor usage. `CANCELLED` and `REJECTED` orders are not counted as created. Lost, damaged and refunded orders stay in.
+- **Two order counts.** "Orders" in the summary and in usage means orders priced in the period. "Orders created" in customer activity and the ranking means orders created in it, priced or not.
+- **Dates.** A start and an end date, both included, as `YYYY-MM-DD` in Asia/Manila, whatever the server's or browser's time zone. A report covers 1 to 366 days, from 2000-01-01 to 2099-12-31. Future dates are allowed. Weeks start on Monday, and a week or month that crosses an edge of the range is cut there. A bad range is a 400 `BAD_REQUEST` before any data is read.
+- **Figures are as recorded now.** Nothing is stored; each report is calculated when it is read. Editing the catalog, prices or promotions never changes a figure, because amounts and item names come from frozen snapshots. The ranking shows the customer's current name. A past period can still change when one of these is recorded later:
+  - an invoice is voided: it leaves the billed figures of the period it was issued in;
+  - an order is cancelled or rejected;
+  - a payment or refund is recorded with a date in that period;
+  - any payment or refund, whatever its date, on an invoice billed in that period: paid and unpaid shows today's standing, not the standing on the last day of the range.
+
+  Trip counts never change for a past period. The reports cannot show figures as they stood on an earlier date.
+- **Figures that agree, and figures that need not.** For one range, the payment, discount, fee and net figures of the detailed reports add up to the period summary's. Two pairs need not match: line amount in usage is work priced, not work billed; and the discount report counts billed discounts, so it can differ from the uses shown on the promotions page.
+- **Failing instead of guessing.** A report fails, rather than leave money out, when a discounted invoice cannot be traced to its promotion, when a paid invoice's customer cannot be found, or when a sum passes `Number.MAX_SAFE_INTEGER`. The client gets "The report could not be calculated"; the cause is only in the server log. Every query is nullable, so the other reports in the same document still answer.
+- **One snapshot.** All reports in one GraphQL request read the same snapshot of committed data. Separate requests may fall on either side of a write, and the web page sends one request per report. See the [architecture overview](../architecture/overview.md#reporting).
+- **Lists.** Usage, promotion usage and the ranking are paged: 20 rows by default, 100 at most, with `totalCount`. They have a fixed order and no `filter` or `sorting`. Money and weight are `Float` in GraphQL, always whole minor units and grams.
+- **Not included.** Exports, printing, saved or scheduled reports, charts, bookings and cleaning jobs, tax, cost and profit, closed accounting periods, and reports across tenants.
+- **Web.** See [`apps/web/README.md`](../../apps/web/README.md#reports-appreports). The indexes behind the reports are in [database migrations](../development/database-migrations.md#1791388800000-addlaundryreportingindexes).
 
 ## Tenancy
 

@@ -1,6 +1,6 @@
 # Laundry Reporting & Operational Insights — Implementation Plan (M4, #43)
 
-- **Status:** **Accepted**, revision 5, 2026-12-29 (M5 round 4, scoped to two wording corrections directed by the owner); see "M5 record". M6 is not authorized yet.
+- **Status:** **Accepted**, revision 5, 2026-12-29 (M5 round 4, scoped to two wording corrections directed by the owner); see "M5 record". M6 was authorized by the owner on 2026-12-29 (Tasks 0 to 10, local commits only) and is implemented and committed locally; the final full checks are listed in "M6 record", where PENDING marks a result not yet recorded. M7 has not started.
 - **Tracking:** #43. **Branch and worktree:** `feat/43-laundry-reporting`, from `main` at `a6c2263`, in `.worktrees/feat-43-laundry-reporting`.
 - **Implements:** [Laundry reporting](../specs/2026-12-29-laundry-reporting-design.md), Accepted, revision 4, committed in `ebdc3d2`, SHA-256 `34496aa140f5429604c9dab1640dd28bebc94be9d73ca312e7955385683078d8`. "§" means this spec. **If this plan and the spec disagree, the spec wins** and the plan is revised.
 - **Also implements:** [Paginated collections RFC](../specs/2026-08-28-paginated-graphql-collections-design.md) §12, Amendment #43, Accepted, in the same commit. Cited as "RFC §12".
@@ -373,3 +373,168 @@ Nothing is removed automatically at closeout. Each removal needs the owner's exp
   - Commits made after M7 move the head past the one M7 approved. Settle that before the merge.
   - The task contract's archive conditions also apply at closeout: the archive is committed to ContextForge master and reachable from `origin/master` before a source holding evidence is removed.
 - Recording this decision changed only the Status row and this record. It authorizes no implementation, commit, push or cleanup.
+
+## M6 record
+
+Authorized by the owner on 2026-12-29. Everything is committed locally on `feat/43-laundry-reporting`; nothing has been pushed. The accepted text above is unchanged except for the Status row, and still governs, with the one replacement recorded under "Owner approvals during M6" (item 4).
+
+Execution, 2026-12-29 and 2026-12-30: subagent-driven. Each code task had an implementer, then a separate reviewer that read the brief, the report and the diff. Evidence and the ledger are in `.superpowers/sdd/2026-12-29-laundry-reporting-plan/`, which is git-ignored and is archived at closeout. File names below are in that folder.
+
+### Tasks, commits and reviews
+
+| Task | Commits | Task review | Notes |
+| --- | --- | --- | --- |
+| 0 Baseline | none | n/a | Every full check exits 0 on `6c0ef81`: 2,031 API unit tests; e2e 1,002 passed, 1 skipped; release gate 12/12. |
+| 1 Range, buckets, exact numbers | `7b9fb65` | Approved | |
+| 2 Indexes | `3611ee6` | Approved | See incident 1. |
+| 3 Readers | `596252a` | Approved | |
+| 4 Module and summary reports | `f47e5c3` | Approved | Its three non-deferred minor findings are fixed in `d75f8d1`. |
+| 5 List reports | `d75f8d1`, `c867461` | Approved | Held afterwards for approval 2. |
+| 6 Performance | `8d13d2f`, `5e9235f` | Approved | Q1 and Q2 met. `5e9235f` changes only the suite's header comment and was reviewed with Task 7. |
+| 7 GraphQL and guards | `0770bb7` | Approved, fresh reviewer | Held before its commit for approval 3. Counts are 96, 38 and 98. |
+| 8 Client, rules and URL state | `3506be6`, `c87bab9` | **Needs fixes**, then Approved by a fresh reviewer | Two Important findings on the dates in the URL. `c87bab9` fixes both under approval 4. |
+| 9 Page and navigation | `d0f85fb` | Approved, fresh reviewer | |
+| Cleanup of deferred minors | `3fd3ee5` | Approved | One commit, in files the slice already had. Item 12 skipped; see "Known deviations". |
+| 10 Docs | `dde064d`, and the commit that adds this record | PENDING | `dde064d` renames the "Rank by" option to "Orders created" and wraps a comment, both from the cleanup review. |
+
+Except in Task 8, no task review found a Critical or Important issue.
+
+### Owner approvals during M6
+
+1. **2026-12-29, M6.** Tasks 0 to 10, with local commits and the `slice43_test` database. M6 stops at Ready for M7. No push, PR, M7, merge or removal.
+2. **2026-12-29, helper files.** Keep `exact-sum.ts`, `payment-figures.ts` and `report-page.ts` in `modules/reporting/domain/`, which "Files" does not list. Similar small helpers inside `modules/reporting` are allowed if each is reported. No other was added.
+3. **2026-12-29, release gate and allowlist (Task 7).**
+   - `test/release-gate/probe.ts` and `engine.ts` may take expected figures for each tenant. Conditions: the comparison stays exact, existing operations work as before, and tenants A and B have distinct, independently worked-out figures on all eight reports.
+   - The eight report names may join the calculated-values list (`valueRoots`) in `laundry-billing.tenant-isolation.e2e-spec.ts`, with the guard's logic unchanged.
+4. **2026-12-30, Option A: dates in the URL (Task 8).** The Task 8 review found that P12's "defaults are omitted from the URL" conflicts with §4.11, by which a shared link restores the range. The owner decided, in these words (`task-8-owner-decision.md`):
+
+   > - An untouched `/app/reports` URL without date parameters uses the current Manila month-to-date range.
+   > - On the first meaningful interaction with the reports page, persist the currently displayed date range in the URL, even when it equals the default range.
+   > - Explicit date selection must persist the dates even when the selected values equal the current default.
+   > - Once dates are explicit in the URL, refreshes and shared links must restore those exact dates.
+   > - Keep the displayed date range fixed during the page session. Pagination and unrelated interactions must not silently recalculate it.
+   > - The explicit "This month" action must recalculate the current Manila month-to-date range at click time, including when the page has remained open across midnight, and update the URL.
+   > - Preserve the existing rule that other default-valued settings are omitted from the URL.
+
+   **This replaces P12's "defaults are omitted from the URL" for the date range only.** P12 still holds for `by`, `rank` and the three page keys. The six regression tests the owner asked for are "case 1" to "case 6" in `apps/web/lib/use-reports-url-state.hook.test.tsx`.
+
+### Files outside "Files"
+
+`git diff --name-only a6c2263 HEAD`, compared with "Files". Every path there was changed or created. These are not named there:
+
+| File | Why |
+| --- | --- |
+| `apps/api/src/modules/reporting/domain/exact-sum.ts` | Exact sums shared by the reports. Approval 2. |
+| `apps/api/src/modules/reporting/domain/payment-figures.ts` | Received, refunded and kept, shared by the reports. Approval 2. |
+| `apps/api/src/modules/reporting/domain/report-page.ts` | Ordering and page cut shared by the three lists. Approval 2. |
+| `apps/api/test/release-gate/probe.ts`, `apps/api/test/release-gate/engine.ts` | Expected figures for each tenant, which P11 needs. Approval 3. |
+| `apps/api/src/platform/database/tests/exact-number.spec.ts` | The R4 tests, beside the code they test. "Files" names the code but not this test. Not covered by an approval. |
+| `apps/web/lib/page-visibility-gate.test.tsx` | Existing test, extended for W8 (page title, and no page for `SCHEDULER` and `CUSTOMER_SUPPORT`). "Files" says only "and their tests". |
+| `docs/superpowers/specs/2026-12-29-laundry-reporting-design.md`, `docs/superpowers/specs/2026-08-28-paginated-graphql-collections-design.md` | The two Accepted specs, committed in `ebdc3d2` before M6. Unchanged since. |
+
+"Files" covers the rest by folder or as "their tests": `reporting/tests/`, `packages/web/src/reports/`, `apps/web/components/reports/`, `apps/web/lib/nav-groups.test.ts`, `reports-page.interaction.test.tsx`, `use-reports-url-state.test.ts` and `use-reports-url-state.hook.test.tsx`. "The nav message key" is in `apps/web/messages/en/nav.json`. Nothing under "Must stay untouched" changed.
+
+### Performance evidence (Task 6)
+
+- **Conditions.** One tenant with 50,000 orders over three years, in `slice43_test`, after `ANALYZE`. Intel Core i7-1165G7, 8 threads, 47 GiB memory, Node 20.20.0; PostgreSQL 16.11 in Docker with stock settings. Other programs were running. Ten timed calls for each report and range, through `ReportSnapshot.runAll`.
+- **Q1 met.** For 31 days (2025-05-01 to 2025-05-31), no plan has a `Seq Scan` on the six tables, in any of the three measured runs.
+- **Q2 met.** For 366 days (2024-11-01 to 2025-11-01), the slowest call of any report was 356 ms (period summary by day), against the limit of 1,000 ms.
+- No query, index or setting had to be changed to meet them. For 366 days PostgreSQL does scan orders and invoices sequentially, which §4.10 allows.
+- **What this does not prove.**
+  - A first read from disk: the cache was warm.
+  - Several users at once, or a database with many tenants of this size.
+  - The time over HTTP or in the browser: the timed call is the API service call.
+  - All eight reports in one request within a second. Their 366-day medians add up to about 1.06 s in the last run. The web page sends one request per report.
+  - Rows spread out by years of updates: the seed writes them once, in date order.
+  - The final code exactly. The suite was not measured again after `3fd3ee5`, which makes customer activity fail on a payment without a customer and changes no SQL.
+- **The command in Task 6 and "Full checks" is incomplete.** It also needs `LAUNDRY_REPORTING_PERF_OUT`, the directory for the evidence. Since `3fd3ee5` the suite is skipped, with a warning, when that is unset. Use: `LAUNDRY_REPORTING_PERF=1 LAUNDRY_REPORTING_PERF_OUT=<directory> DB_NAME=slice43_test pnpm --filter api test:e2e laundry-reporting.performance`.
+
+### Deliberate-break runs
+
+No break is committed. Each file was restored and checked by checksum.
+
+| Task | Breaks | Result |
+| --- | --- | --- |
+| 1, 2 | none | Failing-first runs only. |
+| 3 | 46 | 45 caught. The survivor drops one tenant filter that a second filter in the same query repeats, so no result can differ. |
+| 4 | 20 | All caught. Seven were repeated on the final test file. |
+| 5 | 21 | All caught. In the first run the database suite missed a lost tie-break in the ranking, which the unit test caught. The test data was changed, and it now catches it too. |
+| 6 | none | The check for sequential scans is itself tested against real ones. |
+| 7 | 26 | All caught: 14 on the surface and guards, and 12 in the release gate, 8 of which leak one row of the other tenant into a report. |
+| 8 | 6, then 5 for the fix | All caught. |
+| 9 | 11 | All caught. |
+| Cleanup | 22 | All caught. |
+
+**Characterization breaks**, both in Task 7:
+- **C1:** a planted plain list on `CustomerBalance` failed C1, which named `CustomerBalance.planted`.
+- **C2:** applying the figures rule to every field name failed C2 (`customers` was OK instead of `UNEXPECTED`).
+
+### Known deviations and choices for the owner and M7
+
+**Choices on the page**
+
+1. **"Apply dates" button.** §4.11's sketch has none. A date field fires on every keystroke, each range sends eight requests, and choosing the dates already shown must still write them (approval 4).
+2. **Empty state for all-zero reports.** Summary, payments, paid and unpaid, activity and deliveries show "Nothing recorded in these dates." instead of tables of zeros. The API still returns the zeros (§4.2 rule 7).
+3. **No thousands separators.** The existing `formatMinorUnits` has none; the spec's sketch does.
+4. **After midnight, the sidebar link returns to the range the page opened with**, not the new day's, for as long as the page stays mounted. This follows from keeping the range fixed during the page session.
+
+**Deviation from §4.11**
+
+5. **Fixed English text.** "Retry", "Previous", "Next" and the page count come from `@clensy/ui`, which this plan must not change, so they are not in the message catalogue.
+
+**Correction to this plan**
+
+6. **How long the index migration blocks writes.** "Risks" says writes wait while each index builds. In fact `migration:run` uses one transaction, so each table stays blocked until that transaction commits. `docs/development/database-migrations.md` states this.
+
+**Left open**
+
+7. **Cleanup item 12, skipped.** On the release gate's fixture day, tenants A and B have a priced order whose collection trip is still `UNSCHEDULED`, a state the application cannot reach. Correcting it adds a completed or cancelled trip that day, which changes the expected figures approved in approval 3. The review agreed with the skip.
+8. **`apps/api/test/laundry-reporting.e2e-spec.ts` has 2,625 lines.** Splitting it needs a file this plan does not list.
+9. **Minor findings, not fixed:**
+   - a table of more than 31 rows scrolls without a fixed header;
+   - on an empty list, a page above 1 says it is past the end;
+   - an invalid range marks both date fields as invalid, whichever is wrong;
+   - dates are formatted as `en-US` in code;
+   - the Manila offset is written in the API, in `packages/web` and in `apps/web`;
+   - date test cases 2 and 5 use 1 January, when "Today" and "This month" are the same range;
+   - `willResolveField` wraps every field in the schema, and its cost was not measured;
+   - the ranking reads one customer name more than the page shows, to learn whether another page follows;
+   - a killed performance run leaves its tenant behind, about 210 MB;
+   - `test/helpers/capture-sql.ts`, which is older than this slice, never turns SQL logging off again.
+
+### Incidents
+
+1. **A row deleted by hand (Task 2).** The e2e setup applied and recorded the implementer's empty stub of the migration in `slice43_test`. The implementer then deleted that one row from the `migrations` table with a manual `DELETE`, so that the real migration would run. The stub had created nothing. Afterwards the controller found 34 rows for 34 migration files, and all three indexes. Later tasks were told to write no SQL by hand.
+2. **First performance run failed while seeding (Task 6).** A discount could equal a small order's whole price, giving a payment of 0, which the database refuses. Nothing was measured. The seed was fixed and three runs followed. The first of those had SQL logging left on, which made it slower; it passed as well.
+3. **Overlapping e2e runs (Task 4).** Two runs used `slice43_test` at the same time, because the test pattern also matched the worktree's path. They are kept but are not evidence. The suites were then run again, one at a time.
+4. **Two helper files noticed late.** `exact-sum.ts` and `payment-figures.ts` were committed in Task 4, but nobody noticed that "Files" does not list them until Task 5, which added `report-page.ts`. Work stopped before Task 6 until approval 2.
+5. **Rows left behind (Task 9).** 13 rows remain in `audit_event_entity` in `slice43_test`, added while the browser check ran, presumably by its logins. The check's other data was removed.
+6. **An unexplained 404 (Task 9).** The browser check logged one 404 whose URL it did not capture. `/favicon.ico`, which the app does not have, is likely but not proven.
+
+**Browser check (Task 9):** Chrome at 1440 and 390 px, browser zone Pacific/Honolulu, against `slice43_test`. It passed, apart from the 404 in incident 6. It ran on the Task 9 code, before the cleanup and the label change.
+
+### Closeout inventory update
+
+- `slice43_test` exists and has been used since Task 0. It also holds the 13 rows of incident 5.
+- The evidence folder exists. The remote branch has not been created.
+
+### Full checks
+
+To be filled in by the controller from its own run. PENDING means that no result has been seen yet.
+
+- **Commit checked:** PENDING
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Lint | `pnpm lint` | PENDING |
+| Tree clean after lint | `git status --porcelain` | PENDING |
+| Unit tests | `pnpm test` | PENDING |
+| Typecheck, API | `pnpm --filter api exec tsc --noEmit` | PENDING |
+| Typecheck, web | `pnpm --filter web exec tsc --noEmit` | PENDING |
+| Packages build | `pnpm --filter "./packages/**" run --if-present build` | PENDING |
+| GraphiQL build | `pnpm --filter api build:graphiql` | PENDING |
+| API e2e | `DB_NAME=slice43_test pnpm --filter api test:e2e --testPathIgnorePatterns two-tenant-release-gate` | PENDING |
+| Release gate | `DB_NAME=slice43_test pnpm --filter api test:e2e:release-gate` | PENDING |
+| Web build | `pnpm --filter web build` | PENDING |
+| Only the new migration under `migrations/` | `git diff --name-status a6c2263 HEAD -- apps/api/src/platform/database/migrations` | PENDING |
+| "Must stay untouched" is unchanged | `git diff --name-only a6c2263 HEAD` | PENDING |
