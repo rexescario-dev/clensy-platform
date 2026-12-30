@@ -215,4 +215,4 @@ Laundry reporting spec §4.10. Three plain indexes, so that every report's tenan
 - `idx_laundry_logistics_event_tenant_occurred` on `laundry_logistics_event_entity` (`"tenantId"`, `"occurredAt"`).
 - All three are entity metadata (`@Index`), which `generate` models. Nothing is hand-written.
 - **Building the indexes blocks writes to these three tables.** Each is a plain `CREATE INDEX`, not `CONCURRENTLY`: while it builds, reads continue but inserts, updates and deletes on that table wait. `migration:run` uses one transaction for all pending migrations, so a table stays blocked until that transaction commits, not only until its own index is done. On a database with many rows, run it at a quiet time: pricing an order, recording a payment or refund, and changing a trip all wait.
-- `down()` drops the three indexes. It loses no data and refuses nothing.
+- `down()` drops the three indexes. It loses no data and refuses nothing. `DROP INDEX` takes an `ACCESS EXCLUSIVE` lock on the index's table, so a revert blocks reads as well as writes on these tables until it commits.

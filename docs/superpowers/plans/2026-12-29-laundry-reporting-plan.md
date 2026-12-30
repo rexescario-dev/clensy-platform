@@ -397,7 +397,7 @@ Execution, 2026-12-29 and 2026-12-30: subagent-driven. Each code task had an imp
 | Cleanup of deferred minors | `3fd3ee5` | Approved | One commit, in files the slice already had. Item 12 skipped; see "Known deviations". |
 | 10 Docs | `dde064d`, and the commit that adds this record | PENDING | `dde064d` renames the "Rank by" option to "Orders created" and wraps a comment, both from the cleanup review. |
 
-Except in Task 8, no task review found a Critical or Important issue.
+Except in Task 8, no task review found a Critical or Important issue. The reviewers returned their reports to the controller. The ledger (`progress.md`) records their outcomes and findings; the reports themselves were not saved as files.
 
 ### Owner approvals during M6
 
@@ -429,7 +429,7 @@ Except in Task 8, no task review found a Critical or Important issue.
 | `apps/api/src/modules/reporting/domain/report-page.ts` | Ordering and page cut shared by the three lists. Approval 2. |
 | `apps/api/test/release-gate/probe.ts`, `apps/api/test/release-gate/engine.ts` | Expected figures for each tenant, which P11 needs. Approval 3. |
 | `apps/api/src/platform/database/tests/exact-number.spec.ts` | The R4 tests, beside the code they test. "Files" names the code but not this test. Not covered by an approval. |
-| `apps/web/lib/page-visibility-gate.test.tsx` | Existing test, extended for W8 (page title, and no page for `SCHEDULER` and `CUSTOMER_SUPPORT`). "Files" says only "and their tests". |
+| `apps/web/lib/page-visibility-gate.test.tsx` | Existing test, extended for W8 (page title, and no page for `SCHEDULER` and `CUSTOMER_SUPPORT`). "Files" says only "and their tests". It has no separate approval; W8 requires these checks. |
 | `docs/superpowers/specs/2026-12-29-laundry-reporting-design.md`, `docs/superpowers/specs/2026-08-28-paginated-graphql-collections-design.md` | The two Accepted specs, committed in `ebdc3d2` before M6. Unchanged since. |
 
 "Files" covers the rest by folder or as "their tests": `reporting/tests/`, `packages/web/src/reports/`, `apps/web/components/reports/`, `apps/web/lib/nav-groups.test.ts`, `reports-page.interaction.test.tsx`, `use-reports-url-state.test.ts` and `use-reports-url-state.hook.test.tsx`. "The nav message key" is in `apps/web/messages/en/nav.json`. Nothing under "Must stay untouched" changed.
@@ -482,25 +482,33 @@ No break is committed. Each file was restored and checked by checksum.
 
 5. **Fixed English text.** "Retry", "Previous", "Next" and the page count come from `@clensy/ui`, which this plan must not change, so they are not in the message catalogue.
 
+**Test-first exceptions**
+
+6. **The plan says tests are written first and seen to fail. These were not, or not fully:**
+   - **Task 9, no failing-first run and no break run:** the page test "keeps its dates past midnight in Manila", and `report-copy.test.ts`. Both were written after the code. The copy check had failed earlier as a page test, against an empty page, before it moved to its own file.
+   - **Task 5, break runs only:** "fails the ranking when a customer's name cannot be found" was written after the code. The added bucket-sum check (X2) and the empty-range data (S6) pin behavior that was already right.
+   - **Cleanup, break run only:** the eight cases in which an old range's late answer arrives passed at once, because Apollo already drops such an answer.
+   - **Tasks 3, 4 and 5, order of work:** the tests did fail first, because the modules did not exist. The second failing run, against stubs, came after code had been drafted: the readers in Task 3, the five service methods in Task 4 and the list reports in Task 5. That code was swapped for stubs and then restored.
+
 **Correction to this plan**
 
-6. **How long the index migration blocks writes.** "Risks" says writes wait while each index builds. In fact `migration:run` uses one transaction, so each table stays blocked until that transaction commits. `docs/development/database-migrations.md` states this.
+7. **How long the index migration blocks writes.** "Risks" says writes wait while each index builds. In fact `migration:run` uses one transaction, so each table stays blocked until that transaction commits. `docs/development/database-migrations.md` states this.
 
 **Left open**
 
-7. **Cleanup item 12, skipped.** On the release gate's fixture day, tenants A and B have a priced order whose collection trip is still `UNSCHEDULED`, a state the application cannot reach. Correcting it adds a completed or cancelled trip that day, which changes the expected figures approved in approval 3. The review agreed with the skip.
-8. **`apps/api/test/laundry-reporting.e2e-spec.ts` has 2,625 lines.** Splitting it needs a file this plan does not list.
-9. **Minor findings, not fixed:**
-   - a table of more than 31 rows scrolls without a fixed header;
-   - on an empty list, a page above 1 says it is past the end;
-   - an invalid range marks both date fields as invalid, whichever is wrong;
-   - dates are formatted as `en-US` in code;
-   - the Manila offset is written in the API, in `packages/web` and in `apps/web`;
-   - date test cases 2 and 5 use 1 January, when "Today" and "This month" are the same range;
-   - `willResolveField` wraps every field in the schema, and its cost was not measured;
-   - the ranking reads one customer name more than the page shows, to learn whether another page follows;
-   - a killed performance run leaves its tenant behind, about 210 MB;
-   - `test/helpers/capture-sql.ts`, which is older than this slice, never turns SQL logging off again.
+8. **Cleanup item 12, skipped.** On the release gate's fixture day, tenants A and B have a priced order whose collection trip is still `UNSCHEDULED`, a state the application cannot reach. Correcting it adds a completed or cancelled trip that day, which changes the hand-worked expected figures added under approval 3. The owner approved the way figures are compared and its conditions, not particular numbers. The review agreed with the skip.
+9. **`apps/api/test/laundry-reporting.e2e-spec.ts` has 2,625 lines.** Splitting it needs a file this plan does not list.
+10. **Minor findings, not fixed:**
+    - a table of more than 31 rows scrolls without a fixed header;
+    - on an empty list, a page above 1 says it is past the end;
+    - an invalid range marks both date fields as invalid, whichever is wrong;
+    - dates are formatted as `en-US` in code;
+    - the Manila offset is written in the API, in `packages/web` and in `apps/web`;
+    - date test cases 2 and 5 use 1 January, when "Today" and "This month" are the same range;
+    - `willResolveField` wraps every field in the schema, and its cost was not measured;
+    - the ranking reads one customer name more than the page shows, to learn whether another page follows;
+    - a killed performance run leaves its tenant behind, about 210 MB;
+    - `test/helpers/capture-sql.ts`, which is older than this slice, never turns SQL logging off again.
 
 ### Incidents
 
@@ -510,6 +518,7 @@ No break is committed. Each file was restored and checked by checksum.
 4. **Two helper files noticed late.** `exact-sum.ts` and `payment-figures.ts` were committed in Task 4, but nobody noticed that "Files" does not list them until Task 5, which added `report-page.ts`. Work stopped before Task 6 until approval 2.
 5. **Rows left behind (Task 9).** 13 rows remain in `audit_event_entity` in `slice43_test`, added while the browser check ran, presumably by its logins. The check's other data was removed.
 6. **An unexplained 404 (Task 9).** The browser check logged one 404 whose URL it did not capture. `/favicon.ico`, which the app does not have, is likely but not proven.
+7. **Disk use (Task 6).** Free space fell from 4.5 GB to 3.5 GB during the performance runs, mostly because PostgreSQL's write-ahead log grew from 48 MB to about 1 GB, its configured maximum. Every database on that server shares the log. It was left alone, and nothing was deleted to win the space back.
 
 **Browser check (Task 9):** Chrome at 1440 and 390 px, browser zone Pacific/Honolulu, against `slice43_test`. It passed, apart from the 404 in incident 6. It ran on the Task 9 code, before the cleanup and the label change.
 

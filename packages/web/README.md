@@ -93,9 +93,9 @@ Pure rules and label keys for the `/app/reports` page ([#43](https://github.com/
 
 - `report-presets` has `REPORT_PRESETS` (`TODAY`, `THIS_WEEK`, `THIS_MONTH`, `LAST_MONTH`), `REPORT_PRESET_LABEL_KEYS` and `reportPresetRange(preset, now?)`. Dates are Manila dates whatever the browser's time zone, weeks start on Monday, and every preset but "Last month" ends today.
 - `report-range` has the `ReportDateRange` type, `manilaToday(now?)` and `reportRangeError(startDate, endDate)`, which returns the message key for a range the API would refuse, or `null`. It applies the API's limits in the API's order: real dates, 2000-01-01 to 2099-12-31, start not after end, at most 366 days. If the API's `parseReportRange` changes, change this too.
-- `report-labels` declares the granularity, ranking order, usage kind, payment method, invoice payment status (without `VOID`) and direction types locally, not imported from `@clensy/client`; `apps/web/lib/use-reports-url-state.test.ts` pins them to the generated types. `REPORT_GRANULARITIES` and `REPORT_RANKING_ORDERS` list the choices in display order. The `REPORT_*_LABEL_KEYS` maps give message keys: preset, granularity, ranking order and usage kind in the `reports` namespace; payment method, payment status and direction in `laundry`.
+- `report-labels` declares the granularity, ranking order, usage kind, payment method, invoice payment status (without `VOID`) and direction types locally, not imported from `@clensy/client`; `apps/web/lib/use-reports-url-state.test.ts` pins them to the generated types, except usage kind: a usage row's `kind` is a `String` in the schema, so there is no generated type to pin it to. `REPORT_GRANULARITIES` and `REPORT_RANKING_ORDERS` list the choices in display order. The `REPORT_*_LABEL_KEYS` maps give message keys: preset, granularity, ranking order and usage kind in the `reports` namespace; payment method, payment status and direction in `laundry`.
 
-Copy is in the `reports` namespace. Billed and received money are named apart, and no text says "revenue"; `report-copy.test.ts` checks that.
+Copy is in the `reports` namespace. `report-copy.test.ts` checks that no text contains "revenue" and that no label is exactly "Total".
 
 ## i18n (`src/i18n/`)
 
